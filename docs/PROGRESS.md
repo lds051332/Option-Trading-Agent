@@ -4,6 +4,26 @@
 
 ---
 
+## 2026-11-22 · 通用决策台阶段 0：多腿内核
+
+### 背景
+
+准备把决策台从 Wheel（卖 Put / 备兑 Call）扩展到全策略，方案见 `docs/GENERAL_DESK_PLAN.md`。阶段 0 只换内核，对外行为不变。分阶段的进度和下一步统一记在 `docs/GENERAL_DESK_LOG.md`。
+
+### 做了什么
+
+- 新增多腿模型（`OptionLeg`、`StrategyCandidate`、`PositionGreeks` 等）和通用引擎 `option_desk/strategy/engine.py`：到期盈亏、多个平衡点、最大盈亏（含无上限）、T+n 估值、盈利概率、组合 Greeks
+- `chain/greeks.py` 补齐 Gamma、Theta、Vega
+- `option_desk/strategy/wheel.py` 把现有档位转成候选；盈亏图和两套规则层都改为通过候选计算和校验，OPEN 决策附带 `candidate_id`
+- 新增 Wheel 基线 `tests/golden/wheel_baseline.json`：改造期间，现有网站、Finch、报告、提示词的输出必须与基线逐字段一致
+
+### 已知边界
+
+- 唯一有意的行为变化：卖 Put 决策台上，模型给出的 COVERED_CALL 改为 CSP（原来会原样放行）
+- 候选暂不进流式事件和运行结果；新策略种类还不能画盈亏图；合约乘数在筛链里仍写死 100
+
+---
+
 ## 2026-11-19 · 同一问题结论不一致：SKIP 规则收紧 + 新闻侦察当日缓存
 
 ### 背景

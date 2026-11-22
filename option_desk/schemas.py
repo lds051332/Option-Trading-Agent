@@ -29,6 +29,41 @@ class Structure(str, Enum):
     COVERED_CALL = "COVERED_CALL"
 
 
+class OptionRight(str, Enum):
+    CALL = "C"
+    PUT = "P"
+
+
+class LegSide(str, Enum):
+    LONG = "long"
+    SHORT = "short"
+
+
+class StrategyKind(str, Enum):
+    CSP = "CSP"
+    COVERED_CALL = "COVERED_CALL"
+    BULL_PUT_SPREAD = "BULL_PUT_SPREAD"
+    BEAR_CALL_SPREAD = "BEAR_CALL_SPREAD"
+    BULL_CALL_SPREAD = "BULL_CALL_SPREAD"
+    BEAR_PUT_SPREAD = "BEAR_PUT_SPREAD"
+    LONG_CALL = "LONG_CALL"
+    LONG_PUT = "LONG_PUT"
+    IRON_CONDOR = "IRON_CONDOR"
+    IRON_BUTTERFLY = "IRON_BUTTERFLY"
+    LONG_STRADDLE = "LONG_STRADDLE"
+    LONG_STRANGLE = "LONG_STRANGLE"
+    CALENDAR = "CALENDAR"
+    DIAGONAL = "DIAGONAL"
+    PROTECTIVE_PUT = "PROTECTIVE_PUT"
+    COLLAR = "COLLAR"
+
+
+class Variant(str, Enum):
+    CONSERVATIVE = "conservative"
+    STANDARD = "standard"
+    AGGRESSIVE = "aggressive"
+
+
 class QuoteSource(str, Enum):
     NBBO = "nbbo"
     LAST = "last"
@@ -92,6 +127,8 @@ class ContractQuote(BaseModel):
     spread_pct: float
     quote_source: QuoteSource = QuoteSource.NBBO
     iv_source: IvSource = IvSource.CHAIN
+    # None on quotes recorded before the field existed; the desk mode then implies it.
+    right: OptionRight | None = None
 
 
 class SpreadQuote(BaseModel):
@@ -174,6 +211,51 @@ class BucketCandidate(BaseModel):
     csp_contracts: int
     assignment_cash: float
     premium_per_contract: float
+    score: ContractScore | None = None
+
+
+class OptionLeg(BaseModel):
+    side: LegSide
+    right: OptionRight
+    quote: ContractQuote
+    ratio: int = 1
+
+
+class StockLeg(BaseModel):
+    """Long stock covering the option legs: multiplier shares per contract."""
+
+    cost_basis: float = 0.0
+
+
+class PositionGreeks(BaseModel):
+    """Whole position. delta/gamma in shares, theta in $ per calendar day, vega in $ per 1 vol point."""
+
+    delta: float
+    gamma: float
+    theta: float
+    vega: float
+
+
+class StrategyCandidate(BaseModel):
+    """A priced, sized trade the desk may pick by candidate_id. All numbers come from code."""
+
+    candidate_id: str
+    ticker: str
+    kind: StrategyKind
+    variant: Variant
+    legs: list[OptionLeg]
+    stock: StockLeg | None = None
+    contracts: int
+    multiplier: int = 100
+    net_premium: float  # per share; positive is a credit
+    max_profit: float | None  # None means unbounded
+    max_loss: float | None
+    breakevens: list[float] = Field(default_factory=list)
+    capital_required: float
+    shares_required: int = 0
+    assignment_cash: float | None = None
+    pop: float | None = None
+    greeks: PositionGreeks | None = None
     score: ContractScore | None = None
 
 
@@ -265,6 +347,7 @@ class ExpirationPayoff(BaseModel):
 
 class TickerDecision(DeskLLMDecision):
     payoff: ExpirationPayoff | None = None
+    candidate_id: str | None = None
 
 
 class DeskLLMResult(BaseModel):

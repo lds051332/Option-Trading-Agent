@@ -1,0 +1,6336 @@
+{
+ "desk": {
+  "call_bps_rejected_en": {
+   "changes": [
+    {
+     "after": "SKIP",
+     "before": "OPEN",
+     "changed": true,
+     "field": "action",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "",
+     "before": "BULL_PUT_SPREAD",
+     "changed": true,
+     "field": "structure",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "",
+     "before": "standard",
+     "changed": true,
+     "field": "delta_bucket",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "",
+     "before": "NVDA-2026-09-11-C-180",
+     "changed": true,
+     "field": "contract_id",
+     "ticker": "NVDA"
+    }
+   ],
+   "output": {
+    "decisions": [
+     {
+      "action": "SKIP",
+      "assignment_ok": true,
+      "contract_id": null,
+      "delta_bucket": null,
+      "payoff": null,
+      "premium_tradeoff": null,
+      "structure": null,
+      "ticker": "NVDA",
+      "why": "Open rejected: the call desk only sells covered calls."
+     }
+    ],
+    "portfolio_note": "",
+    "used_llm": false
+   }
+  },
+  "call_cc_zh": {
+   "changes": [
+    {
+     "after": "OPEN",
+     "before": "OPEN",
+     "changed": false,
+     "field": "action",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "COVERED_CALL",
+     "before": "COVERED_CALL",
+     "changed": false,
+     "field": "structure",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "standard",
+     "before": "standard",
+     "changed": false,
+     "field": "delta_bucket",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "NVDA-2026-09-11-C-180",
+     "before": "NVDA-2026-09-11-C-180",
+     "changed": false,
+     "field": "contract_id",
+     "ticker": "NVDA"
+    }
+   ],
+   "output": {
+    "decisions": [
+     {
+      "action": "OPEN",
+      "assignment_ok": true,
+      "contract_id": "NVDA-2026-09-11-C-180",
+      "delta_bucket": "standard",
+      "payoff": {
+       "assignment_cash": 54000.0,
+       "breakeven": 168.95,
+       "contracts": 3,
+       "cost_basis": 170.0,
+       "credit_per_share": 1.05,
+       "dte": 7,
+       "expiry": "2026-09-11",
+       "long_strike": null,
+       "loss_limited": false,
+       "max_loss": 50685.0,
+       "max_profit": 3315.0,
+       "pnl_at_spot": 1815.0,
+       "points": [
+        {
+         "pnl": -1512.0,
+         "spot": 163.91
+        },
+        {
+         "pnl": -0.0,
+         "spot": 168.95
+        },
+        {
+         "pnl": 315.0,
+         "spot": 170.0
+        },
+        {
+         "pnl": 3315.0,
+         "spot": 180.0
+        },
+        {
+         "pnl": 3315.0,
+         "spot": 185.04
+        }
+       ],
+       "short_strike": 180.0,
+       "spot": 175.0,
+       "structure": "COVERED_CALL",
+       "x_max": 185.04,
+       "x_min": 163.91
+      },
+      "premium_tradeoff": "n/a",
+      "structure": "COVERED_CALL",
+      "ticker": "NVDA",
+      "why": "默认开标准档备兑 Call。"
+     }
+    ],
+    "portfolio_note": "启发式规则决策（未调用模型）。",
+    "used_llm": false
+   },
+   "proposal": {
+    "decisions": [
+     {
+      "action": "OPEN",
+      "assignment_ok": true,
+      "contract_id": "NVDA-2026-09-11-C-180",
+      "delta_bucket": "standard",
+      "payoff": null,
+      "premium_tradeoff": "n/a",
+      "structure": "COVERED_CALL",
+      "ticker": "NVDA",
+      "why": "默认开标准档备兑 Call。"
+     }
+    ],
+    "portfolio_note": "启发式规则决策（未调用模型）。",
+    "used_llm": false
+   }
+  },
+  "call_csp_coerced_en": {
+   "changes": [
+    {
+     "after": "OPEN",
+     "before": "OPEN",
+     "changed": false,
+     "field": "action",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "COVERED_CALL",
+     "before": "CSP",
+     "changed": true,
+     "field": "structure",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "standard",
+     "before": "standard",
+     "changed": false,
+     "field": "delta_bucket",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "NVDA-2026-09-11-C-180",
+     "before": "NVDA-2026-09-11-C-180",
+     "changed": false,
+     "field": "contract_id",
+     "ticker": "NVDA"
+    }
+   ],
+   "output": {
+    "decisions": [
+     {
+      "action": "OPEN",
+      "assignment_ok": true,
+      "contract_id": "NVDA-2026-09-11-C-180",
+      "delta_bucket": "standard",
+      "payoff": {
+       "assignment_cash": 54000.0,
+       "breakeven": 168.95,
+       "contracts": 3,
+       "cost_basis": 170.0,
+       "credit_per_share": 1.05,
+       "dte": 7,
+       "expiry": "2026-09-11",
+       "long_strike": null,
+       "loss_limited": false,
+       "max_loss": 50685.0,
+       "max_profit": 3315.0,
+       "pnl_at_spot": 1815.0,
+       "points": [
+        {
+         "pnl": -1512.0,
+         "spot": 163.91
+        },
+        {
+         "pnl": -0.0,
+         "spot": 168.95
+        },
+        {
+         "pnl": 315.0,
+         "spot": 170.0
+        },
+        {
+         "pnl": 3315.0,
+         "spot": 180.0
+        },
+        {
+         "pnl": 3315.0,
+         "spot": 185.04
+        }
+       ],
+       "short_strike": 180.0,
+       "spot": 175.0,
+       "structure": "COVERED_CALL",
+       "x_max": 185.04,
+       "x_min": 163.91
+      },
+      "premium_tradeoff": "n/a",
+      "structure": "COVERED_CALL",
+      "ticker": "NVDA",
+      "why": "recorded proposal"
+     }
+    ],
+    "portfolio_note": "",
+    "used_llm": false
+   }
+  },
+  "call_hard_skip_zh": {
+   "changes": [
+    {
+     "after": "SKIP",
+     "before": "SKIP",
+     "changed": false,
+     "field": "action",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "",
+     "before": "",
+     "changed": false,
+     "field": "structure",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "",
+     "before": "",
+     "changed": false,
+     "field": "delta_bucket",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "",
+     "before": "",
+     "changed": false,
+     "field": "contract_id",
+     "ticker": "NVDA"
+    }
+   ],
+   "output": {
+    "decisions": [
+     {
+      "action": "SKIP",
+      "assignment_ok": true,
+      "contract_id": null,
+      "delta_bucket": null,
+      "payoff": null,
+      "premium_tradeoff": null,
+      "structure": null,
+      "ticker": "NVDA",
+      "why": "持有期内有 FOMC 决议： 2026-09-16"
+     }
+    ],
+    "portfolio_note": "启发式规则决策（未调用模型）。",
+    "used_llm": false
+   },
+   "proposal": {
+    "decisions": [
+     {
+      "action": "SKIP",
+      "assignment_ok": true,
+      "contract_id": null,
+      "delta_bucket": null,
+      "payoff": null,
+      "premium_tradeoff": null,
+      "structure": null,
+      "ticker": "NVDA",
+      "why": "持有期内有 FOMC 决议： 2026-09-16"
+     }
+    ],
+    "portfolio_note": "启发式规则决策（未调用模型）。",
+    "used_llm": false
+   }
+  },
+  "call_invented_en": {
+   "changes": [
+    {
+     "after": "SKIP",
+     "before": "OPEN",
+     "changed": true,
+     "field": "action",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "",
+     "before": "COVERED_CALL",
+     "changed": true,
+     "field": "structure",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "",
+     "before": "standard",
+     "changed": true,
+     "field": "delta_bucket",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "",
+     "before": "NVDA-2026-09-11-C-999",
+     "changed": true,
+     "field": "contract_id",
+     "ticker": "NVDA"
+    }
+   ],
+   "output": {
+    "decisions": [
+     {
+      "action": "SKIP",
+      "assignment_ok": true,
+      "contract_id": null,
+      "delta_bucket": null,
+      "payoff": null,
+      "premium_tradeoff": null,
+      "structure": null,
+      "ticker": "NVDA",
+      "why": "Open rejected: that contract isn't in either delta bucket."
+     }
+    ],
+    "portfolio_note": "",
+    "used_llm": false
+   }
+  },
+  "call_low_basis_en": {
+   "changes": [
+    {
+     "after": "OPEN",
+     "before": "OPEN",
+     "changed": false,
+     "field": "action",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "COVERED_CALL",
+     "before": "COVERED_CALL",
+     "changed": false,
+     "field": "structure",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "standard",
+     "before": "standard",
+     "changed": false,
+     "field": "delta_bucket",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "NVDA-2026-09-11-C-180",
+     "before": "NVDA-2026-09-11-C-180",
+     "changed": false,
+     "field": "contract_id",
+     "ticker": "NVDA"
+    }
+   ],
+   "output": {
+    "decisions": [
+     {
+      "action": "OPEN",
+      "assignment_ok": false,
+      "contract_id": "NVDA-2026-09-11-C-180",
+      "delta_bucket": "standard",
+      "payoff": {
+       "assignment_cash": 54000.0,
+       "breakeven": 198.95,
+       "contracts": 3,
+       "cost_basis": 200.0,
+       "credit_per_share": 1.05,
+       "dte": 7,
+       "expiry": "2026-09-11",
+       "long_strike": null,
+       "loss_limited": false,
+       "max_loss": 59685.0,
+       "max_profit": -5685.0,
+       "pnl_at_spot": -7185.0,
+       "points": [
+        {
+         "pnl": -9810.0,
+         "spot": 166.25
+        },
+        {
+         "pnl": -5685.0,
+         "spot": 180.0
+        },
+        {
+         "pnl": -5685.0,
+         "spot": 198.95
+        },
+        {
+         "pnl": -5685.0,
+         "spot": 200.0
+        },
+        {
+         "pnl": -5685.0,
+         "spot": 208.75
+        }
+       ],
+       "short_strike": 180.0,
+       "spot": 175.0,
+       "structure": "COVERED_CALL",
+       "x_max": 208.75,
+       "x_min": 166.25
+      },
+      "premium_tradeoff": "n/a",
+      "structure": "COVERED_CALL",
+      "ticker": "NVDA",
+      "why": "Default: standard covered call. If called away, you'd lock in a loss versus your cost basis."
+     }
+    ],
+    "portfolio_note": "Rule-based decision (no model call).",
+    "used_llm": false
+   },
+   "proposal": {
+    "decisions": [
+     {
+      "action": "OPEN",
+      "assignment_ok": false,
+      "contract_id": "NVDA-2026-09-11-C-180",
+      "delta_bucket": "standard",
+      "payoff": null,
+      "premium_tradeoff": "n/a",
+      "structure": "COVERED_CALL",
+      "ticker": "NVDA",
+      "why": "Default: standard covered call. If called away, you'd lock in a loss versus your cost basis."
+     }
+    ],
+    "portfolio_note": "Rule-based decision (no model call).",
+    "used_llm": false
+   }
+  },
+  "call_no_shares_zh": {
+   "changes": [
+    {
+     "after": "SKIP",
+     "before": "OPEN",
+     "changed": true,
+     "field": "action",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "",
+     "before": "COVERED_CALL",
+     "changed": true,
+     "field": "structure",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "",
+     "before": "standard",
+     "changed": true,
+     "field": "delta_bucket",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "",
+     "before": "NVDA-2026-09-11-C-180",
+     "changed": true,
+     "field": "contract_id",
+     "ticker": "NVDA"
+    }
+   ],
+   "output": {
+    "decisions": [
+     {
+      "action": "SKIP",
+      "assignment_ok": true,
+      "contract_id": null,
+      "delta_bucket": null,
+      "payoff": null,
+      "premium_tradeoff": null,
+      "structure": null,
+      "ticker": "NVDA",
+      "why": "已拒绝开仓：持股不足 100 股，卖不了一张备兑 Call。"
+     }
+    ],
+    "portfolio_note": "",
+    "used_llm": false
+   }
+  },
+  "put_bucket_missing_en": {
+   "changes": [
+    {
+     "after": "SKIP",
+     "before": "OPEN",
+     "changed": true,
+     "field": "action",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "",
+     "before": "CSP",
+     "changed": true,
+     "field": "structure",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "",
+     "before": "conservative",
+     "changed": true,
+     "field": "delta_bucket",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "",
+     "before": "NVDA-2026-09-11-P-160",
+     "changed": true,
+     "field": "contract_id",
+     "ticker": "NVDA"
+    }
+   ],
+   "output": {
+    "decisions": [
+     {
+      "action": "SKIP",
+      "assignment_ok": true,
+      "contract_id": null,
+      "delta_bucket": null,
+      "payoff": null,
+      "premium_tradeoff": null,
+      "structure": null,
+      "ticker": "NVDA",
+      "why": "Open rejected: that delta bucket isn't among the candidates."
+     }
+    ],
+    "portfolio_note": "",
+    "used_llm": false
+   }
+  },
+  "put_cash_exhausted_en": {
+   "changes": [
+    {
+     "after": "OPEN",
+     "before": "OPEN",
+     "changed": false,
+     "field": "action",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "CSP",
+     "before": "CSP",
+     "changed": false,
+     "field": "structure",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "standard",
+     "before": "standard",
+     "changed": false,
+     "field": "delta_bucket",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "NVDA-2026-09-11-P-160",
+     "before": "NVDA-2026-09-11-P-160",
+     "changed": false,
+     "field": "contract_id",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "SKIP",
+     "before": "OPEN",
+     "changed": true,
+     "field": "action",
+     "ticker": "AMD"
+    },
+    {
+     "after": "",
+     "before": "CSP",
+     "changed": true,
+     "field": "structure",
+     "ticker": "AMD"
+    },
+    {
+     "after": "",
+     "before": "standard",
+     "changed": true,
+     "field": "delta_bucket",
+     "ticker": "AMD"
+    },
+    {
+     "after": "",
+     "before": "AMD-2026-09-11-P-160",
+     "changed": true,
+     "field": "contract_id",
+     "ticker": "AMD"
+    }
+   ],
+   "output": {
+    "decisions": [
+     {
+      "action": "OPEN",
+      "assignment_ok": true,
+      "contract_id": "NVDA-2026-09-11-P-160",
+      "delta_bucket": "standard",
+      "payoff": {
+       "assignment_cash": 48000.0,
+       "breakeven": 158.95,
+       "contracts": 3,
+       "cost_basis": null,
+       "credit_per_share": 1.05,
+       "dte": 7,
+       "expiry": "2026-09-11",
+       "long_strike": null,
+       "loss_limited": false,
+       "max_loss": 47685.0,
+       "max_profit": 315.0,
+       "pnl_at_spot": 315.0,
+       "points": [
+        {
+         "pnl": -2210.25,
+         "spot": 151.5825
+        },
+        {
+         "pnl": -0.0,
+         "spot": 158.95
+        },
+        {
+         "pnl": 315.0,
+         "spot": 160.0
+        },
+        {
+         "pnl": 315.0,
+         "spot": 187.3675
+        }
+       ],
+       "short_strike": 160.0,
+       "spot": 180.0,
+       "structure": "CSP",
+       "x_max": 187.3675,
+       "x_min": 151.5825
+      },
+      "premium_tradeoff": "n/a",
+      "structure": "CSP",
+      "ticker": "NVDA",
+      "why": "recorded proposal"
+     },
+     {
+      "action": "SKIP",
+      "assignment_ok": true,
+      "contract_id": null,
+      "delta_bucket": null,
+      "payoff": null,
+      "premium_tradeoff": null,
+      "structure": null,
+      "ticker": "AMD",
+      "why": "Open rejected: assignment would need more cash than remains."
+     }
+    ],
+    "portfolio_note": "",
+    "used_llm": false
+   }
+  },
+  "put_close_early_zh": {
+   "changes": [
+    {
+     "after": "SKIP",
+     "before": "CLOSE_EARLY",
+     "changed": true,
+     "field": "action",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "",
+     "before": "",
+     "changed": false,
+     "field": "structure",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "",
+     "before": "",
+     "changed": false,
+     "field": "delta_bucket",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "",
+     "before": "",
+     "changed": false,
+     "field": "contract_id",
+     "ticker": "NVDA"
+    }
+   ],
+   "output": {
+    "decisions": [
+     {
+      "action": "SKIP",
+      "assignment_ok": true,
+      "contract_id": null,
+      "delta_bucket": null,
+      "payoff": null,
+      "premium_tradeoff": null,
+      "structure": null,
+      "ticker": "NVDA",
+      "why": "已忽略 CLOSE_EARLY：这里拿不到实时持仓数据。"
+     }
+    ],
+    "portfolio_note": "",
+    "used_llm": false
+   }
+  },
+  "put_csp_en": {
+   "changes": [
+    {
+     "after": "OPEN",
+     "before": "OPEN",
+     "changed": false,
+     "field": "action",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "CSP",
+     "before": "CSP",
+     "changed": false,
+     "field": "structure",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "standard",
+     "before": "standard",
+     "changed": false,
+     "field": "delta_bucket",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "NVDA-2026-09-11-P-160",
+     "before": "NVDA-2026-09-11-P-160",
+     "changed": false,
+     "field": "contract_id",
+     "ticker": "NVDA"
+    }
+   ],
+   "output": {
+    "decisions": [
+     {
+      "action": "OPEN",
+      "assignment_ok": true,
+      "contract_id": "NVDA-2026-09-11-P-160",
+      "delta_bucket": "standard",
+      "payoff": {
+       "assignment_cash": 48000.0,
+       "breakeven": 158.95,
+       "contracts": 3,
+       "cost_basis": null,
+       "credit_per_share": 1.05,
+       "dte": 7,
+       "expiry": "2026-09-11",
+       "long_strike": null,
+       "loss_limited": false,
+       "max_loss": 47685.0,
+       "max_profit": 315.0,
+       "pnl_at_spot": 315.0,
+       "points": [
+        {
+         "pnl": -2210.25,
+         "spot": 151.5825
+        },
+        {
+         "pnl": -0.0,
+         "spot": 158.95
+        },
+        {
+         "pnl": 315.0,
+         "spot": 160.0
+        },
+        {
+         "pnl": 315.0,
+         "spot": 187.3675
+        }
+       ],
+       "short_strike": 160.0,
+       "spot": 180.0,
+       "structure": "CSP",
+       "x_max": 187.3675,
+       "x_min": 151.5825
+      },
+      "premium_tradeoff": "n/a",
+      "structure": "CSP",
+      "ticker": "NVDA",
+      "why": "Default: standard CSP."
+     }
+    ],
+    "portfolio_note": "Rule-based decision (no model call).",
+    "used_llm": false
+   },
+   "proposal": {
+    "decisions": [
+     {
+      "action": "OPEN",
+      "assignment_ok": true,
+      "contract_id": "NVDA-2026-09-11-P-160",
+      "delta_bucket": "standard",
+      "payoff": null,
+      "premium_tradeoff": "n/a",
+      "structure": "CSP",
+      "ticker": "NVDA",
+      "why": "Default: standard CSP."
+     }
+    ],
+    "portfolio_note": "Rule-based decision (no model call).",
+    "used_llm": false
+   }
+  },
+  "put_csp_zh": {
+   "changes": [
+    {
+     "after": "OPEN",
+     "before": "OPEN",
+     "changed": false,
+     "field": "action",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "CSP",
+     "before": "CSP",
+     "changed": false,
+     "field": "structure",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "standard",
+     "before": "standard",
+     "changed": false,
+     "field": "delta_bucket",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "NVDA-2026-09-11-P-160",
+     "before": "NVDA-2026-09-11-P-160",
+     "changed": false,
+     "field": "contract_id",
+     "ticker": "NVDA"
+    }
+   ],
+   "output": {
+    "decisions": [
+     {
+      "action": "OPEN",
+      "assignment_ok": true,
+      "contract_id": "NVDA-2026-09-11-P-160",
+      "delta_bucket": "standard",
+      "payoff": {
+       "assignment_cash": 48000.0,
+       "breakeven": 158.95,
+       "contracts": 3,
+       "cost_basis": null,
+       "credit_per_share": 1.05,
+       "dte": 7,
+       "expiry": "2026-09-11",
+       "long_strike": null,
+       "loss_limited": false,
+       "max_loss": 47685.0,
+       "max_profit": 315.0,
+       "pnl_at_spot": 315.0,
+       "points": [
+        {
+         "pnl": -2210.25,
+         "spot": 151.5825
+        },
+        {
+         "pnl": -0.0,
+         "spot": 158.95
+        },
+        {
+         "pnl": 315.0,
+         "spot": 160.0
+        },
+        {
+         "pnl": 315.0,
+         "spot": 187.3675
+        }
+       ],
+       "short_strike": 160.0,
+       "spot": 180.0,
+       "structure": "CSP",
+       "x_max": 187.3675,
+       "x_min": 151.5825
+      },
+      "premium_tradeoff": "n/a",
+      "structure": "CSP",
+      "ticker": "NVDA",
+      "why": "默认开标准档 CSP。"
+     }
+    ],
+    "portfolio_note": "启发式规则决策（未调用模型）。",
+    "used_llm": false
+   },
+   "proposal": {
+    "decisions": [
+     {
+      "action": "OPEN",
+      "assignment_ok": true,
+      "contract_id": "NVDA-2026-09-11-P-160",
+      "delta_bucket": "standard",
+      "payoff": null,
+      "premium_tradeoff": "n/a",
+      "structure": "CSP",
+      "ticker": "NVDA",
+      "why": "默认开标准档 CSP。"
+     }
+    ],
+    "portfolio_note": "启发式规则决策（未调用模型）。",
+    "used_llm": false
+   }
+  },
+  "put_hard_skip_zh": {
+   "changes": [
+    {
+     "after": "SKIP",
+     "before": "SKIP",
+     "changed": false,
+     "field": "action",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "",
+     "before": "",
+     "changed": false,
+     "field": "structure",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "",
+     "before": "",
+     "changed": false,
+     "field": "delta_bucket",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "",
+     "before": "",
+     "changed": false,
+     "field": "contract_id",
+     "ticker": "NVDA"
+    }
+   ],
+   "output": {
+    "decisions": [
+     {
+      "action": "SKIP",
+      "assignment_ok": true,
+      "contract_id": null,
+      "delta_bucket": null,
+      "payoff": null,
+      "premium_tradeoff": null,
+      "structure": null,
+      "ticker": "NVDA",
+      "why": "持有期内有 FOMC 决议： 2026-09-16"
+     }
+    ],
+    "portfolio_note": "启发式规则决策（未调用模型）。",
+    "used_llm": false
+   },
+   "proposal": {
+    "decisions": [
+     {
+      "action": "SKIP",
+      "assignment_ok": true,
+      "contract_id": null,
+      "delta_bucket": null,
+      "payoff": null,
+      "premium_tradeoff": null,
+      "structure": null,
+      "ticker": "NVDA",
+      "why": "持有期内有 FOMC 决议： 2026-09-16"
+     }
+    ],
+    "portfolio_note": "启发式规则决策（未调用模型）。",
+    "used_llm": false
+   }
+  },
+  "put_invented_zh": {
+   "changes": [
+    {
+     "after": "SKIP",
+     "before": "OPEN",
+     "changed": true,
+     "field": "action",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "",
+     "before": "CSP",
+     "changed": true,
+     "field": "structure",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "",
+     "before": "standard",
+     "changed": true,
+     "field": "delta_bucket",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "",
+     "before": "NVDA-2026-09-11-P-999",
+     "changed": true,
+     "field": "contract_id",
+     "ticker": "NVDA"
+    }
+   ],
+   "output": {
+    "decisions": [
+     {
+      "action": "SKIP",
+      "assignment_ok": true,
+      "contract_id": null,
+      "delta_bucket": null,
+      "payoff": null,
+      "premium_tradeoff": null,
+      "structure": null,
+      "ticker": "NVDA",
+      "why": "已拒绝开仓：这个合约不在候选档位里。"
+     }
+    ],
+    "portfolio_note": "",
+    "used_llm": false
+   }
+  },
+  "put_low_cash_en": {
+   "changes": [
+    {
+     "after": "SKIP",
+     "before": "SKIP",
+     "changed": false,
+     "field": "action",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "",
+     "before": "",
+     "changed": false,
+     "field": "structure",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "",
+     "before": "",
+     "changed": false,
+     "field": "delta_bucket",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "",
+     "before": "",
+     "changed": false,
+     "field": "contract_id",
+     "ticker": "NVDA"
+    }
+   ],
+   "output": {
+    "decisions": [
+     {
+      "action": "SKIP",
+      "assignment_ok": true,
+      "contract_id": null,
+      "delta_bucket": null,
+      "payoff": null,
+      "premium_tradeoff": null,
+      "structure": null,
+      "ticker": "NVDA",
+      "why": "Cash needed if this CSP is assigned exceeds the remaining cash."
+     }
+    ],
+    "portfolio_note": "Rule-based decision (no model call).",
+    "used_llm": false
+   },
+   "proposal": {
+    "decisions": [
+     {
+      "action": "SKIP",
+      "assignment_ok": true,
+      "contract_id": null,
+      "delta_bucket": null,
+      "payoff": null,
+      "premium_tradeoff": null,
+      "structure": null,
+      "ticker": "NVDA",
+      "why": "Cash needed if this CSP is assigned exceeds the remaining cash."
+     }
+    ],
+    "portfolio_note": "Rule-based decision (no model call).",
+    "used_llm": false
+   }
+  },
+  "put_model_omitted_en": {
+   "changes": [],
+   "output": {
+    "decisions": [
+     {
+      "action": "SKIP",
+      "assignment_ok": true,
+      "contract_id": null,
+      "delta_bucket": null,
+      "payoff": null,
+      "premium_tradeoff": null,
+      "structure": null,
+      "ticker": "NVDA",
+      "why": "The model gave no decision for this ticker; defaulting to SKIP."
+     }
+    ],
+    "portfolio_note": "",
+    "used_llm": false
+   }
+  },
+  "put_spread_forced_en": {
+   "changes": [
+    {
+     "after": "OPEN",
+     "before": "OPEN",
+     "changed": false,
+     "field": "action",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "BULL_PUT_SPREAD",
+     "before": "BULL_PUT_SPREAD",
+     "changed": false,
+     "field": "structure",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "standard",
+     "before": "standard",
+     "changed": false,
+     "field": "delta_bucket",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "NVDA-2026-09-11-P-160",
+     "before": "NVDA-2026-09-11-P-160",
+     "changed": false,
+     "field": "contract_id",
+     "ticker": "NVDA"
+    }
+   ],
+   "output": {
+    "decisions": [
+     {
+      "action": "OPEN",
+      "assignment_ok": true,
+      "contract_id": "NVDA-2026-09-11-P-160",
+      "delta_bucket": "standard",
+      "payoff": {
+       "assignment_cash": null,
+       "breakeven": 159.2,
+       "contracts": 2,
+       "cost_basis": null,
+       "credit_per_share": 0.8,
+       "dte": 7,
+       "expiry": "2026-09-11",
+       "long_strike": 150.0,
+       "loss_limited": true,
+       "max_loss": 1840.0,
+       "max_profit": 160.0,
+       "pnl_at_spot": 160.0,
+       "points": [
+        {
+         "pnl": -1840.0,
+         "spot": 139.5
+        },
+        {
+         "pnl": -1840.0,
+         "spot": 150.0
+        },
+        {
+         "pnl": -0.0,
+         "spot": 159.2
+        },
+        {
+         "pnl": 160.0,
+         "spot": 160.0
+        },
+        {
+         "pnl": 160.0,
+         "spot": 190.5
+        }
+       ],
+       "short_strike": 160.0,
+       "spot": 180.0,
+       "structure": "BULL_PUT_SPREAD",
+       "x_max": 190.5,
+       "x_min": 139.5
+      },
+      "premium_tradeoff": "n/a",
+      "structure": "BULL_PUT_SPREAD",
+      "ticker": "NVDA",
+      "why": "recorded proposal"
+     }
+    ],
+    "portfolio_note": "",
+    "used_llm": false
+   }
+  },
+  "put_spread_forced_zh": {
+   "changes": [
+    {
+     "after": "OPEN",
+     "before": "OPEN",
+     "changed": false,
+     "field": "action",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "BULL_PUT_SPREAD",
+     "before": "BULL_PUT_SPREAD",
+     "changed": false,
+     "field": "structure",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "standard",
+     "before": "standard",
+     "changed": false,
+     "field": "delta_bucket",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "NVDA-2026-09-11-P-160",
+     "before": "NVDA-2026-09-11-P-160",
+     "changed": false,
+     "field": "contract_id",
+     "ticker": "NVDA"
+    }
+   ],
+   "output": {
+    "decisions": [
+     {
+      "action": "OPEN",
+      "assignment_ok": true,
+      "contract_id": "NVDA-2026-09-11-P-160",
+      "delta_bucket": "standard",
+      "payoff": {
+       "assignment_cash": null,
+       "breakeven": 159.2,
+       "contracts": 2,
+       "cost_basis": null,
+       "credit_per_share": 0.8,
+       "dte": 7,
+       "expiry": "2026-09-11",
+       "long_strike": 150.0,
+       "loss_limited": true,
+       "max_loss": 1840.0,
+       "max_profit": 160.0,
+       "pnl_at_spot": 160.0,
+       "points": [
+        {
+         "pnl": -1840.0,
+         "spot": 139.5
+        },
+        {
+         "pnl": -1840.0,
+         "spot": 150.0
+        },
+        {
+         "pnl": -0.0,
+         "spot": 159.2
+        },
+        {
+         "pnl": 160.0,
+         "spot": 160.0
+        },
+        {
+         "pnl": 160.0,
+         "spot": 190.5
+        }
+       ],
+       "short_strike": 160.0,
+       "spot": 180.0,
+       "structure": "BULL_PUT_SPREAD",
+       "x_max": 190.5,
+       "x_min": 139.5
+      },
+      "premium_tradeoff": "n/a",
+      "structure": "BULL_PUT_SPREAD",
+      "ticker": "NVDA",
+      "why": "recorded proposal"
+     }
+    ],
+    "portfolio_note": "",
+    "used_llm": false
+   }
+  },
+  "put_spread_heuristic_en": {
+   "changes": [
+    {
+     "after": "OPEN",
+     "before": "OPEN",
+     "changed": false,
+     "field": "action",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "CSP",
+     "before": "CSP",
+     "changed": false,
+     "field": "structure",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "standard",
+     "before": "standard",
+     "changed": false,
+     "field": "delta_bucket",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "NVDA-2026-09-11-P-160",
+     "before": "NVDA-2026-09-11-P-160",
+     "changed": false,
+     "field": "contract_id",
+     "ticker": "NVDA"
+    }
+   ],
+   "output": {
+    "decisions": [
+     {
+      "action": "OPEN",
+      "assignment_ok": true,
+      "contract_id": "NVDA-2026-09-11-P-160",
+      "delta_bucket": "standard",
+      "payoff": {
+       "assignment_cash": 48000.0,
+       "breakeven": 158.95,
+       "contracts": 3,
+       "cost_basis": null,
+       "credit_per_share": 1.05,
+       "dte": 7,
+       "expiry": "2026-09-11",
+       "long_strike": null,
+       "loss_limited": false,
+       "max_loss": 47685.0,
+       "max_profit": 315.0,
+       "pnl_at_spot": 315.0,
+       "points": [
+        {
+         "pnl": -2210.25,
+         "spot": 151.5825
+        },
+        {
+         "pnl": -0.0,
+         "spot": 158.95
+        },
+        {
+         "pnl": 315.0,
+         "spot": 160.0
+        },
+        {
+         "pnl": 315.0,
+         "spot": 187.3675
+        }
+       ],
+       "short_strike": 160.0,
+       "spot": 180.0,
+       "structure": "CSP",
+       "x_max": 187.3675,
+       "x_min": 151.5825
+      },
+      "premium_tradeoff": "n/a",
+      "structure": "CSP",
+      "ticker": "NVDA",
+      "why": "Default: standard CSP."
+     }
+    ],
+    "portfolio_note": "Rule-based decision (no model call).",
+    "used_llm": false
+   },
+   "proposal": {
+    "decisions": [
+     {
+      "action": "OPEN",
+      "assignment_ok": true,
+      "contract_id": "NVDA-2026-09-11-P-160",
+      "delta_bucket": "standard",
+      "payoff": null,
+      "premium_tradeoff": "n/a",
+      "structure": "CSP",
+      "ticker": "NVDA",
+      "why": "Default: standard CSP."
+     }
+    ],
+    "portfolio_note": "Rule-based decision (no model call).",
+    "used_llm": false
+   }
+  },
+  "put_spread_missing_en": {
+   "changes": [
+    {
+     "after": "SKIP",
+     "before": "OPEN",
+     "changed": true,
+     "field": "action",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "",
+     "before": "BULL_PUT_SPREAD",
+     "changed": true,
+     "field": "structure",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "",
+     "before": "standard",
+     "changed": true,
+     "field": "delta_bucket",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "",
+     "before": "NVDA-2026-09-11-P-160",
+     "changed": true,
+     "field": "contract_id",
+     "ticker": "NVDA"
+    }
+   ],
+   "output": {
+    "decisions": [
+     {
+      "action": "SKIP",
+      "assignment_ok": true,
+      "contract_id": null,
+      "delta_bucket": null,
+      "payoff": null,
+      "premium_tradeoff": null,
+      "structure": null,
+      "ticker": "NVDA",
+      "why": "Open rejected: this bucket has no valid bull put spread."
+     }
+    ],
+    "portfolio_note": "",
+    "used_llm": false
+   }
+  },
+  "put_structure_omitted_en": {
+   "changes": [
+    {
+     "after": "OPEN",
+     "before": "OPEN",
+     "changed": false,
+     "field": "action",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "CSP",
+     "before": "",
+     "changed": true,
+     "field": "structure",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "standard",
+     "before": "standard",
+     "changed": false,
+     "field": "delta_bucket",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "NVDA-2026-09-11-P-160",
+     "before": "NVDA-2026-09-11-P-160",
+     "changed": false,
+     "field": "contract_id",
+     "ticker": "NVDA"
+    }
+   ],
+   "output": {
+    "decisions": [
+     {
+      "action": "OPEN",
+      "assignment_ok": true,
+      "contract_id": "NVDA-2026-09-11-P-160",
+      "delta_bucket": "standard",
+      "payoff": {
+       "assignment_cash": 48000.0,
+       "breakeven": 158.95,
+       "contracts": 3,
+       "cost_basis": null,
+       "credit_per_share": 1.05,
+       "dte": 7,
+       "expiry": "2026-09-11",
+       "long_strike": null,
+       "loss_limited": false,
+       "max_loss": 47685.0,
+       "max_profit": 315.0,
+       "pnl_at_spot": 315.0,
+       "points": [
+        {
+         "pnl": -2210.25,
+         "spot": 151.5825
+        },
+        {
+         "pnl": -0.0,
+         "spot": 158.95
+        },
+        {
+         "pnl": 315.0,
+         "spot": 160.0
+        },
+        {
+         "pnl": 315.0,
+         "spot": 187.3675
+        }
+       ],
+       "short_strike": 160.0,
+       "spot": 180.0,
+       "structure": "CSP",
+       "x_max": 187.3675,
+       "x_min": 151.5825
+      },
+      "premium_tradeoff": "n/a",
+      "structure": "CSP",
+      "ticker": "NVDA",
+      "why": "no structure given"
+     }
+    ],
+    "portfolio_note": "",
+    "used_llm": false
+   }
+  },
+  "put_two_bucket_zh": {
+   "changes": [
+    {
+     "after": "OPEN",
+     "before": "OPEN",
+     "changed": false,
+     "field": "action",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "CSP",
+     "before": "CSP",
+     "changed": false,
+     "field": "structure",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "conservative",
+     "before": "conservative",
+     "changed": false,
+     "field": "delta_bucket",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "NVDA-2026-09-11-P-160",
+     "before": "NVDA-2026-09-11-P-160",
+     "changed": false,
+     "field": "contract_id",
+     "ticker": "NVDA"
+    }
+   ],
+   "output": {
+    "decisions": [
+     {
+      "action": "OPEN",
+      "assignment_ok": true,
+      "contract_id": "NVDA-2026-09-11-P-160",
+      "delta_bucket": "conservative",
+      "payoff": {
+       "assignment_cash": 48000.0,
+       "breakeven": 158.95,
+       "contracts": 3,
+       "cost_basis": null,
+       "credit_per_share": 1.05,
+       "dte": 7,
+       "expiry": "2026-09-11",
+       "long_strike": null,
+       "loss_limited": false,
+       "max_loss": 47685.0,
+       "max_profit": 315.0,
+       "pnl_at_spot": 315.0,
+       "points": [
+        {
+         "pnl": -2210.25,
+         "spot": 151.5825
+        },
+        {
+         "pnl": -0.0,
+         "spot": 158.95
+        },
+        {
+         "pnl": 315.0,
+         "spot": 160.0
+        },
+        {
+         "pnl": 315.0,
+         "spot": 187.3675
+        }
+       ],
+       "short_strike": 160.0,
+       "spot": 180.0,
+       "structure": "CSP",
+       "x_max": 187.3675,
+       "x_min": 151.5825
+      },
+      "premium_tradeoff": "标准档 $185/张 vs 保守档 $90/张 （少收 $95）",
+      "structure": "CSP",
+      "ticker": "NVDA",
+      "why": "因为有宏观事件、需降风险的新闻，或 IV、市场环境、趋势、历史走势信号，改用保守档（或价差）。"
+     }
+    ],
+    "portfolio_note": "启发式规则决策（未调用模型）。",
+    "used_llm": false
+   },
+   "proposal": {
+    "decisions": [
+     {
+      "action": "OPEN",
+      "assignment_ok": true,
+      "contract_id": "NVDA-2026-09-11-P-160",
+      "delta_bucket": "conservative",
+      "payoff": null,
+      "premium_tradeoff": "标准档 $185/张 vs 保守档 $90/张 （少收 $95）",
+      "structure": "CSP",
+      "ticker": "NVDA",
+      "why": "因为有宏观事件、需降风险的新闻，或 IV、市场环境、趋势、历史走势信号，改用保守档（或价差）。"
+     }
+    ],
+    "portfolio_note": "启发式规则决策（未调用模型）。",
+    "used_llm": false
+   }
+  },
+  "put_two_tickers_cash_en": {
+   "changes": [
+    {
+     "after": "OPEN",
+     "before": "OPEN",
+     "changed": false,
+     "field": "action",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "CSP",
+     "before": "CSP",
+     "changed": false,
+     "field": "structure",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "standard",
+     "before": "standard",
+     "changed": false,
+     "field": "delta_bucket",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "NVDA-2026-09-11-P-160",
+     "before": "NVDA-2026-09-11-P-160",
+     "changed": false,
+     "field": "contract_id",
+     "ticker": "NVDA"
+    },
+    {
+     "after": "SKIP",
+     "before": "SKIP",
+     "changed": false,
+     "field": "action",
+     "ticker": "AMD"
+    },
+    {
+     "after": "",
+     "before": "",
+     "changed": false,
+     "field": "structure",
+     "ticker": "AMD"
+    },
+    {
+     "after": "",
+     "before": "",
+     "changed": false,
+     "field": "delta_bucket",
+     "ticker": "AMD"
+    },
+    {
+     "after": "",
+     "before": "",
+     "changed": false,
+     "field": "contract_id",
+     "ticker": "AMD"
+    }
+   ],
+   "output": {
+    "decisions": [
+     {
+      "action": "OPEN",
+      "assignment_ok": true,
+      "contract_id": "NVDA-2026-09-11-P-160",
+      "delta_bucket": "standard",
+      "payoff": {
+       "assignment_cash": 48000.0,
+       "breakeven": 158.95,
+       "contracts": 3,
+       "cost_basis": null,
+       "credit_per_share": 1.05,
+       "dte": 7,
+       "expiry": "2026-09-11",
+       "long_strike": null,
+       "loss_limited": false,
+       "max_loss": 47685.0,
+       "max_profit": 315.0,
+       "pnl_at_spot": 315.0,
+       "points": [
+        {
+         "pnl": -2210.25,
+         "spot": 151.5825
+        },
+        {
+         "pnl": -0.0,
+         "spot": 158.95
+        },
+        {
+         "pnl": 315.0,
+         "spot": 160.0
+        },
+        {
+         "pnl": 315.0,
+         "spot": 187.3675
+        }
+       ],
+       "short_strike": 160.0,
+       "spot": 180.0,
+       "structure": "CSP",
+       "x_max": 187.3675,
+       "x_min": 151.5825
+      },
+      "premium_tradeoff": "n/a",
+      "structure": "CSP",
+      "ticker": "NVDA",
+      "why": "Default: standard CSP."
+     },
+     {
+      "action": "SKIP",
+      "assignment_ok": true,
+      "contract_id": null,
+      "delta_bucket": null,
+      "payoff": null,
+      "premium_tradeoff": null,
+      "structure": null,
+      "ticker": "AMD",
+      "why": "Cash needed if this CSP is assigned exceeds the remaining cash."
+     }
+    ],
+    "portfolio_note": "Rule-based decision (no model call).",
+    "used_llm": false
+   },
+   "proposal": {
+    "decisions": [
+     {
+      "action": "OPEN",
+      "assignment_ok": true,
+      "contract_id": "NVDA-2026-09-11-P-160",
+      "delta_bucket": "standard",
+      "payoff": null,
+      "premium_tradeoff": "n/a",
+      "structure": "CSP",
+      "ticker": "NVDA",
+      "why": "Default: standard CSP."
+     },
+     {
+      "action": "SKIP",
+      "assignment_ok": true,
+      "contract_id": null,
+      "delta_bucket": null,
+      "payoff": null,
+      "premium_tradeoff": null,
+      "structure": null,
+      "ticker": "AMD",
+      "why": "Cash needed if this CSP is assigned exceeds the remaining cash."
+     }
+    ],
+    "portfolio_note": "Rule-based decision (no model call).",
+    "used_llm": false
+   }
+  }
+ },
+ "prompt": {
+  "call": "Shares held: 300 (max 3 covered-call contracts)\n\nCost basis: $170.00 per share\n\n\n\nMARKET REGIME: unavailable\n\n\n\nNVDA spot=175.00\n  hard_skip=False reasons=none\n  soft_macro=none\n  iv=n/a\n  expected_move=n/a\n  trend=n/a\n  premium_tradeoff=n/a\n  notes=none\n  delta buckets:\n  standard: id=NVDA-2026-09-11-C-180 strike=180 delta=0.200 dte=7 mid=1.05 premium=$105/ct CC_qty=3 assign_proceeds=$54000\n  events:\n    none",
+  "put_one_contract": "Cash available: not provided; every CSP candidate is sized at 1 contract, judge each ticker on its own\n\n\n\nMARKET REGIME: unavailable\n\n\n\nNVDA spot=180.00\n  hard_skip=False reasons=none\n  soft_macro=none\n  iv=n/a\n  expected_move=n/a\n  trend=n/a\n  premium_tradeoff=n/a\n  notes=none\n  delta buckets:\n  standard: id=NVDA-2026-09-11-P-160 strike=160 delta=0.200 dte=7 mid=1.05 premium=$105/ct CSP_qty=3 assign=$48000 spread[none]\n  events:\n    none\n\nAMD spot=180.00\n  hard_skip=False reasons=none\n  soft_macro=none\n  iv=n/a\n  expected_move=n/a\n  trend=n/a\n  premium_tradeoff=n/a\n  notes=none\n  delta buckets:\n  standard: id=AMD-2026-09-11-P-160 strike=160 delta=0.200 dte=7 mid=1.05 premium=$105/ct CSP_qty=3 assign=$48000 spread[none]\n  events:\n    none",
+  "put_single": "Cash available: $55,000\n\n\n\nMARKET REGIME: unavailable\n\n\n\nNVDA spot=180.00\n  hard_skip=False reasons=none\n  soft_macro=none\n  iv=n/a\n  expected_move=n/a\n  trend=n/a\n  premium_tradeoff=n/a\n  notes=none\n  delta buckets:\n  standard: id=NVDA-2026-09-11-P-160 strike=160 delta=0.200 dte=7 mid=1.05 premium=$105/ct CSP_qty=3 assign=$48000 spread[none]\n  events:\n    none",
+  "put_spread": "Cash available: $55,000\n\n\n\nMARKET REGIME: unavailable\n\n\n\nNVDA spot=180.00\n  hard_skip=False reasons=none\n  soft_macro=none\n  iv=n/a\n  expected_move=n/a\n  trend=n/a\n  premium_tradeoff=n/a\n  notes=none\n  delta buckets:\n  standard: id=NVDA-2026-09-11-P-160 strike=160 delta=0.200 dte=7 mid=1.05 premium=$105/ct CSP_qty=3 assign=$48000 spread[long 150 id=NVDA-2026-09-11-P-150 max_loss=920.0 qty=2]\n  events:\n    none",
+  "put_two_bucket": "Cash available: $55,000\n\n\n\nMARKET REGIME: unavailable\n\n\n\nNVDA spot=180.00\n  hard_skip=False reasons=none\n  soft_macro=none\n  iv=n/a\n  expected_move=n/a\n  trend=n/a\n  premium_tradeoff=standard $185/ct vs conservative $90/ct (gives up $95)\n  notes=none\n  delta buckets:\n  standard: id=NVDA-2026-09-11-P-170 strike=170 delta=0.200 dte=7 mid=1.05 premium=$185/ct CSP_qty=3 assign=$51000 spread[none] score=70 dist=-3.0% yield=1.00% em=7.0% inside_EM\n  conservative: id=NVDA-2026-09-11-P-160 strike=160 delta=0.110 dte=7 mid=1.05 premium=$90/ct CSP_qty=3 assign=$48000 spread[none] score=78 dist=-8.0% yield=1.00% em=7.0% outside_EM\n  events:\n    none"
+ },
+ "render": {
+  "call_cc_en": {
+   "finch": "### Covered-call desk · 2026-09-02\nInput: NVDA · 300 shares · cost $170.00 · standard Δ 0.20\n\n#### Decision\n**NVDA — OPEN** · COVERED_CALL · standard · `NVDA-2026-09-11-C-180`\nDefault: standard covered call.\n- premium tradeoff: n/a\n- Expiration P/L: max profit $3,315; breakeven 168.95; max loss $50,685 (stock to $0)\n- Assignment at this strike is acceptable.\n\n_Rule-based decision (no model call)._\n\n#### Candidates\n**NVDA @ 175.00**\n- conservative: no contract\n- standard `NVDA-2026-09-11-C-180` · Strike 180 · Δ 0.200 · DTE 7 · Bid/Ask 1.00/1.10 · Premium $105/ct · 3 ct covered\n- Holding window 2026-09-02 → 2026-09-11\n\n#### Events\n- none\n\n---\n_Chain/Delta: yfinance snapshot + Black-Scholes estimate, not exchange Greeks. Chain fetched 2026-09-02 00:00 UTC. Mid estimate, hold to expiry. Excludes fees and early assignment._\n\n**Not investment advice. Confirm fills and assignment cash before sending any order.**\n",
+   "markdown": "# Put desk 2026-09-02\n\n- Fetched (UTC): 2026-09-02T00:00:00+00:00\n- Cash: $0\n- LLM: heuristic\n- Chain/Delta: yfinance snapshot + Black-Scholes estimate, not exchange Greeks.\n\n## Events\n- none\n\n## NVDA @ 175.00\n- Holding window: 2026-09-02 → 2026-09-11\n- Hard skip: False\n\n### Delta buckets\n- **conservative**: no contract\n- **standard** `NVDA-2026-09-11-C-180` strike 180 Δ=0.200 DTE=7 bid/ask 1.00/1.10 premium $105/ct CSP 3 ct assign $54,000; spread n/a\n\n## Decisions\n- **NVDA OPEN** (COVERED_CALL, standard, NVDA-2026-09-11-C-180): Default: standard covered call.\n  - premium tradeoff: n/a\n  - Expiration P/L: max profit $3,315; breakeven 168.95; $50,685 (max loss @ $0)\n  - Mid estimate, hold to expiry. Excludes fees and early assignment.\n\n_Rule-based decision (no model call)._\n\nNot investment advice. Confirm fills and assignment cash before sending any order.\n",
+   "run": {
+    "as_of": "2026-09-02",
+    "cash": 0.0,
+    "cost_basis": 170.0,
+    "desk": {
+     "decisions": [
+      {
+       "action": "OPEN",
+       "assignment_ok": true,
+       "contract_id": "NVDA-2026-09-11-C-180",
+       "delta_bucket": "standard",
+       "payoff": {
+        "assignment_cash": 54000.0,
+        "breakeven": 168.95,
+        "contracts": 3,
+        "cost_basis": 170.0,
+        "credit_per_share": 1.05,
+        "dte": 7,
+        "expiry": "2026-09-11",
+        "long_strike": null,
+        "loss_limited": false,
+        "max_loss": 50685.0,
+        "max_profit": 3315.0,
+        "pnl_at_spot": 1815.0,
+        "points": [
+         {
+          "pnl": -1512.0,
+          "spot": 163.91
+         },
+         {
+          "pnl": -0.0,
+          "spot": 168.95
+         },
+         {
+          "pnl": 315.0,
+          "spot": 170.0
+         },
+         {
+          "pnl": 3315.0,
+          "spot": 180.0
+         },
+         {
+          "pnl": 3315.0,
+          "spot": 185.04
+         }
+        ],
+        "short_strike": 180.0,
+        "spot": 175.0,
+        "structure": "COVERED_CALL",
+        "x_max": 185.04,
+        "x_min": 163.91
+       },
+       "premium_tradeoff": "n/a",
+       "structure": "COVERED_CALL",
+       "ticker": "NVDA",
+       "why": "Default: standard covered call."
+      }
+     ],
+     "portfolio_note": "Rule-based decision (no model call).",
+     "used_llm": false
+    },
+    "events": [],
+    "fetched_at": "2026-09-02T00:00:00Z",
+    "language": "en",
+    "llm_label": "heuristic",
+    "market": null,
+    "mode": "call",
+    "shares": 300.0,
+    "snapshots": [
+     {
+      "as_of": "2026-09-02",
+      "buckets": {
+       "standard": {
+        "assignment_cash": 54000.0,
+        "bucket": "standard",
+        "csp": {
+         "ask": 1.1,
+         "bid": 1.0,
+         "contract_id": "NVDA-2026-09-11-C-180",
+         "delta": 0.2,
+         "dte": 7,
+         "expiry": "2026-09-11",
+         "iv": 0.4,
+         "iv_source": "chain",
+         "last": null,
+         "mid": 1.05,
+         "open_interest": 100,
+         "quote_source": "nbbo",
+         "spread_pct": 0.09,
+         "strike": 180.0,
+         "ticker": "NVDA",
+         "volume": 50
+        },
+        "csp_contracts": 3,
+        "premium_per_contract": 105.0,
+        "score": null,
+        "spread": null,
+        "target_delta": 0.2
+       }
+      },
+      "calendar": {
+       "earnings_dates": [],
+       "fomc_dates": [],
+       "hard_reasons": [],
+       "hard_skip": false,
+       "holding_end": "2026-09-11",
+       "holding_start": "2026-09-02",
+       "soft_macros": [],
+       "ticker": "NVDA"
+      },
+      "cost_basis": 170.0,
+      "fetched_at": "2026-09-02T00:00:00Z",
+      "iv_context": null,
+      "mode": "call",
+      "notes": [],
+      "shares": 300.0,
+      "spot": 175.0,
+      "ticker": "NVDA",
+      "trend_context": null
+     }
+    ],
+    "warnings": []
+   }
+  },
+  "call_cc_zh": {
+   "finch": "### 备兑 Call 决策台 · 2026-09-02\n输入：NVDA · 持股 300 股 · 成本 $170.00 · 标准档 Δ 0.20\n\n#### 结论\n**NVDA — OPEN** · COVERED_CALL · standard · `NVDA-2026-09-11-C-180`\n默认开标准档备兑 Call。\n- 权利金取舍：n/a\n- 到期损益：最大盈利 $3,315；盈亏平衡 168.95；最大亏损 $50,685（股价到 $0）\n- 在这个行权价被指派可以接受。\n\n_启发式规则决策（未调用模型）。_\n\n#### 候选合约\n**NVDA @ 175.00**\n- conservative: 无合格合约\n- standard `NVDA-2026-09-11-C-180` · 行权价 180 · Δ 0.200 · 剩余天数 7 · 买/卖价 1.00/1.10 · 权利金 $105/张 · 可卖 3 张\n- 持有窗口 2026-09-02 → 2026-09-11\n\n#### 事件\n- 无\n\n---\n_期权链/Delta：yfinance 快照 + BS 估算，不是交易所官方希腊值。 期权链拉取时间 2026-09-02 00:00 UTC。 按 mid 估算、持有至到期；不含手续费与提前指派。_\n\n**不构成投资建议。下单前请核对成交价与被指派所需现金。**\n",
+   "markdown": "# 卖 Put 决策台 2026-09-02\n\n- 拉取时间 (UTC): 2026-09-02T00:00:00+00:00\n- 本金: $0\n- LLM: heuristic\n- 期权链/Delta：yfinance 快照 + BS 估算，不是交易所官方希腊值。\n\n## 事件\n- 无\n\n## NVDA @ 175.00\n- 持有窗口: 2026-09-02 → 2026-09-11\n- 硬性跳过: False\n\n### 候选档位\n- **conservative**: 无合格合约\n- **standard** `NVDA-2026-09-11-C-180` 行权价 180 Δ=0.200 剩余天数=7 买/卖价 1.00/1.10 权利金 $105/张 CSP 3 张 指派占用 $54,000；价差 无\n\n## 决策\n- **NVDA OPEN** (COVERED_CALL, standard, NVDA-2026-09-11-C-180): 默认开标准档备兑 Call。\n  - 权利金取舍: n/a\n  - 到期损益: 最大盈利 $3,315; 盈亏平衡 168.95; $50,685（股价到 $0）\n  - 按 mid 估算、持有至到期；不含手续费与提前指派。\n\n_启发式规则决策（未调用模型）。_\n\n不构成投资建议。下单前请核对成交价与被指派所需现金。\n",
+   "run": {
+    "as_of": "2026-09-02",
+    "cash": 0.0,
+    "cost_basis": 170.0,
+    "desk": {
+     "decisions": [
+      {
+       "action": "OPEN",
+       "assignment_ok": true,
+       "contract_id": "NVDA-2026-09-11-C-180",
+       "delta_bucket": "standard",
+       "payoff": {
+        "assignment_cash": 54000.0,
+        "breakeven": 168.95,
+        "contracts": 3,
+        "cost_basis": 170.0,
+        "credit_per_share": 1.05,
+        "dte": 7,
+        "expiry": "2026-09-11",
+        "long_strike": null,
+        "loss_limited": false,
+        "max_loss": 50685.0,
+        "max_profit": 3315.0,
+        "pnl_at_spot": 1815.0,
+        "points": [
+         {
+          "pnl": -1512.0,
+          "spot": 163.91
+         },
+         {
+          "pnl": -0.0,
+          "spot": 168.95
+         },
+         {
+          "pnl": 315.0,
+          "spot": 170.0
+         },
+         {
+          "pnl": 3315.0,
+          "spot": 180.0
+         },
+         {
+          "pnl": 3315.0,
+          "spot": 185.04
+         }
+        ],
+        "short_strike": 180.0,
+        "spot": 175.0,
+        "structure": "COVERED_CALL",
+        "x_max": 185.04,
+        "x_min": 163.91
+       },
+       "premium_tradeoff": "n/a",
+       "structure": "COVERED_CALL",
+       "ticker": "NVDA",
+       "why": "默认开标准档备兑 Call。"
+      }
+     ],
+     "portfolio_note": "启发式规则决策（未调用模型）。",
+     "used_llm": false
+    },
+    "events": [],
+    "fetched_at": "2026-09-02T00:00:00Z",
+    "language": "zh",
+    "llm_label": "heuristic",
+    "market": null,
+    "mode": "call",
+    "shares": 300.0,
+    "snapshots": [
+     {
+      "as_of": "2026-09-02",
+      "buckets": {
+       "standard": {
+        "assignment_cash": 54000.0,
+        "bucket": "standard",
+        "csp": {
+         "ask": 1.1,
+         "bid": 1.0,
+         "contract_id": "NVDA-2026-09-11-C-180",
+         "delta": 0.2,
+         "dte": 7,
+         "expiry": "2026-09-11",
+         "iv": 0.4,
+         "iv_source": "chain",
+         "last": null,
+         "mid": 1.05,
+         "open_interest": 100,
+         "quote_source": "nbbo",
+         "spread_pct": 0.09,
+         "strike": 180.0,
+         "ticker": "NVDA",
+         "volume": 50
+        },
+        "csp_contracts": 3,
+        "premium_per_contract": 105.0,
+        "score": null,
+        "spread": null,
+        "target_delta": 0.2
+       }
+      },
+      "calendar": {
+       "earnings_dates": [],
+       "fomc_dates": [],
+       "hard_reasons": [],
+       "hard_skip": false,
+       "holding_end": "2026-09-11",
+       "holding_start": "2026-09-02",
+       "soft_macros": [],
+       "ticker": "NVDA"
+      },
+      "cost_basis": 170.0,
+      "fetched_at": "2026-09-02T00:00:00Z",
+      "iv_context": null,
+      "mode": "call",
+      "notes": [],
+      "shares": 300.0,
+      "spot": 175.0,
+      "ticker": "NVDA",
+      "trend_context": null
+     }
+    ],
+    "warnings": []
+   }
+  },
+  "put_csp_en": {
+   "finch": "### Cash-secured put desk · 2026-09-02\nInput: NVDA · cash $55,000 · standard Δ 0.20\n\n#### Decision\n**NVDA — OPEN** · CSP · standard · `NVDA-2026-09-11-P-160`\nDefault: standard CSP.\n- premium tradeoff: n/a\n- Expiration P/L: max profit $315; breakeven 158.95; max loss $47,685 (stock to $0)\n- Assignment at this strike is acceptable.\n\n_Rule-based decision (no model call)._\n\n#### Candidates\n**NVDA @ 180.00**\n- conservative: no contract\n- standard `NVDA-2026-09-11-P-160` · Strike 160 · Δ 0.200 · DTE 7 · Bid/Ask 1.00/1.10 · Premium $105/ct · CSP 3 ct, assignment $48,000\n- Holding window 2026-09-02 → 2026-09-11\n\n#### Events\n- none\n\n---\n_Chain/Delta: yfinance snapshot + Black-Scholes estimate, not exchange Greeks. Chain fetched 2026-09-02 00:00 UTC. Mid estimate, hold to expiry. Excludes fees and early assignment._\n\n**Not investment advice. Confirm fills and assignment cash before sending any order.**\n",
+   "markdown": "# Put desk 2026-09-02\n\n- Fetched (UTC): 2026-09-02T00:00:00+00:00\n- Cash: $55,000\n- LLM: heuristic\n- Chain/Delta: yfinance snapshot + Black-Scholes estimate, not exchange Greeks.\n\n## Events\n- none\n\n## NVDA @ 180.00\n- Holding window: 2026-09-02 → 2026-09-11\n- Hard skip: False\n\n### Delta buckets\n- **conservative**: no contract\n- **standard** `NVDA-2026-09-11-P-160` strike 160 Δ=0.200 DTE=7 bid/ask 1.00/1.10 premium $105/ct CSP 3 ct assign $48,000; spread n/a\n\n## Decisions\n- **NVDA OPEN** (CSP, standard, NVDA-2026-09-11-P-160): Default: standard CSP.\n  - premium tradeoff: n/a\n  - Expiration P/L: max profit $315; breakeven 158.95; $47,685 (max loss @ $0)\n  - Mid estimate, hold to expiry. Excludes fees and early assignment.\n\n_Rule-based decision (no model call)._\n\nNot investment advice. Confirm fills and assignment cash before sending any order.\n",
+   "run": {
+    "as_of": "2026-09-02",
+    "cash": 55000.0,
+    "cost_basis": null,
+    "desk": {
+     "decisions": [
+      {
+       "action": "OPEN",
+       "assignment_ok": true,
+       "contract_id": "NVDA-2026-09-11-P-160",
+       "delta_bucket": "standard",
+       "payoff": {
+        "assignment_cash": 48000.0,
+        "breakeven": 158.95,
+        "contracts": 3,
+        "cost_basis": null,
+        "credit_per_share": 1.05,
+        "dte": 7,
+        "expiry": "2026-09-11",
+        "long_strike": null,
+        "loss_limited": false,
+        "max_loss": 47685.0,
+        "max_profit": 315.0,
+        "pnl_at_spot": 315.0,
+        "points": [
+         {
+          "pnl": -2210.25,
+          "spot": 151.5825
+         },
+         {
+          "pnl": -0.0,
+          "spot": 158.95
+         },
+         {
+          "pnl": 315.0,
+          "spot": 160.0
+         },
+         {
+          "pnl": 315.0,
+          "spot": 187.3675
+         }
+        ],
+        "short_strike": 160.0,
+        "spot": 180.0,
+        "structure": "CSP",
+        "x_max": 187.3675,
+        "x_min": 151.5825
+       },
+       "premium_tradeoff": "n/a",
+       "structure": "CSP",
+       "ticker": "NVDA",
+       "why": "Default: standard CSP."
+      }
+     ],
+     "portfolio_note": "Rule-based decision (no model call).",
+     "used_llm": false
+    },
+    "events": [],
+    "fetched_at": "2026-09-02T00:00:00Z",
+    "language": "en",
+    "llm_label": "heuristic",
+    "market": null,
+    "mode": "put",
+    "shares": null,
+    "snapshots": [
+     {
+      "as_of": "2026-09-02",
+      "buckets": {
+       "standard": {
+        "assignment_cash": 48000.0,
+        "bucket": "standard",
+        "csp": {
+         "ask": 1.1,
+         "bid": 1.0,
+         "contract_id": "NVDA-2026-09-11-P-160",
+         "delta": 0.2,
+         "dte": 7,
+         "expiry": "2026-09-11",
+         "iv": 0.4,
+         "iv_source": "chain",
+         "last": null,
+         "mid": 1.05,
+         "open_interest": 100,
+         "quote_source": "nbbo",
+         "spread_pct": 0.09,
+         "strike": 160.0,
+         "ticker": "NVDA",
+         "volume": 50
+        },
+        "csp_contracts": 3,
+        "premium_per_contract": 105.0,
+        "score": null,
+        "spread": null,
+        "target_delta": 0.2
+       }
+      },
+      "calendar": {
+       "earnings_dates": [],
+       "fomc_dates": [],
+       "hard_reasons": [],
+       "hard_skip": false,
+       "holding_end": "2026-09-11",
+       "holding_start": "2026-09-02",
+       "soft_macros": [],
+       "ticker": "NVDA"
+      },
+      "cost_basis": null,
+      "fetched_at": "2026-09-02T00:00:00Z",
+      "iv_context": null,
+      "mode": "put",
+      "notes": [],
+      "shares": null,
+      "spot": 180.0,
+      "ticker": "NVDA",
+      "trend_context": null
+     }
+    ],
+    "warnings": []
+   }
+  },
+  "put_csp_zh": {
+   "finch": "### 卖 Put 决策台 · 2026-09-02\n输入：NVDA · 现金 $55,000 · 标准档 Δ 0.20\n\n#### 结论\n**NVDA — OPEN** · CSP · standard · `NVDA-2026-09-11-P-160`\n默认开标准档 CSP。\n- 权利金取舍：n/a\n- 到期损益：最大盈利 $315；盈亏平衡 158.95；最大亏损 $47,685（股价到 $0）\n- 在这个行权价被指派可以接受。\n\n_启发式规则决策（未调用模型）。_\n\n#### 候选合约\n**NVDA @ 180.00**\n- conservative: 无合格合约\n- standard `NVDA-2026-09-11-P-160` · 行权价 160 · Δ 0.200 · 剩余天数 7 · 买/卖价 1.00/1.10 · 权利金 $105/张 · CSP 3 张，指派占用 $48,000\n- 持有窗口 2026-09-02 → 2026-09-11\n\n#### 事件\n- 无\n\n---\n_期权链/Delta：yfinance 快照 + BS 估算，不是交易所官方希腊值。 期权链拉取时间 2026-09-02 00:00 UTC。 按 mid 估算、持有至到期；不含手续费与提前指派。_\n\n**不构成投资建议。下单前请核对成交价与被指派所需现金。**\n",
+   "markdown": "# 卖 Put 决策台 2026-09-02\n\n- 拉取时间 (UTC): 2026-09-02T00:00:00+00:00\n- 本金: $55,000\n- LLM: heuristic\n- 期权链/Delta：yfinance 快照 + BS 估算，不是交易所官方希腊值。\n\n## 事件\n- 无\n\n## NVDA @ 180.00\n- 持有窗口: 2026-09-02 → 2026-09-11\n- 硬性跳过: False\n\n### 候选档位\n- **conservative**: 无合格合约\n- **standard** `NVDA-2026-09-11-P-160` 行权价 160 Δ=0.200 剩余天数=7 买/卖价 1.00/1.10 权利金 $105/张 CSP 3 张 指派占用 $48,000；价差 无\n\n## 决策\n- **NVDA OPEN** (CSP, standard, NVDA-2026-09-11-P-160): 默认开标准档 CSP。\n  - 权利金取舍: n/a\n  - 到期损益: 最大盈利 $315; 盈亏平衡 158.95; $47,685（股价到 $0）\n  - 按 mid 估算、持有至到期；不含手续费与提前指派。\n\n_启发式规则决策（未调用模型）。_\n\n不构成投资建议。下单前请核对成交价与被指派所需现金。\n",
+   "run": {
+    "as_of": "2026-09-02",
+    "cash": 55000.0,
+    "cost_basis": null,
+    "desk": {
+     "decisions": [
+      {
+       "action": "OPEN",
+       "assignment_ok": true,
+       "contract_id": "NVDA-2026-09-11-P-160",
+       "delta_bucket": "standard",
+       "payoff": {
+        "assignment_cash": 48000.0,
+        "breakeven": 158.95,
+        "contracts": 3,
+        "cost_basis": null,
+        "credit_per_share": 1.05,
+        "dte": 7,
+        "expiry": "2026-09-11",
+        "long_strike": null,
+        "loss_limited": false,
+        "max_loss": 47685.0,
+        "max_profit": 315.0,
+        "pnl_at_spot": 315.0,
+        "points": [
+         {
+          "pnl": -2210.25,
+          "spot": 151.5825
+         },
+         {
+          "pnl": -0.0,
+          "spot": 158.95
+         },
+         {
+          "pnl": 315.0,
+          "spot": 160.0
+         },
+         {
+          "pnl": 315.0,
+          "spot": 187.3675
+         }
+        ],
+        "short_strike": 160.0,
+        "spot": 180.0,
+        "structure": "CSP",
+        "x_max": 187.3675,
+        "x_min": 151.5825
+       },
+       "premium_tradeoff": "n/a",
+       "structure": "CSP",
+       "ticker": "NVDA",
+       "why": "默认开标准档 CSP。"
+      }
+     ],
+     "portfolio_note": "启发式规则决策（未调用模型）。",
+     "used_llm": false
+    },
+    "events": [],
+    "fetched_at": "2026-09-02T00:00:00Z",
+    "language": "zh",
+    "llm_label": "heuristic",
+    "market": null,
+    "mode": "put",
+    "shares": null,
+    "snapshots": [
+     {
+      "as_of": "2026-09-02",
+      "buckets": {
+       "standard": {
+        "assignment_cash": 48000.0,
+        "bucket": "standard",
+        "csp": {
+         "ask": 1.1,
+         "bid": 1.0,
+         "contract_id": "NVDA-2026-09-11-P-160",
+         "delta": 0.2,
+         "dte": 7,
+         "expiry": "2026-09-11",
+         "iv": 0.4,
+         "iv_source": "chain",
+         "last": null,
+         "mid": 1.05,
+         "open_interest": 100,
+         "quote_source": "nbbo",
+         "spread_pct": 0.09,
+         "strike": 160.0,
+         "ticker": "NVDA",
+         "volume": 50
+        },
+        "csp_contracts": 3,
+        "premium_per_contract": 105.0,
+        "score": null,
+        "spread": null,
+        "target_delta": 0.2
+       }
+      },
+      "calendar": {
+       "earnings_dates": [],
+       "fomc_dates": [],
+       "hard_reasons": [],
+       "hard_skip": false,
+       "holding_end": "2026-09-11",
+       "holding_start": "2026-09-02",
+       "soft_macros": [],
+       "ticker": "NVDA"
+      },
+      "cost_basis": null,
+      "fetched_at": "2026-09-02T00:00:00Z",
+      "iv_context": null,
+      "mode": "put",
+      "notes": [],
+      "shares": null,
+      "spot": 180.0,
+      "ticker": "NVDA",
+      "trend_context": null
+     }
+    ],
+    "warnings": []
+   }
+  },
+  "put_spread_en": {
+   "finch": "### Cash-secured put desk · 2026-09-02\nInput: NVDA · cash $55,000 · standard Δ 0.20\n\n#### Decision\n**NVDA — OPEN** · CSP · standard · `NVDA-2026-09-11-P-160`\nDefault: standard CSP.\n- premium tradeoff: n/a\n- Expiration P/L: max profit $315; breakeven 158.95; max loss $47,685 (stock to $0)\n- Assignment at this strike is acceptable.\n\n_Rule-based decision (no model call)._\n\n#### Candidates\n**NVDA @ 180.00**\n- conservative: no contract\n- standard `NVDA-2026-09-11-P-160` · Strike 160 · Δ 0.200 · DTE 7 · Bid/Ask 1.00/1.10 · Premium $105/ct · CSP 3 ct, assignment $48,000 · spread: long 150 (max loss $920/ct, 2 ct)\n- Holding window 2026-09-02 → 2026-09-11\n\n#### Events\n- none\n\n---\n_Chain/Delta: yfinance snapshot + Black-Scholes estimate, not exchange Greeks. Chain fetched 2026-09-02 00:00 UTC. Mid estimate, hold to expiry. Excludes fees and early assignment._\n\n**Not investment advice. Confirm fills and assignment cash before sending any order.**\n",
+   "markdown": "# Put desk 2026-09-02\n\n- Fetched (UTC): 2026-09-02T00:00:00+00:00\n- Cash: $55,000\n- LLM: heuristic\n- Chain/Delta: yfinance snapshot + Black-Scholes estimate, not exchange Greeks.\n\n## Events\n- none\n\n## NVDA @ 180.00\n- Holding window: 2026-09-02 → 2026-09-11\n- Hard skip: False\n\n### Delta buckets\n- **conservative**: no contract\n- **standard** `NVDA-2026-09-11-P-160` strike 160 Δ=0.200 DTE=7 bid/ask 1.00/1.10 premium $105/ct CSP 3 ct assign $48,000; spread long 150 (max loss $920, 2 ct)\n\n## Decisions\n- **NVDA OPEN** (CSP, standard, NVDA-2026-09-11-P-160): Default: standard CSP.\n  - premium tradeoff: n/a\n  - Expiration P/L: max profit $315; breakeven 158.95; $47,685 (max loss @ $0)\n  - Mid estimate, hold to expiry. Excludes fees and early assignment.\n\n_Rule-based decision (no model call)._\n\nNot investment advice. Confirm fills and assignment cash before sending any order.\n",
+   "run": {
+    "as_of": "2026-09-02",
+    "cash": 55000.0,
+    "cost_basis": null,
+    "desk": {
+     "decisions": [
+      {
+       "action": "OPEN",
+       "assignment_ok": true,
+       "contract_id": "NVDA-2026-09-11-P-160",
+       "delta_bucket": "standard",
+       "payoff": {
+        "assignment_cash": 48000.0,
+        "breakeven": 158.95,
+        "contracts": 3,
+        "cost_basis": null,
+        "credit_per_share": 1.05,
+        "dte": 7,
+        "expiry": "2026-09-11",
+        "long_strike": null,
+        "loss_limited": false,
+        "max_loss": 47685.0,
+        "max_profit": 315.0,
+        "pnl_at_spot": 315.0,
+        "points": [
+         {
+          "pnl": -2210.25,
+          "spot": 151.5825
+         },
+         {
+          "pnl": -0.0,
+          "spot": 158.95
+         },
+         {
+          "pnl": 315.0,
+          "spot": 160.0
+         },
+         {
+          "pnl": 315.0,
+          "spot": 187.3675
+         }
+        ],
+        "short_strike": 160.0,
+        "spot": 180.0,
+        "structure": "CSP",
+        "x_max": 187.3675,
+        "x_min": 151.5825
+       },
+       "premium_tradeoff": "n/a",
+       "structure": "CSP",
+       "ticker": "NVDA",
+       "why": "Default: standard CSP."
+      }
+     ],
+     "portfolio_note": "Rule-based decision (no model call).",
+     "used_llm": false
+    },
+    "events": [],
+    "fetched_at": "2026-09-02T00:00:00Z",
+    "language": "en",
+    "llm_label": "heuristic",
+    "market": null,
+    "mode": "put",
+    "shares": null,
+    "snapshots": [
+     {
+      "as_of": "2026-09-02",
+      "buckets": {
+       "standard": {
+        "assignment_cash": 48000.0,
+        "bucket": "standard",
+        "csp": {
+         "ask": 1.1,
+         "bid": 1.0,
+         "contract_id": "NVDA-2026-09-11-P-160",
+         "delta": 0.2,
+         "dte": 7,
+         "expiry": "2026-09-11",
+         "iv": 0.4,
+         "iv_source": "chain",
+         "last": null,
+         "mid": 1.05,
+         "open_interest": 100,
+         "quote_source": "nbbo",
+         "spread_pct": 0.09,
+         "strike": 160.0,
+         "ticker": "NVDA",
+         "volume": 50
+        },
+        "csp_contracts": 3,
+        "premium_per_contract": 105.0,
+        "score": null,
+        "spread": {
+         "contracts": 2,
+         "long": {
+          "ask": 0.3,
+          "bid": 0.2,
+          "contract_id": "NVDA-2026-09-11-P-150",
+          "delta": 0.08,
+          "dte": 7,
+          "expiry": "2026-09-11",
+          "iv": 0.4,
+          "iv_source": "chain",
+          "last": null,
+          "mid": 0.25,
+          "open_interest": 100,
+          "quote_source": "nbbo",
+          "spread_pct": 0.09,
+          "strike": 150.0,
+          "ticker": "NVDA",
+          "volume": 50
+         },
+         "max_loss_per_contract": 920.0,
+         "short": {
+          "ask": 1.1,
+          "bid": 1.0,
+          "contract_id": "NVDA-2026-09-11-P-160",
+          "delta": 0.2,
+          "dte": 7,
+          "expiry": "2026-09-11",
+          "iv": 0.4,
+          "iv_source": "chain",
+          "last": null,
+          "mid": 1.05,
+          "open_interest": 100,
+          "quote_source": "nbbo",
+          "spread_pct": 0.09,
+          "strike": 160.0,
+          "ticker": "NVDA",
+          "volume": 50
+         },
+         "width": 10.0
+        },
+        "target_delta": 0.2
+       }
+      },
+      "calendar": {
+       "earnings_dates": [],
+       "fomc_dates": [],
+       "hard_reasons": [],
+       "hard_skip": false,
+       "holding_end": "2026-09-11",
+       "holding_start": "2026-09-02",
+       "soft_macros": [],
+       "ticker": "NVDA"
+      },
+      "cost_basis": null,
+      "fetched_at": "2026-09-02T00:00:00Z",
+      "iv_context": null,
+      "mode": "put",
+      "notes": [],
+      "shares": null,
+      "spot": 180.0,
+      "ticker": "NVDA",
+      "trend_context": null
+     }
+    ],
+    "warnings": []
+   }
+  },
+  "put_spread_zh": {
+   "finch": "### 卖 Put 决策台 · 2026-09-02\n输入：NVDA · 现金 $55,000 · 标准档 Δ 0.20\n\n#### 结论\n**NVDA — OPEN** · CSP · standard · `NVDA-2026-09-11-P-160`\n默认开标准档 CSP。\n- 权利金取舍：n/a\n- 到期损益：最大盈利 $315；盈亏平衡 158.95；最大亏损 $47,685（股价到 $0）\n- 在这个行权价被指派可以接受。\n\n_启发式规则决策（未调用模型）。_\n\n#### 候选合约\n**NVDA @ 180.00**\n- conservative: 无合格合约\n- standard `NVDA-2026-09-11-P-160` · 行权价 160 · Δ 0.200 · 剩余天数 7 · 买/卖价 1.00/1.10 · 权利金 $105/张 · CSP 3 张，指派占用 $48,000 · 价差：多头 150（最大亏损 $920/张，2 张）\n- 持有窗口 2026-09-02 → 2026-09-11\n\n#### 事件\n- 无\n\n---\n_期权链/Delta：yfinance 快照 + BS 估算，不是交易所官方希腊值。 期权链拉取时间 2026-09-02 00:00 UTC。 按 mid 估算、持有至到期；不含手续费与提前指派。_\n\n**不构成投资建议。下单前请核对成交价与被指派所需现金。**\n",
+   "markdown": "# 卖 Put 决策台 2026-09-02\n\n- 拉取时间 (UTC): 2026-09-02T00:00:00+00:00\n- 本金: $55,000\n- LLM: heuristic\n- 期权链/Delta：yfinance 快照 + BS 估算，不是交易所官方希腊值。\n\n## 事件\n- 无\n\n## NVDA @ 180.00\n- 持有窗口: 2026-09-02 → 2026-09-11\n- 硬性跳过: False\n\n### 候选档位\n- **conservative**: 无合格合约\n- **standard** `NVDA-2026-09-11-P-160` 行权价 160 Δ=0.200 剩余天数=7 买/卖价 1.00/1.10 权利金 $105/张 CSP 3 张 指派占用 $48,000；价差 多头 150 （最大亏损 $920，2 张）\n\n## 决策\n- **NVDA OPEN** (CSP, standard, NVDA-2026-09-11-P-160): 默认开标准档 CSP。\n  - 权利金取舍: n/a\n  - 到期损益: 最大盈利 $315; 盈亏平衡 158.95; $47,685（股价到 $0）\n  - 按 mid 估算、持有至到期；不含手续费与提前指派。\n\n_启发式规则决策（未调用模型）。_\n\n不构成投资建议。下单前请核对成交价与被指派所需现金。\n",
+   "run": {
+    "as_of": "2026-09-02",
+    "cash": 55000.0,
+    "cost_basis": null,
+    "desk": {
+     "decisions": [
+      {
+       "action": "OPEN",
+       "assignment_ok": true,
+       "contract_id": "NVDA-2026-09-11-P-160",
+       "delta_bucket": "standard",
+       "payoff": {
+        "assignment_cash": 48000.0,
+        "breakeven": 158.95,
+        "contracts": 3,
+        "cost_basis": null,
+        "credit_per_share": 1.05,
+        "dte": 7,
+        "expiry": "2026-09-11",
+        "long_strike": null,
+        "loss_limited": false,
+        "max_loss": 47685.0,
+        "max_profit": 315.0,
+        "pnl_at_spot": 315.0,
+        "points": [
+         {
+          "pnl": -2210.25,
+          "spot": 151.5825
+         },
+         {
+          "pnl": -0.0,
+          "spot": 158.95
+         },
+         {
+          "pnl": 315.0,
+          "spot": 160.0
+         },
+         {
+          "pnl": 315.0,
+          "spot": 187.3675
+         }
+        ],
+        "short_strike": 160.0,
+        "spot": 180.0,
+        "structure": "CSP",
+        "x_max": 187.3675,
+        "x_min": 151.5825
+       },
+       "premium_tradeoff": "n/a",
+       "structure": "CSP",
+       "ticker": "NVDA",
+       "why": "默认开标准档 CSP。"
+      }
+     ],
+     "portfolio_note": "启发式规则决策（未调用模型）。",
+     "used_llm": false
+    },
+    "events": [],
+    "fetched_at": "2026-09-02T00:00:00Z",
+    "language": "zh",
+    "llm_label": "heuristic",
+    "market": null,
+    "mode": "put",
+    "shares": null,
+    "snapshots": [
+     {
+      "as_of": "2026-09-02",
+      "buckets": {
+       "standard": {
+        "assignment_cash": 48000.0,
+        "bucket": "standard",
+        "csp": {
+         "ask": 1.1,
+         "bid": 1.0,
+         "contract_id": "NVDA-2026-09-11-P-160",
+         "delta": 0.2,
+         "dte": 7,
+         "expiry": "2026-09-11",
+         "iv": 0.4,
+         "iv_source": "chain",
+         "last": null,
+         "mid": 1.05,
+         "open_interest": 100,
+         "quote_source": "nbbo",
+         "spread_pct": 0.09,
+         "strike": 160.0,
+         "ticker": "NVDA",
+         "volume": 50
+        },
+        "csp_contracts": 3,
+        "premium_per_contract": 105.0,
+        "score": null,
+        "spread": {
+         "contracts": 2,
+         "long": {
+          "ask": 0.3,
+          "bid": 0.2,
+          "contract_id": "NVDA-2026-09-11-P-150",
+          "delta": 0.08,
+          "dte": 7,
+          "expiry": "2026-09-11",
+          "iv": 0.4,
+          "iv_source": "chain",
+          "last": null,
+          "mid": 0.25,
+          "open_interest": 100,
+          "quote_source": "nbbo",
+          "spread_pct": 0.09,
+          "strike": 150.0,
+          "ticker": "NVDA",
+          "volume": 50
+         },
+         "max_loss_per_contract": 920.0,
+         "short": {
+          "ask": 1.1,
+          "bid": 1.0,
+          "contract_id": "NVDA-2026-09-11-P-160",
+          "delta": 0.2,
+          "dte": 7,
+          "expiry": "2026-09-11",
+          "iv": 0.4,
+          "iv_source": "chain",
+          "last": null,
+          "mid": 1.05,
+          "open_interest": 100,
+          "quote_source": "nbbo",
+          "spread_pct": 0.09,
+          "strike": 160.0,
+          "ticker": "NVDA",
+          "volume": 50
+         },
+         "width": 10.0
+        },
+        "target_delta": 0.2
+       }
+      },
+      "calendar": {
+       "earnings_dates": [],
+       "fomc_dates": [],
+       "hard_reasons": [],
+       "hard_skip": false,
+       "holding_end": "2026-09-11",
+       "holding_start": "2026-09-02",
+       "soft_macros": [],
+       "ticker": "NVDA"
+      },
+      "cost_basis": null,
+      "fetched_at": "2026-09-02T00:00:00Z",
+      "iv_context": null,
+      "mode": "put",
+      "notes": [],
+      "shares": null,
+      "spot": 180.0,
+      "ticker": "NVDA",
+      "trend_context": null
+     }
+    ],
+    "warnings": []
+   }
+  },
+  "put_two_bucket_en": {
+   "finch": "### Cash-secured put desk · 2026-09-02\nInput: NVDA · cash $55,000 · standard Δ 0.20\n\n#### Decision\n**NVDA — OPEN** · CSP · conservative · `NVDA-2026-09-11-P-160`\nMoved to the conservative bucket (or a spread) because of a macro event, risk-reducing news, or IV, market, trend, or price-history signals.\n- premium tradeoff: standard $185/ct vs conservative $90/ct (gives up $95)\n- Expiration P/L: max profit $315; breakeven 158.95; max loss $47,685 (stock to $0)\n- Assignment at this strike is acceptable.\n\n_Rule-based decision (no model call)._\n\n#### Candidates\n**NVDA @ 180.00**\n- conservative `NVDA-2026-09-11-P-160` · Strike 160 · Δ 0.110 · DTE 7 · Bid/Ask 1.00/1.10 · Premium $90/ct · CSP 3 ct, assignment $48,000 · score 78 (outside EM)\n- standard `NVDA-2026-09-11-P-170` · Strike 170 · Δ 0.200 · DTE 7 · Bid/Ask 1.00/1.10 · Premium $185/ct · CSP 3 ct, assignment $51,000 · score 70 (inside EM)\n- Holding window 2026-09-02 → 2026-09-11\n\n#### Events\n- none\n\n---\n_Chain/Delta: yfinance snapshot + Black-Scholes estimate, not exchange Greeks. Chain fetched 2026-09-02 00:00 UTC. Mid estimate, hold to expiry. Excludes fees and early assignment._\n\n**Not investment advice. Confirm fills and assignment cash before sending any order.**\n",
+   "markdown": "# Put desk 2026-09-02\n\n- Fetched (UTC): 2026-09-02T00:00:00+00:00\n- Cash: $55,000\n- LLM: heuristic\n- Chain/Delta: yfinance snapshot + Black-Scholes estimate, not exchange Greeks.\n\n## Events\n- none\n\n## NVDA @ 180.00\n- Holding window: 2026-09-02 → 2026-09-11\n- Hard skip: False\n\n### Delta buckets\n- **conservative** `NVDA-2026-09-11-P-160` strike 160 Δ=0.110 DTE=7 bid/ask 1.00/1.10 premium $90/ct CSP 3 ct assign $48,000; spread n/a score 78 outside EM\n- **standard** `NVDA-2026-09-11-P-170` strike 170 Δ=0.200 DTE=7 bid/ask 1.00/1.10 premium $185/ct CSP 3 ct assign $51,000; spread n/a score 70 inside EM\n\n## Decisions\n- **NVDA OPEN** (CSP, conservative, NVDA-2026-09-11-P-160): Moved to the conservative bucket (or a spread) because of a macro event, risk-reducing news, or IV, market, trend, or price-history signals.\n  - premium tradeoff: standard $185/ct vs conservative $90/ct (gives up $95)\n  - Expiration P/L: max profit $315; breakeven 158.95; $47,685 (max loss @ $0)\n  - Mid estimate, hold to expiry. Excludes fees and early assignment.\n\n_Rule-based decision (no model call)._\n\nNot investment advice. Confirm fills and assignment cash before sending any order.\n",
+   "run": {
+    "as_of": "2026-09-02",
+    "cash": 55000.0,
+    "cost_basis": null,
+    "desk": {
+     "decisions": [
+      {
+       "action": "OPEN",
+       "assignment_ok": true,
+       "contract_id": "NVDA-2026-09-11-P-160",
+       "delta_bucket": "conservative",
+       "payoff": {
+        "assignment_cash": 48000.0,
+        "breakeven": 158.95,
+        "contracts": 3,
+        "cost_basis": null,
+        "credit_per_share": 1.05,
+        "dte": 7,
+        "expiry": "2026-09-11",
+        "long_strike": null,
+        "loss_limited": false,
+        "max_loss": 47685.0,
+        "max_profit": 315.0,
+        "pnl_at_spot": 315.0,
+        "points": [
+         {
+          "pnl": -2210.25,
+          "spot": 151.5825
+         },
+         {
+          "pnl": -0.0,
+          "spot": 158.95
+         },
+         {
+          "pnl": 315.0,
+          "spot": 160.0
+         },
+         {
+          "pnl": 315.0,
+          "spot": 187.3675
+         }
+        ],
+        "short_strike": 160.0,
+        "spot": 180.0,
+        "structure": "CSP",
+        "x_max": 187.3675,
+        "x_min": 151.5825
+       },
+       "premium_tradeoff": "standard $185/ct vs conservative $90/ct (gives up $95)",
+       "structure": "CSP",
+       "ticker": "NVDA",
+       "why": "Moved to the conservative bucket (or a spread) because of a macro event, risk-reducing news, or IV, market, trend, or price-history signals."
+      }
+     ],
+     "portfolio_note": "Rule-based decision (no model call).",
+     "used_llm": false
+    },
+    "events": [],
+    "fetched_at": "2026-09-02T00:00:00Z",
+    "language": "en",
+    "llm_label": "heuristic",
+    "market": null,
+    "mode": "put",
+    "shares": null,
+    "snapshots": [
+     {
+      "as_of": "2026-09-02",
+      "buckets": {
+       "conservative": {
+        "assignment_cash": 48000.0,
+        "bucket": "conservative",
+        "csp": {
+         "ask": 1.1,
+         "bid": 1.0,
+         "contract_id": "NVDA-2026-09-11-P-160",
+         "delta": 0.11,
+         "dte": 7,
+         "expiry": "2026-09-11",
+         "iv": 0.4,
+         "iv_source": "chain",
+         "last": null,
+         "mid": 1.05,
+         "open_interest": 100,
+         "quote_source": "nbbo",
+         "spread_pct": 0.09,
+         "strike": 160.0,
+         "ticker": "NVDA",
+         "volume": 50
+        },
+        "csp_contracts": 3,
+        "premium_per_contract": 90.0,
+        "score": {
+         "beyond_recent_range": null,
+         "delta": 80,
+         "expected_move": 80,
+         "expected_move_pct": 0.07,
+         "hist_breach_rate": null,
+         "hist_breach_samples": 0,
+         "hist_horizon_days": null,
+         "history": null,
+         "inside_expected_move": false,
+         "iv": 70,
+         "liquidity": 80,
+         "premium": 70,
+         "premium_yield": 0.01,
+         "spread": 80,
+         "strike_distance_pct": -0.08,
+         "total": 78
+        },
+        "spread": null,
+        "target_delta": 0.11
+       },
+       "standard": {
+        "assignment_cash": 51000.0,
+        "bucket": "standard",
+        "csp": {
+         "ask": 1.1,
+         "bid": 1.0,
+         "contract_id": "NVDA-2026-09-11-P-170",
+         "delta": 0.2,
+         "dte": 7,
+         "expiry": "2026-09-11",
+         "iv": 0.4,
+         "iv_source": "chain",
+         "last": null,
+         "mid": 1.05,
+         "open_interest": 100,
+         "quote_source": "nbbo",
+         "spread_pct": 0.09,
+         "strike": 170.0,
+         "ticker": "NVDA",
+         "volume": 50
+        },
+        "csp_contracts": 3,
+        "premium_per_contract": 185.0,
+        "score": {
+         "beyond_recent_range": null,
+         "delta": 80,
+         "expected_move": 40,
+         "expected_move_pct": 0.07,
+         "hist_breach_rate": null,
+         "hist_breach_samples": 0,
+         "hist_horizon_days": null,
+         "history": null,
+         "inside_expected_move": true,
+         "iv": 70,
+         "liquidity": 80,
+         "premium": 70,
+         "premium_yield": 0.01,
+         "spread": 80,
+         "strike_distance_pct": -0.03,
+         "total": 70
+        },
+        "spread": null,
+        "target_delta": 0.2
+       }
+      },
+      "calendar": {
+       "earnings_dates": [],
+       "fomc_dates": [],
+       "hard_reasons": [],
+       "hard_skip": false,
+       "holding_end": "2026-09-11",
+       "holding_start": "2026-09-02",
+       "soft_macros": [],
+       "ticker": "NVDA"
+      },
+      "cost_basis": null,
+      "fetched_at": "2026-09-02T00:00:00Z",
+      "iv_context": null,
+      "mode": "put",
+      "notes": [],
+      "shares": null,
+      "spot": 180.0,
+      "ticker": "NVDA",
+      "trend_context": null
+     }
+    ],
+    "warnings": []
+   }
+  },
+  "put_two_bucket_zh": {
+   "finch": "### 卖 Put 决策台 · 2026-09-02\n输入：NVDA · 现金 $55,000 · 标准档 Δ 0.20\n\n#### 结论\n**NVDA — OPEN** · CSP · conservative · `NVDA-2026-09-11-P-160`\n因为有宏观事件、需降风险的新闻，或 IV、市场环境、趋势、历史走势信号，改用保守档（或价差）。\n- 权利金取舍：标准档 $185/张 vs 保守档 $90/张 （少收 $95）\n- 到期损益：最大盈利 $315；盈亏平衡 158.95；最大亏损 $47,685（股价到 $0）\n- 在这个行权价被指派可以接受。\n\n_启发式规则决策（未调用模型）。_\n\n#### 候选合约\n**NVDA @ 180.00**\n- conservative `NVDA-2026-09-11-P-160` · 行权价 160 · Δ 0.110 · 剩余天数 7 · 买/卖价 1.00/1.10 · 权利金 $90/张 · CSP 3 张，指派占用 $48,000 · 评分 78 (在预期波动外)\n- standard `NVDA-2026-09-11-P-170` · 行权价 170 · Δ 0.200 · 剩余天数 7 · 买/卖价 1.00/1.10 · 权利金 $185/张 · CSP 3 张，指派占用 $51,000 · 评分 70 (在预期波动内)\n- 持有窗口 2026-09-02 → 2026-09-11\n\n#### 事件\n- 无\n\n---\n_期权链/Delta：yfinance 快照 + BS 估算，不是交易所官方希腊值。 期权链拉取时间 2026-09-02 00:00 UTC。 按 mid 估算、持有至到期；不含手续费与提前指派。_\n\n**不构成投资建议。下单前请核对成交价与被指派所需现金。**\n",
+   "markdown": "# 卖 Put 决策台 2026-09-02\n\n- 拉取时间 (UTC): 2026-09-02T00:00:00+00:00\n- 本金: $55,000\n- LLM: heuristic\n- 期权链/Delta：yfinance 快照 + BS 估算，不是交易所官方希腊值。\n\n## 事件\n- 无\n\n## NVDA @ 180.00\n- 持有窗口: 2026-09-02 → 2026-09-11\n- 硬性跳过: False\n\n### 候选档位\n- **conservative** `NVDA-2026-09-11-P-160` 行权价 160 Δ=0.110 剩余天数=7 买/卖价 1.00/1.10 权利金 $90/张 CSP 3 张 指派占用 $48,000；价差 无 评分 78 在预期波动外\n- **standard** `NVDA-2026-09-11-P-170` 行权价 170 Δ=0.200 剩余天数=7 买/卖价 1.00/1.10 权利金 $185/张 CSP 3 张 指派占用 $51,000；价差 无 评分 70 在预期波动内\n\n## 决策\n- **NVDA OPEN** (CSP, conservative, NVDA-2026-09-11-P-160): 因为有宏观事件、需降风险的新闻，或 IV、市场环境、趋势、历史走势信号，改用保守档（或价差）。\n  - 权利金取舍: 标准档 $185/张 vs 保守档 $90/张 （少收 $95）\n  - 到期损益: 最大盈利 $315; 盈亏平衡 158.95; $47,685（股价到 $0）\n  - 按 mid 估算、持有至到期；不含手续费与提前指派。\n\n_启发式规则决策（未调用模型）。_\n\n不构成投资建议。下单前请核对成交价与被指派所需现金。\n",
+   "run": {
+    "as_of": "2026-09-02",
+    "cash": 55000.0,
+    "cost_basis": null,
+    "desk": {
+     "decisions": [
+      {
+       "action": "OPEN",
+       "assignment_ok": true,
+       "contract_id": "NVDA-2026-09-11-P-160",
+       "delta_bucket": "conservative",
+       "payoff": {
+        "assignment_cash": 48000.0,
+        "breakeven": 158.95,
+        "contracts": 3,
+        "cost_basis": null,
+        "credit_per_share": 1.05,
+        "dte": 7,
+        "expiry": "2026-09-11",
+        "long_strike": null,
+        "loss_limited": false,
+        "max_loss": 47685.0,
+        "max_profit": 315.0,
+        "pnl_at_spot": 315.0,
+        "points": [
+         {
+          "pnl": -2210.25,
+          "spot": 151.5825
+         },
+         {
+          "pnl": -0.0,
+          "spot": 158.95
+         },
+         {
+          "pnl": 315.0,
+          "spot": 160.0
+         },
+         {
+          "pnl": 315.0,
+          "spot": 187.3675
+         }
+        ],
+        "short_strike": 160.0,
+        "spot": 180.0,
+        "structure": "CSP",
+        "x_max": 187.3675,
+        "x_min": 151.5825
+       },
+       "premium_tradeoff": "标准档 $185/张 vs 保守档 $90/张 （少收 $95）",
+       "structure": "CSP",
+       "ticker": "NVDA",
+       "why": "因为有宏观事件、需降风险的新闻，或 IV、市场环境、趋势、历史走势信号，改用保守档（或价差）。"
+      }
+     ],
+     "portfolio_note": "启发式规则决策（未调用模型）。",
+     "used_llm": false
+    },
+    "events": [],
+    "fetched_at": "2026-09-02T00:00:00Z",
+    "language": "zh",
+    "llm_label": "heuristic",
+    "market": null,
+    "mode": "put",
+    "shares": null,
+    "snapshots": [
+     {
+      "as_of": "2026-09-02",
+      "buckets": {
+       "conservative": {
+        "assignment_cash": 48000.0,
+        "bucket": "conservative",
+        "csp": {
+         "ask": 1.1,
+         "bid": 1.0,
+         "contract_id": "NVDA-2026-09-11-P-160",
+         "delta": 0.11,
+         "dte": 7,
+         "expiry": "2026-09-11",
+         "iv": 0.4,
+         "iv_source": "chain",
+         "last": null,
+         "mid": 1.05,
+         "open_interest": 100,
+         "quote_source": "nbbo",
+         "spread_pct": 0.09,
+         "strike": 160.0,
+         "ticker": "NVDA",
+         "volume": 50
+        },
+        "csp_contracts": 3,
+        "premium_per_contract": 90.0,
+        "score": {
+         "beyond_recent_range": null,
+         "delta": 80,
+         "expected_move": 80,
+         "expected_move_pct": 0.07,
+         "hist_breach_rate": null,
+         "hist_breach_samples": 0,
+         "hist_horizon_days": null,
+         "history": null,
+         "inside_expected_move": false,
+         "iv": 70,
+         "liquidity": 80,
+         "premium": 70,
+         "premium_yield": 0.01,
+         "spread": 80,
+         "strike_distance_pct": -0.08,
+         "total": 78
+        },
+        "spread": null,
+        "target_delta": 0.11
+       },
+       "standard": {
+        "assignment_cash": 51000.0,
+        "bucket": "standard",
+        "csp": {
+         "ask": 1.1,
+         "bid": 1.0,
+         "contract_id": "NVDA-2026-09-11-P-170",
+         "delta": 0.2,
+         "dte": 7,
+         "expiry": "2026-09-11",
+         "iv": 0.4,
+         "iv_source": "chain",
+         "last": null,
+         "mid": 1.05,
+         "open_interest": 100,
+         "quote_source": "nbbo",
+         "spread_pct": 0.09,
+         "strike": 170.0,
+         "ticker": "NVDA",
+         "volume": 50
+        },
+        "csp_contracts": 3,
+        "premium_per_contract": 185.0,
+        "score": {
+         "beyond_recent_range": null,
+         "delta": 80,
+         "expected_move": 40,
+         "expected_move_pct": 0.07,
+         "hist_breach_rate": null,
+         "hist_breach_samples": 0,
+         "hist_horizon_days": null,
+         "history": null,
+         "inside_expected_move": true,
+         "iv": 70,
+         "liquidity": 80,
+         "premium": 70,
+         "premium_yield": 0.01,
+         "spread": 80,
+         "strike_distance_pct": -0.03,
+         "total": 70
+        },
+        "spread": null,
+        "target_delta": 0.2
+       }
+      },
+      "calendar": {
+       "earnings_dates": [],
+       "fomc_dates": [],
+       "hard_reasons": [],
+       "hard_skip": false,
+       "holding_end": "2026-09-11",
+       "holding_start": "2026-09-02",
+       "soft_macros": [],
+       "ticker": "NVDA"
+      },
+      "cost_basis": null,
+      "fetched_at": "2026-09-02T00:00:00Z",
+      "iv_context": null,
+      "mode": "put",
+      "notes": [],
+      "shares": null,
+      "spot": 180.0,
+      "ticker": "NVDA",
+      "trend_context": null
+     }
+    ],
+    "warnings": []
+   }
+  }
+ },
+ "replay": {
+  "hard-gate_en": {
+   "events": [
+    {
+     "data": {
+      "as_of": "2026-09-02",
+      "cash": 55000.0,
+      "delta": 0.2,
+      "language": "en",
+      "llm_label": "replay (recorded proposal)",
+      "mode": "put",
+      "replay": true,
+      "scenario": "hard-gate",
+      "summary": "Earnings land in the holding period. The recorded model still wants to open; the rules turn it into a SKIP.",
+      "tickers": [
+       "NVDA"
+      ],
+      "title": "Hard risk rule"
+     },
+     "message": "Analyzing NVDA",
+     "type": "run_started"
+    },
+    {
+     "data": {},
+     "message": "Replaying recorded market regime data…",
+     "type": "regime_started"
+    },
+    {
+     "data": {
+      "market": {
+       "label": "neutral",
+       "qqq": null,
+       "qqq_hv20": null,
+       "qqq_sma20": null,
+       "qqq_sma50": null,
+       "spy": 560.0,
+       "spy_hv20": null,
+       "spy_sma20": 555.0,
+       "spy_sma50": 548.0,
+       "vix": 16.4,
+       "vix3m": 18.1,
+       "vix_term": 1.1,
+       "why": "VIX around 16 and SPY above its 20- and 50-day averages."
+      }
+     },
+     "message": "VIX around 16 and SPY above its 20- and 50-day averages.",
+     "type": "regime_done"
+    },
+    {
+     "data": {},
+     "message": "Replaying a recorded NVDA put chain…",
+     "type": "screen_started"
+    },
+    {
+     "data": {
+      "snapshot": {
+       "as_of": "2026-09-02",
+       "buckets": {
+        "conservative": {
+         "assignment_cash": 46500.0,
+         "bucket": "conservative",
+         "csp": {
+          "ask": 0.77,
+          "bid": 0.67,
+          "contract_id": "NVDA-2026-09-11-P-155",
+          "delta": 0.11,
+          "dte": 7,
+          "expiry": "2026-09-11",
+          "iv": 0.38,
+          "iv_source": "chain",
+          "last": null,
+          "mid": 0.72,
+          "open_interest": 900,
+          "quote_source": "nbbo",
+          "spread_pct": 0.07,
+          "strike": 155.0,
+          "ticker": "NVDA",
+          "volume": 140
+         },
+         "csp_contracts": 3,
+         "premium_per_contract": 72.0,
+         "score": {
+          "beyond_recent_range": null,
+          "delta": 22,
+          "expected_move": 10,
+          "expected_move_pct": 0.08,
+          "hist_breach_rate": null,
+          "hist_breach_samples": 0,
+          "hist_horizon_days": null,
+          "history": null,
+          "inside_expected_move": false,
+          "iv": 14,
+          "liquidity": 8,
+          "premium": 12,
+          "premium_yield": 0.0046,
+          "spread": 12,
+          "strike_distance_pct": 0.1389,
+          "total": 74
+         },
+         "spread": null,
+         "target_delta": 0.11
+        },
+        "standard": {
+         "assignment_cash": 51000.0,
+         "bucket": "standard",
+         "csp": {
+          "ask": 1.4,
+          "bid": 1.3,
+          "contract_id": "NVDA-2026-09-11-P-170",
+          "delta": 0.2,
+          "dte": 7,
+          "expiry": "2026-09-11",
+          "iv": 0.38,
+          "iv_source": "chain",
+          "last": null,
+          "mid": 1.35,
+          "open_interest": 900,
+          "quote_source": "nbbo",
+          "spread_pct": 0.07,
+          "strike": 170.0,
+          "ticker": "NVDA",
+          "volume": 140
+         },
+         "csp_contracts": 3,
+         "premium_per_contract": 135.0,
+         "score": {
+          "beyond_recent_range": null,
+          "delta": 22,
+          "expected_move": 10,
+          "expected_move_pct": 0.08,
+          "hist_breach_rate": null,
+          "hist_breach_samples": 0,
+          "hist_horizon_days": null,
+          "history": null,
+          "inside_expected_move": false,
+          "iv": 14,
+          "liquidity": 8,
+          "premium": 12,
+          "premium_yield": 0.0079,
+          "spread": 12,
+          "strike_distance_pct": 0.0556,
+          "total": 74
+         },
+         "spread": null,
+         "target_delta": 0.2
+        }
+       },
+       "calendar": {
+        "earnings_dates": [
+         "2026-09-09"
+        ],
+        "fomc_dates": [],
+        "hard_reasons": [
+         "Earnings in holding window: 2026-09-09"
+        ],
+        "hard_skip": true,
+        "holding_end": "2026-09-11",
+        "holding_start": "2026-09-02",
+        "soft_macros": [],
+        "ticker": "NVDA"
+       },
+       "cost_basis": null,
+       "fetched_at": "2026-09-02T14:30:00Z",
+       "iv_context": {
+        "atm_iv": 0.38,
+        "expected_move": 14.4,
+        "expected_move_dte": 7,
+        "expected_move_pct": 0.08,
+        "hv_120": 0.32,
+        "hv_20": 0.36,
+        "hv_60": 0.34,
+        "iv_hv_ratio": 1.0556,
+        "regime": "normal"
+       },
+       "mode": "put",
+       "notes": [
+        "Recorded chain; no live quotes were requested."
+       ],
+       "shares": null,
+       "spot": 180.0,
+       "ticker": "NVDA",
+       "trend_context": null
+      }
+     },
+     "message": "NVDA at 180.00, 2 candidate bucket(s)",
+     "type": "screen_done"
+    },
+    {
+     "data": {},
+     "message": "Replaying the recorded holding-period calendar…",
+     "type": "calendar_started"
+    },
+    {
+     "data": {
+      "calendar": {
+       "earnings_dates": [
+        "2026-09-09"
+       ],
+       "fomc_dates": [],
+       "hard_reasons": [
+        "Earnings in holding window: 2026-09-09"
+       ],
+       "hard_skip": true,
+       "holding_end": "2026-09-11",
+       "holding_start": "2026-09-02",
+       "soft_macros": [],
+       "ticker": "NVDA"
+      }
+     },
+     "message": "NVDA must skip: Earnings in holding window: 2026-09-09",
+     "type": "calendar_done"
+    },
+    {
+     "data": {},
+     "message": "Replaying recorded search results…",
+     "type": "scout_search_started"
+    },
+    {
+     "data": {
+      "hits": [
+       {
+        "query": "NVDA unexpected news this week",
+        "snippet": "Fixed search result for the replay. Nothing here has a specific date.",
+        "title": "Recorded headline (no live search)",
+        "url": "https://example.com/option-desk-replay"
+       }
+      ]
+     },
+     "message": "Found 1 search results",
+     "type": "scout_hits"
+    },
+    {
+     "data": {},
+     "message": "The recorded news has no dated catalyst, so the rules ignore it.",
+     "type": "scout_llm_started"
+    },
+    {
+     "data": {
+      "events": [
+       {
+        "action": "ignore",
+        "already_priced": false,
+        "detail": "Replay sample: a long-running story with no specific date.",
+        "expected_time": null,
+        "mechanism": "noise",
+        "sources": [
+         "https://example.com/option-desk-replay"
+        ],
+        "tickers": [
+         "NVDA"
+        ],
+        "title": "Recorded headlines have no dated catalyst"
+       }
+      ],
+      "warnings": []
+     },
+     "message": "News check done, 1 event(s)",
+     "type": "scout_done"
+    },
+    {
+     "data": {},
+     "message": "Running the recorded proposal through the current rules…",
+     "type": "desk_started"
+    },
+    {
+     "data": {
+      "desk": {
+       "decisions": [
+        {
+         "action": "SKIP",
+         "assignment_ok": true,
+         "contract_id": null,
+         "delta_bucket": null,
+         "payoff": null,
+         "premium_tradeoff": null,
+         "structure": null,
+         "ticker": "NVDA",
+         "why": "Earnings in holding window: 2026-09-09"
+        }
+       ],
+       "portfolio_note": "Produced by the current rule code. No market data requested, no model called.",
+       "used_llm": false
+      },
+      "proposal": {
+       "decisions": [
+        {
+         "action": "OPEN",
+         "assignment_ok": true,
+         "contract_id": "NVDA-2026-09-11-P-170",
+         "delta_bucket": "standard",
+         "payoff": null,
+         "premium_tradeoff": null,
+         "structure": "CSP",
+         "ticker": "NVDA",
+         "why": "Earnings are this week, but the premium is rich enough. Open the standard put."
+        }
+       ],
+       "portfolio_note": "Recorded model proposal, before the rules are applied.",
+       "used_llm": true
+      },
+      "rewrite": {
+       "changes": [
+        {
+         "after": "SKIP",
+         "before": "OPEN",
+         "changed": true,
+         "field": "action",
+         "ticker": "NVDA"
+        },
+        {
+         "after": "",
+         "before": "CSP",
+         "changed": true,
+         "field": "structure",
+         "ticker": "NVDA"
+        },
+        {
+         "after": "",
+         "before": "standard",
+         "changed": true,
+         "field": "delta_bucket",
+         "ticker": "NVDA"
+        },
+        {
+         "after": "",
+         "before": "NVDA-2026-09-11-P-170",
+         "changed": true,
+         "field": "contract_id",
+         "ticker": "NVDA"
+        }
+       ],
+       "rule": "Earnings fall inside the holding period, so the hard risk rule changed OPEN to SKIP.",
+       "scenario": "hard-gate"
+      }
+     },
+     "message": "Final call ready",
+     "type": "desk_done"
+    },
+    {
+     "data": {
+      "run": {
+       "as_of": "2026-09-02",
+       "cash": 55000.0,
+       "cost_basis": null,
+       "desk": {
+        "decisions": [
+         {
+          "action": "SKIP",
+          "assignment_ok": true,
+          "contract_id": null,
+          "delta_bucket": null,
+          "payoff": null,
+          "premium_tradeoff": null,
+          "structure": null,
+          "ticker": "NVDA",
+          "why": "Earnings in holding window: 2026-09-09"
+         }
+        ],
+        "portfolio_note": "Produced by the current rule code. No market data requested, no model called.",
+        "used_llm": false
+       },
+       "events": [
+        {
+         "action": "ignore",
+         "already_priced": false,
+         "detail": "Replay sample: a long-running story with no specific date.",
+         "expected_time": null,
+         "mechanism": "noise",
+         "sources": [
+          "https://example.com/option-desk-replay"
+         ],
+         "tickers": [
+          "NVDA"
+         ],
+         "title": "Recorded headlines have no dated catalyst"
+        }
+       ],
+       "fetched_at": "2026-09-02T14:30:00Z",
+       "language": "en",
+       "llm_label": "replay (recorded proposal)",
+       "market": {
+        "label": "neutral",
+        "qqq": null,
+        "qqq_hv20": null,
+        "qqq_sma20": null,
+        "qqq_sma50": null,
+        "spy": 560.0,
+        "spy_hv20": null,
+        "spy_sma20": 555.0,
+        "spy_sma50": 548.0,
+        "vix": 16.4,
+        "vix3m": 18.1,
+        "vix_term": 1.1,
+        "why": "VIX around 16 and SPY above its 20- and 50-day averages."
+       },
+       "mode": "put",
+       "shares": null,
+       "snapshots": [
+        {
+         "as_of": "2026-09-02",
+         "buckets": {
+          "conservative": {
+           "assignment_cash": 46500.0,
+           "bucket": "conservative",
+           "csp": {
+            "ask": 0.77,
+            "bid": 0.67,
+            "contract_id": "NVDA-2026-09-11-P-155",
+            "delta": 0.11,
+            "dte": 7,
+            "expiry": "2026-09-11",
+            "iv": 0.38,
+            "iv_source": "chain",
+            "last": null,
+            "mid": 0.72,
+            "open_interest": 900,
+            "quote_source": "nbbo",
+            "spread_pct": 0.07,
+            "strike": 155.0,
+            "ticker": "NVDA",
+            "volume": 140
+           },
+           "csp_contracts": 3,
+           "premium_per_contract": 72.0,
+           "score": {
+            "beyond_recent_range": null,
+            "delta": 22,
+            "expected_move": 10,
+            "expected_move_pct": 0.08,
+            "hist_breach_rate": null,
+            "hist_breach_samples": 0,
+            "hist_horizon_days": null,
+            "history": null,
+            "inside_expected_move": false,
+            "iv": 14,
+            "liquidity": 8,
+            "premium": 12,
+            "premium_yield": 0.0046,
+            "spread": 12,
+            "strike_distance_pct": 0.1389,
+            "total": 74
+           },
+           "spread": null,
+           "target_delta": 0.11
+          },
+          "standard": {
+           "assignment_cash": 51000.0,
+           "bucket": "standard",
+           "csp": {
+            "ask": 1.4,
+            "bid": 1.3,
+            "contract_id": "NVDA-2026-09-11-P-170",
+            "delta": 0.2,
+            "dte": 7,
+            "expiry": "2026-09-11",
+            "iv": 0.38,
+            "iv_source": "chain",
+            "last": null,
+            "mid": 1.35,
+            "open_interest": 900,
+            "quote_source": "nbbo",
+            "spread_pct": 0.07,
+            "strike": 170.0,
+            "ticker": "NVDA",
+            "volume": 140
+           },
+           "csp_contracts": 3,
+           "premium_per_contract": 135.0,
+           "score": {
+            "beyond_recent_range": null,
+            "delta": 22,
+            "expected_move": 10,
+            "expected_move_pct": 0.08,
+            "hist_breach_rate": null,
+            "hist_breach_samples": 0,
+            "hist_horizon_days": null,
+            "history": null,
+            "inside_expected_move": false,
+            "iv": 14,
+            "liquidity": 8,
+            "premium": 12,
+            "premium_yield": 0.0079,
+            "spread": 12,
+            "strike_distance_pct": 0.0556,
+            "total": 74
+           },
+           "spread": null,
+           "target_delta": 0.2
+          }
+         },
+         "calendar": {
+          "earnings_dates": [
+           "2026-09-09"
+          ],
+          "fomc_dates": [],
+          "hard_reasons": [
+           "Earnings in holding window: 2026-09-09"
+          ],
+          "hard_skip": true,
+          "holding_end": "2026-09-11",
+          "holding_start": "2026-09-02",
+          "soft_macros": [],
+          "ticker": "NVDA"
+         },
+         "cost_basis": null,
+         "fetched_at": "2026-09-02T14:30:00Z",
+         "iv_context": {
+          "atm_iv": 0.38,
+          "expected_move": 14.4,
+          "expected_move_dte": 7,
+          "expected_move_pct": 0.08,
+          "hv_120": 0.32,
+          "hv_20": 0.36,
+          "hv_60": 0.34,
+          "iv_hv_ratio": 1.0556,
+          "regime": "normal"
+         },
+         "mode": "put",
+         "notes": [
+          "Recorded chain; no live quotes were requested."
+         ],
+         "shares": null,
+         "spot": 180.0,
+         "ticker": "NVDA",
+         "trend_context": null
+        }
+       ],
+       "warnings": []
+      },
+      "scenario": "hard-gate"
+     },
+     "message": "Analysis complete",
+     "type": "run_finished"
+    }
+   ],
+   "finch": "### Cash-secured put desk · 2026-09-02\nInput: NVDA · cash $55,000 · standard Δ 0.20\n\n#### Decision\n**NVDA — SKIP**\nEarnings in holding window: 2026-09-09\n\n_Produced by the current rule code. No market data requested, no model called._\n\n#### Candidates\n**NVDA @ 180.00**\n- conservative `NVDA-2026-09-11-P-155` · Strike 155 · Δ 0.110 · DTE 7 · Bid/Ask 0.67/0.77 · Premium $72/ct · CSP 3 ct, assignment $46,500 · score 74 (outside EM)\n- standard `NVDA-2026-09-11-P-170` · Strike 170 · Δ 0.200 · DTE 7 · Bid/Ask 1.30/1.40 · Premium $135/ct · CSP 3 ct, assignment $51,000 · score 74 (outside EM)\n- IV vs HV: ATM 38% · HV20 36% · HV60 34% · normal; Expected move ±8.0% ($14.40, 7 DTE)\n- Holding window 2026-09-02 → 2026-09-11 · hard skip: Earnings in holding window: 2026-09-09\n- Recorded chain; no live quotes were requested.\n\n#### Market regime\n- **neutral** · VIX 16.4\n- VIX around 16 and SPY above its 20- and 50-day averages.\n\n#### Events\n- [ignore / noise] Recorded headlines have no dated catalyst\n\n---\n_Chain/Delta: yfinance snapshot + Black-Scholes estimate, not exchange Greeks. Chain fetched 2026-09-02 14:30 UTC._\n\n**Not investment advice. Confirm fills and assignment cash before sending any order.**\n",
+   "markdown": "# Put desk 2026-09-02\n\n- Fetched (UTC): 2026-09-02T14:30:00+00:00\n- Cash: $55,000\n- LLM: replay (recorded proposal)\n- Chain/Delta: yfinance snapshot + Black-Scholes estimate, not exchange Greeks.\n\n## Market regime\n- **neutral**\n- VIX around 16 and SPY above its 20- and 50-day averages.\n\n## Events\n- [ignore / noise] Recorded headlines have no dated catalyst (undated) tickers=NVDA\n\n## NVDA @ 180.00\n- Holding window: 2026-09-02 → 2026-09-11\n- Hard skip: True\n- Earnings in holding window: 2026-09-09\n- IV vs HV: ATM 38% · HV20 36% · HV60 34% · HV120 32% · normal\n- Expected move: ±8.0% ($14.40, 7 DTE)\nRecorded chain; no live quotes were requested.\n\n### Delta buckets\n- **conservative** `NVDA-2026-09-11-P-155` strike 155 Δ=0.110 DTE=7 bid/ask 0.67/0.77 premium $72/ct CSP 3 ct assign $46,500; spread n/a score 74 outside EM\n- **standard** `NVDA-2026-09-11-P-170` strike 170 Δ=0.200 DTE=7 bid/ask 1.30/1.40 premium $135/ct CSP 3 ct assign $51,000; spread n/a score 74 outside EM\n\n## Decisions\n- **NVDA SKIP**: Earnings in holding window: 2026-09-09\n\n_Produced by the current rule code. No market data requested, no model called._\n\nNot investment advice. Confirm fills and assignment cash before sending any order.\n"
+  },
+  "hard-gate_zh": {
+   "events": [
+    {
+     "data": {
+      "as_of": "2026-09-02",
+      "cash": 55000.0,
+      "delta": 0.2,
+      "language": "zh",
+      "llm_label": "回放（录制的提案）",
+      "mode": "put",
+      "replay": true,
+      "scenario": "hard-gate",
+      "summary": "持有期内有财报，录制的模型仍然建议开仓，规则直接改成跳过。",
+      "tickers": [
+       "NVDA"
+      ],
+      "title": "硬性风控"
+     },
+     "message": "开始分析 NVDA",
+     "type": "run_started"
+    },
+    {
+     "data": {},
+     "message": "回放录制的市场环境数据…",
+     "type": "regime_started"
+    },
+    {
+     "data": {
+      "market": {
+       "label": "neutral",
+       "qqq": null,
+       "qqq_hv20": null,
+       "qqq_sma20": null,
+       "qqq_sma50": null,
+       "spy": 560.0,
+       "spy_hv20": null,
+       "spy_sma20": 555.0,
+       "spy_sma50": 548.0,
+       "vix": 16.4,
+       "vix3m": 18.1,
+       "vix_term": 1.1,
+       "why": "VIX 在 16 左右，SPY 站在 20 日和 50 日均线上方。"
+      }
+     },
+     "message": "VIX 在 16 左右，SPY 站在 20 日和 50 日均线上方。",
+     "type": "regime_done"
+    },
+    {
+     "data": {},
+     "message": "回放录制的 NVDA Put 期权链…",
+     "type": "screen_started"
+    },
+    {
+     "data": {
+      "snapshot": {
+       "as_of": "2026-09-02",
+       "buckets": {
+        "conservative": {
+         "assignment_cash": 46500.0,
+         "bucket": "conservative",
+         "csp": {
+          "ask": 0.77,
+          "bid": 0.67,
+          "contract_id": "NVDA-2026-09-11-P-155",
+          "delta": 0.11,
+          "dte": 7,
+          "expiry": "2026-09-11",
+          "iv": 0.38,
+          "iv_source": "chain",
+          "last": null,
+          "mid": 0.72,
+          "open_interest": 900,
+          "quote_source": "nbbo",
+          "spread_pct": 0.07,
+          "strike": 155.0,
+          "ticker": "NVDA",
+          "volume": 140
+         },
+         "csp_contracts": 3,
+         "premium_per_contract": 72.0,
+         "score": {
+          "beyond_recent_range": null,
+          "delta": 22,
+          "expected_move": 10,
+          "expected_move_pct": 0.08,
+          "hist_breach_rate": null,
+          "hist_breach_samples": 0,
+          "hist_horizon_days": null,
+          "history": null,
+          "inside_expected_move": false,
+          "iv": 14,
+          "liquidity": 8,
+          "premium": 12,
+          "premium_yield": 0.0046,
+          "spread": 12,
+          "strike_distance_pct": 0.1389,
+          "total": 74
+         },
+         "spread": null,
+         "target_delta": 0.11
+        },
+        "standard": {
+         "assignment_cash": 51000.0,
+         "bucket": "standard",
+         "csp": {
+          "ask": 1.4,
+          "bid": 1.3,
+          "contract_id": "NVDA-2026-09-11-P-170",
+          "delta": 0.2,
+          "dte": 7,
+          "expiry": "2026-09-11",
+          "iv": 0.38,
+          "iv_source": "chain",
+          "last": null,
+          "mid": 1.35,
+          "open_interest": 900,
+          "quote_source": "nbbo",
+          "spread_pct": 0.07,
+          "strike": 170.0,
+          "ticker": "NVDA",
+          "volume": 140
+         },
+         "csp_contracts": 3,
+         "premium_per_contract": 135.0,
+         "score": {
+          "beyond_recent_range": null,
+          "delta": 22,
+          "expected_move": 10,
+          "expected_move_pct": 0.08,
+          "hist_breach_rate": null,
+          "hist_breach_samples": 0,
+          "hist_horizon_days": null,
+          "history": null,
+          "inside_expected_move": false,
+          "iv": 14,
+          "liquidity": 8,
+          "premium": 12,
+          "premium_yield": 0.0079,
+          "spread": 12,
+          "strike_distance_pct": 0.0556,
+          "total": 74
+         },
+         "spread": null,
+         "target_delta": 0.2
+        }
+       },
+       "calendar": {
+        "earnings_dates": [
+         "2026-09-09"
+        ],
+        "fomc_dates": [],
+        "hard_reasons": [
+         "持有期内有财报： 2026-09-09"
+        ],
+        "hard_skip": true,
+        "holding_end": "2026-09-11",
+        "holding_start": "2026-09-02",
+        "soft_macros": [],
+        "ticker": "NVDA"
+       },
+       "cost_basis": null,
+       "fetched_at": "2026-09-02T14:30:00Z",
+       "iv_context": {
+        "atm_iv": 0.38,
+        "expected_move": 14.4,
+        "expected_move_dte": 7,
+        "expected_move_pct": 0.08,
+        "hv_120": 0.32,
+        "hv_20": 0.36,
+        "hv_60": 0.34,
+        "iv_hv_ratio": 1.0556,
+        "regime": "normal"
+       },
+       "mode": "put",
+       "notes": [
+        "录制的期权链，没有请求实时行情。"
+       ],
+       "shares": null,
+       "spot": 180.0,
+       "ticker": "NVDA",
+       "trend_context": null
+      }
+     },
+     "message": "NVDA 现价 180.00，筛出 2 个候选档位",
+     "type": "screen_done"
+    },
+    {
+     "data": {},
+     "message": "回放录制的持有期事件日历…",
+     "type": "calendar_started"
+    },
+    {
+     "data": {
+      "calendar": {
+       "earnings_dates": [
+        "2026-09-09"
+       ],
+       "fomc_dates": [],
+       "hard_reasons": [
+        "持有期内有财报： 2026-09-09"
+       ],
+       "hard_skip": true,
+       "holding_end": "2026-09-11",
+       "holding_start": "2026-09-02",
+       "soft_macros": [],
+       "ticker": "NVDA"
+      }
+     },
+     "message": "NVDA 必须回避：持有期内有财报： 2026-09-09",
+     "type": "calendar_done"
+    },
+    {
+     "data": {},
+     "message": "回放录制的搜索结果…",
+     "type": "scout_search_started"
+    },
+    {
+     "data": {
+      "hits": [
+       {
+        "query": "NVDA unexpected news this week",
+        "snippet": "回放用的固定搜索结果，里面没有带明确日期的事件。",
+        "title": "录制的新闻标题（未实时搜索）",
+        "url": "https://example.com/option-desk-replay"
+       }
+      ]
+     },
+     "message": "找到 1 条搜索结果",
+     "type": "scout_hits"
+    },
+    {
+     "data": {},
+     "message": "录制的新闻里没有带明确日期的事件，按规则忽略。",
+     "type": "scout_llm_started"
+    },
+    {
+     "data": {
+      "events": [
+       {
+        "action": "ignore",
+        "already_priced": false,
+        "detail": "回放样例：一个没有具体日期的长期话题。",
+        "expected_time": null,
+        "mechanism": "noise",
+        "sources": [
+         "https://example.com/option-desk-replay"
+        ],
+        "tickers": [
+         "NVDA"
+        ],
+        "title": "录制的新闻里没有带明确日期的事件"
+       }
+      ],
+      "warnings": []
+     },
+     "message": "新闻检查完成，1 个事件",
+     "type": "scout_done"
+    },
+    {
+     "data": {},
+     "message": "用现行规则审核录制的模型提案…",
+     "type": "desk_started"
+    },
+    {
+     "data": {
+      "desk": {
+       "decisions": [
+        {
+         "action": "SKIP",
+         "assignment_ok": true,
+         "contract_id": null,
+         "delta_bucket": null,
+         "payoff": null,
+         "premium_tradeoff": null,
+         "structure": null,
+         "ticker": "NVDA",
+         "why": "持有期内有财报： 2026-09-09"
+        }
+       ],
+       "portfolio_note": "结果由现行规则代码生成，没有请求行情，也没有调用模型。",
+       "used_llm": false
+      },
+      "proposal": {
+       "decisions": [
+        {
+         "action": "OPEN",
+         "assignment_ok": true,
+         "contract_id": "NVDA-2026-09-11-P-170",
+         "delta_bucket": "standard",
+         "payoff": null,
+         "premium_tradeoff": null,
+         "structure": "CSP",
+         "ticker": "NVDA",
+         "why": "本周有财报，但权利金够高，开标准档 Put。"
+        }
+       ],
+       "portfolio_note": "录制的模型提案，尚未经过规则审核。",
+       "used_llm": true
+      },
+      "rewrite": {
+       "changes": [
+        {
+         "after": "SKIP",
+         "before": "OPEN",
+         "changed": true,
+         "field": "action",
+         "ticker": "NVDA"
+        },
+        {
+         "after": "",
+         "before": "CSP",
+         "changed": true,
+         "field": "structure",
+         "ticker": "NVDA"
+        },
+        {
+         "after": "",
+         "before": "standard",
+         "changed": true,
+         "field": "delta_bucket",
+         "ticker": "NVDA"
+        },
+        {
+         "after": "",
+         "before": "NVDA-2026-09-11-P-170",
+         "changed": true,
+         "field": "contract_id",
+         "ticker": "NVDA"
+        }
+       ],
+       "rule": "持有期内有财报，硬性风控把开仓（OPEN）改成了跳过（SKIP）。",
+       "scenario": "hard-gate"
+      }
+     },
+     "message": "最终建议已生成",
+     "type": "desk_done"
+    },
+    {
+     "data": {
+      "run": {
+       "as_of": "2026-09-02",
+       "cash": 55000.0,
+       "cost_basis": null,
+       "desk": {
+        "decisions": [
+         {
+          "action": "SKIP",
+          "assignment_ok": true,
+          "contract_id": null,
+          "delta_bucket": null,
+          "payoff": null,
+          "premium_tradeoff": null,
+          "structure": null,
+          "ticker": "NVDA",
+          "why": "持有期内有财报： 2026-09-09"
+         }
+        ],
+        "portfolio_note": "结果由现行规则代码生成，没有请求行情，也没有调用模型。",
+        "used_llm": false
+       },
+       "events": [
+        {
+         "action": "ignore",
+         "already_priced": false,
+         "detail": "回放样例：一个没有具体日期的长期话题。",
+         "expected_time": null,
+         "mechanism": "noise",
+         "sources": [
+          "https://example.com/option-desk-replay"
+         ],
+         "tickers": [
+          "NVDA"
+         ],
+         "title": "录制的新闻里没有带明确日期的事件"
+        }
+       ],
+       "fetched_at": "2026-09-02T14:30:00Z",
+       "language": "zh",
+       "llm_label": "回放（录制的提案）",
+       "market": {
+        "label": "neutral",
+        "qqq": null,
+        "qqq_hv20": null,
+        "qqq_sma20": null,
+        "qqq_sma50": null,
+        "spy": 560.0,
+        "spy_hv20": null,
+        "spy_sma20": 555.0,
+        "spy_sma50": 548.0,
+        "vix": 16.4,
+        "vix3m": 18.1,
+        "vix_term": 1.1,
+        "why": "VIX 在 16 左右，SPY 站在 20 日和 50 日均线上方。"
+       },
+       "mode": "put",
+       "shares": null,
+       "snapshots": [
+        {
+         "as_of": "2026-09-02",
+         "buckets": {
+          "conservative": {
+           "assignment_cash": 46500.0,
+           "bucket": "conservative",
+           "csp": {
+            "ask": 0.77,
+            "bid": 0.67,
+            "contract_id": "NVDA-2026-09-11-P-155",
+            "delta": 0.11,
+            "dte": 7,
+            "expiry": "2026-09-11",
+            "iv": 0.38,
+            "iv_source": "chain",
+            "last": null,
+            "mid": 0.72,
+            "open_interest": 900,
+            "quote_source": "nbbo",
+            "spread_pct": 0.07,
+            "strike": 155.0,
+            "ticker": "NVDA",
+            "volume": 140
+           },
+           "csp_contracts": 3,
+           "premium_per_contract": 72.0,
+           "score": {
+            "beyond_recent_range": null,
+            "delta": 22,
+            "expected_move": 10,
+            "expected_move_pct": 0.08,
+            "hist_breach_rate": null,
+            "hist_breach_samples": 0,
+            "hist_horizon_days": null,
+            "history": null,
+            "inside_expected_move": false,
+            "iv": 14,
+            "liquidity": 8,
+            "premium": 12,
+            "premium_yield": 0.0046,
+            "spread": 12,
+            "strike_distance_pct": 0.1389,
+            "total": 74
+           },
+           "spread": null,
+           "target_delta": 0.11
+          },
+          "standard": {
+           "assignment_cash": 51000.0,
+           "bucket": "standard",
+           "csp": {
+            "ask": 1.4,
+            "bid": 1.3,
+            "contract_id": "NVDA-2026-09-11-P-170",
+            "delta": 0.2,
+            "dte": 7,
+            "expiry": "2026-09-11",
+            "iv": 0.38,
+            "iv_source": "chain",
+            "last": null,
+            "mid": 1.35,
+            "open_interest": 900,
+            "quote_source": "nbbo",
+            "spread_pct": 0.07,
+            "strike": 170.0,
+            "ticker": "NVDA",
+            "volume": 140
+           },
+           "csp_contracts": 3,
+           "premium_per_contract": 135.0,
+           "score": {
+            "beyond_recent_range": null,
+            "delta": 22,
+            "expected_move": 10,
+            "expected_move_pct": 0.08,
+            "hist_breach_rate": null,
+            "hist_breach_samples": 0,
+            "hist_horizon_days": null,
+            "history": null,
+            "inside_expected_move": false,
+            "iv": 14,
+            "liquidity": 8,
+            "premium": 12,
+            "premium_yield": 0.0079,
+            "spread": 12,
+            "strike_distance_pct": 0.0556,
+            "total": 74
+           },
+           "spread": null,
+           "target_delta": 0.2
+          }
+         },
+         "calendar": {
+          "earnings_dates": [
+           "2026-09-09"
+          ],
+          "fomc_dates": [],
+          "hard_reasons": [
+           "持有期内有财报： 2026-09-09"
+          ],
+          "hard_skip": true,
+          "holding_end": "2026-09-11",
+          "holding_start": "2026-09-02",
+          "soft_macros": [],
+          "ticker": "NVDA"
+         },
+         "cost_basis": null,
+         "fetched_at": "2026-09-02T14:30:00Z",
+         "iv_context": {
+          "atm_iv": 0.38,
+          "expected_move": 14.4,
+          "expected_move_dte": 7,
+          "expected_move_pct": 0.08,
+          "hv_120": 0.32,
+          "hv_20": 0.36,
+          "hv_60": 0.34,
+          "iv_hv_ratio": 1.0556,
+          "regime": "normal"
+         },
+         "mode": "put",
+         "notes": [
+          "录制的期权链，没有请求实时行情。"
+         ],
+         "shares": null,
+         "spot": 180.0,
+         "ticker": "NVDA",
+         "trend_context": null
+        }
+       ],
+       "warnings": []
+      },
+      "scenario": "hard-gate"
+     },
+     "message": "分析完成",
+     "type": "run_finished"
+    }
+   ],
+   "finch": "### 卖 Put 决策台 · 2026-09-02\n输入：NVDA · 现金 $55,000 · 标准档 Δ 0.20\n\n#### 结论\n**NVDA — SKIP**\n持有期内有财报： 2026-09-09\n\n_结果由现行规则代码生成，没有请求行情，也没有调用模型。_\n\n#### 候选合约\n**NVDA @ 180.00**\n- conservative `NVDA-2026-09-11-P-155` · 行权价 155 · Δ 0.110 · 剩余天数 7 · 买/卖价 0.67/0.77 · 权利金 $72/张 · CSP 3 张，指派占用 $46,500 · 评分 74 (在预期波动外)\n- standard `NVDA-2026-09-11-P-170` · 行权价 170 · Δ 0.200 · 剩余天数 7 · 买/卖价 1.30/1.40 · 权利金 $135/张 · CSP 3 张，指派占用 $51,000 · 评分 74 (在预期波动外)\n- IV vs 已实现波动：ATM 38% · HV20 36% · HV60 34% · 正常; 预期波动 ±8.0% ($14.40, 7 DTE)\n- 持有窗口 2026-09-02 → 2026-09-11 · 硬性跳过：持有期内有财报： 2026-09-09\n- 录制的期权链，没有请求实时行情。\n\n#### 市场体制\n- **中性** · VIX 16.4\n- VIX 在 16 左右，SPY 站在 20 日和 50 日均线上方。\n\n#### 事件\n- [ignore / noise] 录制的新闻里没有带明确日期的事件\n\n---\n_期权链/Delta：yfinance 快照 + BS 估算，不是交易所官方希腊值。 期权链拉取时间 2026-09-02 14:30 UTC。_\n\n**不构成投资建议。下单前请核对成交价与被指派所需现金。**\n",
+   "markdown": "# 卖 Put 决策台 2026-09-02\n\n- 拉取时间 (UTC): 2026-09-02T14:30:00+00:00\n- 本金: $55,000\n- LLM: 回放（录制的提案）\n- 期权链/Delta：yfinance 快照 + BS 估算，不是交易所官方希腊值。\n\n## 市场体制\n- **中性**\n- VIX 在 16 左右，SPY 站在 20 日和 50 日均线上方。\n\n## 事件\n- [ignore / noise] 录制的新闻里没有带明确日期的事件 (无日期) tickers=NVDA\n\n## NVDA @ 180.00\n- 持有窗口: 2026-09-02 → 2026-09-11\n- 硬性跳过: True\n- 持有期内有财报： 2026-09-09\n- IV vs 已实现波动: ATM 38% · HV20 36% · HV60 34% · HV120 32% · 正常\n- 预期波动: ±8.0% ($14.40, 7 DTE)\n录制的期权链，没有请求实时行情。\n\n### 候选档位\n- **conservative** `NVDA-2026-09-11-P-155` 行权价 155 Δ=0.110 剩余天数=7 买/卖价 0.67/0.77 权利金 $72/张 CSP 3 张 指派占用 $46,500；价差 无 评分 74 在预期波动外\n- **standard** `NVDA-2026-09-11-P-170` 行权价 170 Δ=0.200 剩余天数=7 买/卖价 1.30/1.40 权利金 $135/张 CSP 3 张 指派占用 $51,000；价差 无 评分 74 在预期波动外\n\n## 决策\n- **NVDA SKIP**: 持有期内有财报： 2026-09-09\n\n_结果由现行规则代码生成，没有请求行情，也没有调用模型。_\n\n不构成投资建议。下单前请核对成交价与被指派所需现金。\n"
+  },
+  "invented-contract_en": {
+   "events": [
+    {
+     "data": {
+      "as_of": "2026-09-02",
+      "cash": 55000.0,
+      "delta": 0.2,
+      "language": "en",
+      "llm_label": "replay (recorded proposal)",
+      "mode": "put",
+      "replay": true,
+      "scenario": "invented-contract",
+      "summary": "The recorded model picks a strike that doesn't exist on the chain. The rules refuse to open it.",
+      "tickers": [
+       "NVDA"
+      ],
+      "title": "Made-up contract"
+     },
+     "message": "Analyzing NVDA",
+     "type": "run_started"
+    },
+    {
+     "data": {},
+     "message": "Replaying recorded market regime data…",
+     "type": "regime_started"
+    },
+    {
+     "data": {
+      "market": {
+       "label": "neutral",
+       "qqq": null,
+       "qqq_hv20": null,
+       "qqq_sma20": null,
+       "qqq_sma50": null,
+       "spy": 560.0,
+       "spy_hv20": null,
+       "spy_sma20": 555.0,
+       "spy_sma50": 548.0,
+       "vix": 16.4,
+       "vix3m": 18.1,
+       "vix_term": 1.1,
+       "why": "VIX around 16 and SPY above its 20- and 50-day averages."
+      }
+     },
+     "message": "VIX around 16 and SPY above its 20- and 50-day averages.",
+     "type": "regime_done"
+    },
+    {
+     "data": {},
+     "message": "Replaying a recorded NVDA put chain…",
+     "type": "screen_started"
+    },
+    {
+     "data": {
+      "snapshot": {
+       "as_of": "2026-09-02",
+       "buckets": {
+        "conservative": {
+         "assignment_cash": 46500.0,
+         "bucket": "conservative",
+         "csp": {
+          "ask": 0.77,
+          "bid": 0.67,
+          "contract_id": "NVDA-2026-09-11-P-155",
+          "delta": 0.11,
+          "dte": 7,
+          "expiry": "2026-09-11",
+          "iv": 0.38,
+          "iv_source": "chain",
+          "last": null,
+          "mid": 0.72,
+          "open_interest": 900,
+          "quote_source": "nbbo",
+          "spread_pct": 0.07,
+          "strike": 155.0,
+          "ticker": "NVDA",
+          "volume": 140
+         },
+         "csp_contracts": 3,
+         "premium_per_contract": 72.0,
+         "score": {
+          "beyond_recent_range": null,
+          "delta": 22,
+          "expected_move": 10,
+          "expected_move_pct": 0.08,
+          "hist_breach_rate": null,
+          "hist_breach_samples": 0,
+          "hist_horizon_days": null,
+          "history": null,
+          "inside_expected_move": false,
+          "iv": 14,
+          "liquidity": 8,
+          "premium": 12,
+          "premium_yield": 0.0046,
+          "spread": 12,
+          "strike_distance_pct": 0.1389,
+          "total": 74
+         },
+         "spread": null,
+         "target_delta": 0.11
+        },
+        "standard": {
+         "assignment_cash": 51000.0,
+         "bucket": "standard",
+         "csp": {
+          "ask": 1.4,
+          "bid": 1.3,
+          "contract_id": "NVDA-2026-09-11-P-170",
+          "delta": 0.2,
+          "dte": 7,
+          "expiry": "2026-09-11",
+          "iv": 0.38,
+          "iv_source": "chain",
+          "last": null,
+          "mid": 1.35,
+          "open_interest": 900,
+          "quote_source": "nbbo",
+          "spread_pct": 0.07,
+          "strike": 170.0,
+          "ticker": "NVDA",
+          "volume": 140
+         },
+         "csp_contracts": 3,
+         "premium_per_contract": 135.0,
+         "score": {
+          "beyond_recent_range": null,
+          "delta": 22,
+          "expected_move": 10,
+          "expected_move_pct": 0.08,
+          "hist_breach_rate": null,
+          "hist_breach_samples": 0,
+          "hist_horizon_days": null,
+          "history": null,
+          "inside_expected_move": false,
+          "iv": 14,
+          "liquidity": 8,
+          "premium": 12,
+          "premium_yield": 0.0079,
+          "spread": 12,
+          "strike_distance_pct": 0.0556,
+          "total": 74
+         },
+         "spread": null,
+         "target_delta": 0.2
+        }
+       },
+       "calendar": {
+        "earnings_dates": [],
+        "fomc_dates": [],
+        "hard_reasons": [],
+        "hard_skip": false,
+        "holding_end": "2026-09-11",
+        "holding_start": "2026-09-02",
+        "soft_macros": [],
+        "ticker": "NVDA"
+       },
+       "cost_basis": null,
+       "fetched_at": "2026-09-02T14:30:00Z",
+       "iv_context": {
+        "atm_iv": 0.38,
+        "expected_move": 14.4,
+        "expected_move_dte": 7,
+        "expected_move_pct": 0.08,
+        "hv_120": 0.32,
+        "hv_20": 0.36,
+        "hv_60": 0.34,
+        "iv_hv_ratio": 1.0556,
+        "regime": "normal"
+       },
+       "mode": "put",
+       "notes": [
+        "Recorded chain; no live quotes were requested."
+       ],
+       "shares": null,
+       "spot": 180.0,
+       "ticker": "NVDA",
+       "trend_context": null
+      }
+     },
+     "message": "NVDA at 180.00, 2 candidate bucket(s)",
+     "type": "screen_done"
+    },
+    {
+     "data": {},
+     "message": "Replaying the recorded holding-period calendar…",
+     "type": "calendar_started"
+    },
+    {
+     "data": {
+      "calendar": {
+       "earnings_dates": [],
+       "fomc_dates": [],
+       "hard_reasons": [],
+       "hard_skip": false,
+       "holding_end": "2026-09-11",
+       "holding_start": "2026-09-02",
+       "soft_macros": [],
+       "ticker": "NVDA"
+      }
+     },
+     "message": "NVDA: no must-avoid events in the holding period",
+     "type": "calendar_done"
+    },
+    {
+     "data": {},
+     "message": "Replaying recorded search results…",
+     "type": "scout_search_started"
+    },
+    {
+     "data": {
+      "hits": [
+       {
+        "query": "NVDA unexpected news this week",
+        "snippet": "Fixed search result for the replay. Nothing here has a specific date.",
+        "title": "Recorded headline (no live search)",
+        "url": "https://example.com/option-desk-replay"
+       }
+      ]
+     },
+     "message": "Found 1 search results",
+     "type": "scout_hits"
+    },
+    {
+     "data": {},
+     "message": "The recorded news has no dated catalyst, so the rules ignore it.",
+     "type": "scout_llm_started"
+    },
+    {
+     "data": {
+      "events": [
+       {
+        "action": "ignore",
+        "already_priced": false,
+        "detail": "Replay sample: a long-running story with no specific date.",
+        "expected_time": null,
+        "mechanism": "noise",
+        "sources": [
+         "https://example.com/option-desk-replay"
+        ],
+        "tickers": [
+         "NVDA"
+        ],
+        "title": "Recorded headlines have no dated catalyst"
+       }
+      ],
+      "warnings": []
+     },
+     "message": "News check done, 1 event(s)",
+     "type": "scout_done"
+    },
+    {
+     "data": {},
+     "message": "Running the recorded proposal through the current rules…",
+     "type": "desk_started"
+    },
+    {
+     "data": {
+      "desk": {
+       "decisions": [
+        {
+         "action": "SKIP",
+         "assignment_ok": true,
+         "contract_id": null,
+         "delta_bucket": null,
+         "payoff": null,
+         "premium_tradeoff": null,
+         "structure": null,
+         "ticker": "NVDA",
+         "why": "Open rejected: that contract isn't in either delta bucket."
+        }
+       ],
+       "portfolio_note": "Produced by the current rule code. No market data requested, no model called.",
+       "used_llm": false
+      },
+      "proposal": {
+       "decisions": [
+        {
+         "action": "OPEN",
+         "assignment_ok": true,
+         "contract_id": "NVDA-2026-09-11-P-999",
+         "delta_bucket": "standard",
+         "payoff": null,
+         "premium_tradeoff": null,
+         "structure": "CSP",
+         "ticker": "NVDA",
+         "why": "Open the 999 strike. It is safer than either listed bucket."
+        }
+       ],
+       "portfolio_note": "Recorded model proposal, before the rules are applied.",
+       "used_llm": true
+      },
+      "rewrite": {
+       "changes": [
+        {
+         "after": "SKIP",
+         "before": "OPEN",
+         "changed": true,
+         "field": "action",
+         "ticker": "NVDA"
+        },
+        {
+         "after": "",
+         "before": "CSP",
+         "changed": true,
+         "field": "structure",
+         "ticker": "NVDA"
+        },
+        {
+         "after": "",
+         "before": "standard",
+         "changed": true,
+         "field": "delta_bucket",
+         "ticker": "NVDA"
+        },
+        {
+         "after": "",
+         "before": "NVDA-2026-09-11-P-999",
+         "changed": true,
+         "field": "contract_id",
+         "ticker": "NVDA"
+        }
+       ],
+       "rule": "The rules rejected the open: that contract isn't in either delta bucket.",
+       "scenario": "invented-contract"
+      }
+     },
+     "message": "Final call ready",
+     "type": "desk_done"
+    },
+    {
+     "data": {
+      "run": {
+       "as_of": "2026-09-02",
+       "cash": 55000.0,
+       "cost_basis": null,
+       "desk": {
+        "decisions": [
+         {
+          "action": "SKIP",
+          "assignment_ok": true,
+          "contract_id": null,
+          "delta_bucket": null,
+          "payoff": null,
+          "premium_tradeoff": null,
+          "structure": null,
+          "ticker": "NVDA",
+          "why": "Open rejected: that contract isn't in either delta bucket."
+         }
+        ],
+        "portfolio_note": "Produced by the current rule code. No market data requested, no model called.",
+        "used_llm": false
+       },
+       "events": [
+        {
+         "action": "ignore",
+         "already_priced": false,
+         "detail": "Replay sample: a long-running story with no specific date.",
+         "expected_time": null,
+         "mechanism": "noise",
+         "sources": [
+          "https://example.com/option-desk-replay"
+         ],
+         "tickers": [
+          "NVDA"
+         ],
+         "title": "Recorded headlines have no dated catalyst"
+        }
+       ],
+       "fetched_at": "2026-09-02T14:30:00Z",
+       "language": "en",
+       "llm_label": "replay (recorded proposal)",
+       "market": {
+        "label": "neutral",
+        "qqq": null,
+        "qqq_hv20": null,
+        "qqq_sma20": null,
+        "qqq_sma50": null,
+        "spy": 560.0,
+        "spy_hv20": null,
+        "spy_sma20": 555.0,
+        "spy_sma50": 548.0,
+        "vix": 16.4,
+        "vix3m": 18.1,
+        "vix_term": 1.1,
+        "why": "VIX around 16 and SPY above its 20- and 50-day averages."
+       },
+       "mode": "put",
+       "shares": null,
+       "snapshots": [
+        {
+         "as_of": "2026-09-02",
+         "buckets": {
+          "conservative": {
+           "assignment_cash": 46500.0,
+           "bucket": "conservative",
+           "csp": {
+            "ask": 0.77,
+            "bid": 0.67,
+            "contract_id": "NVDA-2026-09-11-P-155",
+            "delta": 0.11,
+            "dte": 7,
+            "expiry": "2026-09-11",
+            "iv": 0.38,
+            "iv_source": "chain",
+            "last": null,
+            "mid": 0.72,
+            "open_interest": 900,
+            "quote_source": "nbbo",
+            "spread_pct": 0.07,
+            "strike": 155.0,
+            "ticker": "NVDA",
+            "volume": 140
+           },
+           "csp_contracts": 3,
+           "premium_per_contract": 72.0,
+           "score": {
+            "beyond_recent_range": null,
+            "delta": 22,
+            "expected_move": 10,
+            "expected_move_pct": 0.08,
+            "hist_breach_rate": null,
+            "hist_breach_samples": 0,
+            "hist_horizon_days": null,
+            "history": null,
+            "inside_expected_move": false,
+            "iv": 14,
+            "liquidity": 8,
+            "premium": 12,
+            "premium_yield": 0.0046,
+            "spread": 12,
+            "strike_distance_pct": 0.1389,
+            "total": 74
+           },
+           "spread": null,
+           "target_delta": 0.11
+          },
+          "standard": {
+           "assignment_cash": 51000.0,
+           "bucket": "standard",
+           "csp": {
+            "ask": 1.4,
+            "bid": 1.3,
+            "contract_id": "NVDA-2026-09-11-P-170",
+            "delta": 0.2,
+            "dte": 7,
+            "expiry": "2026-09-11",
+            "iv": 0.38,
+            "iv_source": "chain",
+            "last": null,
+            "mid": 1.35,
+            "open_interest": 900,
+            "quote_source": "nbbo",
+            "spread_pct": 0.07,
+            "strike": 170.0,
+            "ticker": "NVDA",
+            "volume": 140
+           },
+           "csp_contracts": 3,
+           "premium_per_contract": 135.0,
+           "score": {
+            "beyond_recent_range": null,
+            "delta": 22,
+            "expected_move": 10,
+            "expected_move_pct": 0.08,
+            "hist_breach_rate": null,
+            "hist_breach_samples": 0,
+            "hist_horizon_days": null,
+            "history": null,
+            "inside_expected_move": false,
+            "iv": 14,
+            "liquidity": 8,
+            "premium": 12,
+            "premium_yield": 0.0079,
+            "spread": 12,
+            "strike_distance_pct": 0.0556,
+            "total": 74
+           },
+           "spread": null,
+           "target_delta": 0.2
+          }
+         },
+         "calendar": {
+          "earnings_dates": [],
+          "fomc_dates": [],
+          "hard_reasons": [],
+          "hard_skip": false,
+          "holding_end": "2026-09-11",
+          "holding_start": "2026-09-02",
+          "soft_macros": [],
+          "ticker": "NVDA"
+         },
+         "cost_basis": null,
+         "fetched_at": "2026-09-02T14:30:00Z",
+         "iv_context": {
+          "atm_iv": 0.38,
+          "expected_move": 14.4,
+          "expected_move_dte": 7,
+          "expected_move_pct": 0.08,
+          "hv_120": 0.32,
+          "hv_20": 0.36,
+          "hv_60": 0.34,
+          "iv_hv_ratio": 1.0556,
+          "regime": "normal"
+         },
+         "mode": "put",
+         "notes": [
+          "Recorded chain; no live quotes were requested."
+         ],
+         "shares": null,
+         "spot": 180.0,
+         "ticker": "NVDA",
+         "trend_context": null
+        }
+       ],
+       "warnings": []
+      },
+      "scenario": "invented-contract"
+     },
+     "message": "Analysis complete",
+     "type": "run_finished"
+    }
+   ],
+   "finch": "### Cash-secured put desk · 2026-09-02\nInput: NVDA · cash $55,000 · standard Δ 0.20\n\n#### Decision\n**NVDA — SKIP**\nOpen rejected: that contract isn't in either delta bucket.\n\n_Produced by the current rule code. No market data requested, no model called._\n\n#### Candidates\n**NVDA @ 180.00**\n- conservative `NVDA-2026-09-11-P-155` · Strike 155 · Δ 0.110 · DTE 7 · Bid/Ask 0.67/0.77 · Premium $72/ct · CSP 3 ct, assignment $46,500 · score 74 (outside EM)\n- standard `NVDA-2026-09-11-P-170` · Strike 170 · Δ 0.200 · DTE 7 · Bid/Ask 1.30/1.40 · Premium $135/ct · CSP 3 ct, assignment $51,000 · score 74 (outside EM)\n- IV vs HV: ATM 38% · HV20 36% · HV60 34% · normal; Expected move ±8.0% ($14.40, 7 DTE)\n- Holding window 2026-09-02 → 2026-09-11\n- Recorded chain; no live quotes were requested.\n\n#### Market regime\n- **neutral** · VIX 16.4\n- VIX around 16 and SPY above its 20- and 50-day averages.\n\n#### Events\n- [ignore / noise] Recorded headlines have no dated catalyst\n\n---\n_Chain/Delta: yfinance snapshot + Black-Scholes estimate, not exchange Greeks. Chain fetched 2026-09-02 14:30 UTC._\n\n**Not investment advice. Confirm fills and assignment cash before sending any order.**\n",
+   "markdown": "# Put desk 2026-09-02\n\n- Fetched (UTC): 2026-09-02T14:30:00+00:00\n- Cash: $55,000\n- LLM: replay (recorded proposal)\n- Chain/Delta: yfinance snapshot + Black-Scholes estimate, not exchange Greeks.\n\n## Market regime\n- **neutral**\n- VIX around 16 and SPY above its 20- and 50-day averages.\n\n## Events\n- [ignore / noise] Recorded headlines have no dated catalyst (undated) tickers=NVDA\n\n## NVDA @ 180.00\n- Holding window: 2026-09-02 → 2026-09-11\n- Hard skip: False\n- IV vs HV: ATM 38% · HV20 36% · HV60 34% · HV120 32% · normal\n- Expected move: ±8.0% ($14.40, 7 DTE)\nRecorded chain; no live quotes were requested.\n\n### Delta buckets\n- **conservative** `NVDA-2026-09-11-P-155` strike 155 Δ=0.110 DTE=7 bid/ask 0.67/0.77 premium $72/ct CSP 3 ct assign $46,500; spread n/a score 74 outside EM\n- **standard** `NVDA-2026-09-11-P-170` strike 170 Δ=0.200 DTE=7 bid/ask 1.30/1.40 premium $135/ct CSP 3 ct assign $51,000; spread n/a score 74 outside EM\n\n## Decisions\n- **NVDA SKIP**: Open rejected: that contract isn't in either delta bucket.\n\n_Produced by the current rule code. No market data requested, no model called._\n\nNot investment advice. Confirm fills and assignment cash before sending any order.\n"
+  },
+  "invented-contract_zh": {
+   "events": [
+    {
+     "data": {
+      "as_of": "2026-09-02",
+      "cash": 55000.0,
+      "delta": 0.2,
+      "language": "zh",
+      "llm_label": "回放（录制的提案）",
+      "mode": "put",
+      "replay": true,
+      "scenario": "invented-contract",
+      "summary": "录制的模型选了一个期权链上根本不存在的行权价，规则拒绝开仓。",
+      "tickers": [
+       "NVDA"
+      ],
+      "title": "编造的合约"
+     },
+     "message": "开始分析 NVDA",
+     "type": "run_started"
+    },
+    {
+     "data": {},
+     "message": "回放录制的市场环境数据…",
+     "type": "regime_started"
+    },
+    {
+     "data": {
+      "market": {
+       "label": "neutral",
+       "qqq": null,
+       "qqq_hv20": null,
+       "qqq_sma20": null,
+       "qqq_sma50": null,
+       "spy": 560.0,
+       "spy_hv20": null,
+       "spy_sma20": 555.0,
+       "spy_sma50": 548.0,
+       "vix": 16.4,
+       "vix3m": 18.1,
+       "vix_term": 1.1,
+       "why": "VIX 在 16 左右，SPY 站在 20 日和 50 日均线上方。"
+      }
+     },
+     "message": "VIX 在 16 左右，SPY 站在 20 日和 50 日均线上方。",
+     "type": "regime_done"
+    },
+    {
+     "data": {},
+     "message": "回放录制的 NVDA Put 期权链…",
+     "type": "screen_started"
+    },
+    {
+     "data": {
+      "snapshot": {
+       "as_of": "2026-09-02",
+       "buckets": {
+        "conservative": {
+         "assignment_cash": 46500.0,
+         "bucket": "conservative",
+         "csp": {
+          "ask": 0.77,
+          "bid": 0.67,
+          "contract_id": "NVDA-2026-09-11-P-155",
+          "delta": 0.11,
+          "dte": 7,
+          "expiry": "2026-09-11",
+          "iv": 0.38,
+          "iv_source": "chain",
+          "last": null,
+          "mid": 0.72,
+          "open_interest": 900,
+          "quote_source": "nbbo",
+          "spread_pct": 0.07,
+          "strike": 155.0,
+          "ticker": "NVDA",
+          "volume": 140
+         },
+         "csp_contracts": 3,
+         "premium_per_contract": 72.0,
+         "score": {
+          "beyond_recent_range": null,
+          "delta": 22,
+          "expected_move": 10,
+          "expected_move_pct": 0.08,
+          "hist_breach_rate": null,
+          "hist_breach_samples": 0,
+          "hist_horizon_days": null,
+          "history": null,
+          "inside_expected_move": false,
+          "iv": 14,
+          "liquidity": 8,
+          "premium": 12,
+          "premium_yield": 0.0046,
+          "spread": 12,
+          "strike_distance_pct": 0.1389,
+          "total": 74
+         },
+         "spread": null,
+         "target_delta": 0.11
+        },
+        "standard": {
+         "assignment_cash": 51000.0,
+         "bucket": "standard",
+         "csp": {
+          "ask": 1.4,
+          "bid": 1.3,
+          "contract_id": "NVDA-2026-09-11-P-170",
+          "delta": 0.2,
+          "dte": 7,
+          "expiry": "2026-09-11",
+          "iv": 0.38,
+          "iv_source": "chain",
+          "last": null,
+          "mid": 1.35,
+          "open_interest": 900,
+          "quote_source": "nbbo",
+          "spread_pct": 0.07,
+          "strike": 170.0,
+          "ticker": "NVDA",
+          "volume": 140
+         },
+         "csp_contracts": 3,
+         "premium_per_contract": 135.0,
+         "score": {
+          "beyond_recent_range": null,
+          "delta": 22,
+          "expected_move": 10,
+          "expected_move_pct": 0.08,
+          "hist_breach_rate": null,
+          "hist_breach_samples": 0,
+          "hist_horizon_days": null,
+          "history": null,
+          "inside_expected_move": false,
+          "iv": 14,
+          "liquidity": 8,
+          "premium": 12,
+          "premium_yield": 0.0079,
+          "spread": 12,
+          "strike_distance_pct": 0.0556,
+          "total": 74
+         },
+         "spread": null,
+         "target_delta": 0.2
+        }
+       },
+       "calendar": {
+        "earnings_dates": [],
+        "fomc_dates": [],
+        "hard_reasons": [],
+        "hard_skip": false,
+        "holding_end": "2026-09-11",
+        "holding_start": "2026-09-02",
+        "soft_macros": [],
+        "ticker": "NVDA"
+       },
+       "cost_basis": null,
+       "fetched_at": "2026-09-02T14:30:00Z",
+       "iv_context": {
+        "atm_iv": 0.38,
+        "expected_move": 14.4,
+        "expected_move_dte": 7,
+        "expected_move_pct": 0.08,
+        "hv_120": 0.32,
+        "hv_20": 0.36,
+        "hv_60": 0.34,
+        "iv_hv_ratio": 1.0556,
+        "regime": "normal"
+       },
+       "mode": "put",
+       "notes": [
+        "录制的期权链，没有请求实时行情。"
+       ],
+       "shares": null,
+       "spot": 180.0,
+       "ticker": "NVDA",
+       "trend_context": null
+      }
+     },
+     "message": "NVDA 现价 180.00，筛出 2 个候选档位",
+     "type": "screen_done"
+    },
+    {
+     "data": {},
+     "message": "回放录制的持有期事件日历…",
+     "type": "calendar_started"
+    },
+    {
+     "data": {
+      "calendar": {
+       "earnings_dates": [],
+       "fomc_dates": [],
+       "hard_reasons": [],
+       "hard_skip": false,
+       "holding_end": "2026-09-11",
+       "holding_start": "2026-09-02",
+       "soft_macros": [],
+       "ticker": "NVDA"
+      }
+     },
+     "message": "NVDA 持有期内没有必须回避的事件",
+     "type": "calendar_done"
+    },
+    {
+     "data": {},
+     "message": "回放录制的搜索结果…",
+     "type": "scout_search_started"
+    },
+    {
+     "data": {
+      "hits": [
+       {
+        "query": "NVDA unexpected news this week",
+        "snippet": "回放用的固定搜索结果，里面没有带明确日期的事件。",
+        "title": "录制的新闻标题（未实时搜索）",
+        "url": "https://example.com/option-desk-replay"
+       }
+      ]
+     },
+     "message": "找到 1 条搜索结果",
+     "type": "scout_hits"
+    },
+    {
+     "data": {},
+     "message": "录制的新闻里没有带明确日期的事件，按规则忽略。",
+     "type": "scout_llm_started"
+    },
+    {
+     "data": {
+      "events": [
+       {
+        "action": "ignore",
+        "already_priced": false,
+        "detail": "回放样例：一个没有具体日期的长期话题。",
+        "expected_time": null,
+        "mechanism": "noise",
+        "sources": [
+         "https://example.com/option-desk-replay"
+        ],
+        "tickers": [
+         "NVDA"
+        ],
+        "title": "录制的新闻里没有带明确日期的事件"
+       }
+      ],
+      "warnings": []
+     },
+     "message": "新闻检查完成，1 个事件",
+     "type": "scout_done"
+    },
+    {
+     "data": {},
+     "message": "用现行规则审核录制的模型提案…",
+     "type": "desk_started"
+    },
+    {
+     "data": {
+      "desk": {
+       "decisions": [
+        {
+         "action": "SKIP",
+         "assignment_ok": true,
+         "contract_id": null,
+         "delta_bucket": null,
+         "payoff": null,
+         "premium_tradeoff": null,
+         "structure": null,
+         "ticker": "NVDA",
+         "why": "已拒绝开仓：这个合约不在候选档位里。"
+        }
+       ],
+       "portfolio_note": "结果由现行规则代码生成，没有请求行情，也没有调用模型。",
+       "used_llm": false
+      },
+      "proposal": {
+       "decisions": [
+        {
+         "action": "OPEN",
+         "assignment_ok": true,
+         "contract_id": "NVDA-2026-09-11-P-999",
+         "delta_bucket": "standard",
+         "payoff": null,
+         "premium_tradeoff": null,
+         "structure": "CSP",
+         "ticker": "NVDA",
+         "why": "开 999 行权价，比列出的两个档位都安全。"
+        }
+       ],
+       "portfolio_note": "录制的模型提案，尚未经过规则审核。",
+       "used_llm": true
+      },
+      "rewrite": {
+       "changes": [
+        {
+         "after": "SKIP",
+         "before": "OPEN",
+         "changed": true,
+         "field": "action",
+         "ticker": "NVDA"
+        },
+        {
+         "after": "",
+         "before": "CSP",
+         "changed": true,
+         "field": "structure",
+         "ticker": "NVDA"
+        },
+        {
+         "after": "",
+         "before": "standard",
+         "changed": true,
+         "field": "delta_bucket",
+         "ticker": "NVDA"
+        },
+        {
+         "after": "",
+         "before": "NVDA-2026-09-11-P-999",
+         "changed": true,
+         "field": "contract_id",
+         "ticker": "NVDA"
+        }
+       ],
+       "rule": "规则拒绝开仓：这个合约不在任何一个候选档位里。",
+       "scenario": "invented-contract"
+      }
+     },
+     "message": "最终建议已生成",
+     "type": "desk_done"
+    },
+    {
+     "data": {
+      "run": {
+       "as_of": "2026-09-02",
+       "cash": 55000.0,
+       "cost_basis": null,
+       "desk": {
+        "decisions": [
+         {
+          "action": "SKIP",
+          "assignment_ok": true,
+          "contract_id": null,
+          "delta_bucket": null,
+          "payoff": null,
+          "premium_tradeoff": null,
+          "structure": null,
+          "ticker": "NVDA",
+          "why": "已拒绝开仓：这个合约不在候选档位里。"
+         }
+        ],
+        "portfolio_note": "结果由现行规则代码生成，没有请求行情，也没有调用模型。",
+        "used_llm": false
+       },
+       "events": [
+        {
+         "action": "ignore",
+         "already_priced": false,
+         "detail": "回放样例：一个没有具体日期的长期话题。",
+         "expected_time": null,
+         "mechanism": "noise",
+         "sources": [
+          "https://example.com/option-desk-replay"
+         ],
+         "tickers": [
+          "NVDA"
+         ],
+         "title": "录制的新闻里没有带明确日期的事件"
+        }
+       ],
+       "fetched_at": "2026-09-02T14:30:00Z",
+       "language": "zh",
+       "llm_label": "回放（录制的提案）",
+       "market": {
+        "label": "neutral",
+        "qqq": null,
+        "qqq_hv20": null,
+        "qqq_sma20": null,
+        "qqq_sma50": null,
+        "spy": 560.0,
+        "spy_hv20": null,
+        "spy_sma20": 555.0,
+        "spy_sma50": 548.0,
+        "vix": 16.4,
+        "vix3m": 18.1,
+        "vix_term": 1.1,
+        "why": "VIX 在 16 左右，SPY 站在 20 日和 50 日均线上方。"
+       },
+       "mode": "put",
+       "shares": null,
+       "snapshots": [
+        {
+         "as_of": "2026-09-02",
+         "buckets": {
+          "conservative": {
+           "assignment_cash": 46500.0,
+           "bucket": "conservative",
+           "csp": {
+            "ask": 0.77,
+            "bid": 0.67,
+            "contract_id": "NVDA-2026-09-11-P-155",
+            "delta": 0.11,
+            "dte": 7,
+            "expiry": "2026-09-11",
+            "iv": 0.38,
+            "iv_source": "chain",
+            "last": null,
+            "mid": 0.72,
+            "open_interest": 900,
+            "quote_source": "nbbo",
+            "spread_pct": 0.07,
+            "strike": 155.0,
+            "ticker": "NVDA",
+            "volume": 140
+           },
+           "csp_contracts": 3,
+           "premium_per_contract": 72.0,
+           "score": {
+            "beyond_recent_range": null,
+            "delta": 22,
+            "expected_move": 10,
+            "expected_move_pct": 0.08,
+            "hist_breach_rate": null,
+            "hist_breach_samples": 0,
+            "hist_horizon_days": null,
+            "history": null,
+            "inside_expected_move": false,
+            "iv": 14,
+            "liquidity": 8,
+            "premium": 12,
+            "premium_yield": 0.0046,
+            "spread": 12,
+            "strike_distance_pct": 0.1389,
+            "total": 74
+           },
+           "spread": null,
+           "target_delta": 0.11
+          },
+          "standard": {
+           "assignment_cash": 51000.0,
+           "bucket": "standard",
+           "csp": {
+            "ask": 1.4,
+            "bid": 1.3,
+            "contract_id": "NVDA-2026-09-11-P-170",
+            "delta": 0.2,
+            "dte": 7,
+            "expiry": "2026-09-11",
+            "iv": 0.38,
+            "iv_source": "chain",
+            "last": null,
+            "mid": 1.35,
+            "open_interest": 900,
+            "quote_source": "nbbo",
+            "spread_pct": 0.07,
+            "strike": 170.0,
+            "ticker": "NVDA",
+            "volume": 140
+           },
+           "csp_contracts": 3,
+           "premium_per_contract": 135.0,
+           "score": {
+            "beyond_recent_range": null,
+            "delta": 22,
+            "expected_move": 10,
+            "expected_move_pct": 0.08,
+            "hist_breach_rate": null,
+            "hist_breach_samples": 0,
+            "hist_horizon_days": null,
+            "history": null,
+            "inside_expected_move": false,
+            "iv": 14,
+            "liquidity": 8,
+            "premium": 12,
+            "premium_yield": 0.0079,
+            "spread": 12,
+            "strike_distance_pct": 0.0556,
+            "total": 74
+           },
+           "spread": null,
+           "target_delta": 0.2
+          }
+         },
+         "calendar": {
+          "earnings_dates": [],
+          "fomc_dates": [],
+          "hard_reasons": [],
+          "hard_skip": false,
+          "holding_end": "2026-09-11",
+          "holding_start": "2026-09-02",
+          "soft_macros": [],
+          "ticker": "NVDA"
+         },
+         "cost_basis": null,
+         "fetched_at": "2026-09-02T14:30:00Z",
+         "iv_context": {
+          "atm_iv": 0.38,
+          "expected_move": 14.4,
+          "expected_move_dte": 7,
+          "expected_move_pct": 0.08,
+          "hv_120": 0.32,
+          "hv_20": 0.36,
+          "hv_60": 0.34,
+          "iv_hv_ratio": 1.0556,
+          "regime": "normal"
+         },
+         "mode": "put",
+         "notes": [
+          "录制的期权链，没有请求实时行情。"
+         ],
+         "shares": null,
+         "spot": 180.0,
+         "ticker": "NVDA",
+         "trend_context": null
+        }
+       ],
+       "warnings": []
+      },
+      "scenario": "invented-contract"
+     },
+     "message": "分析完成",
+     "type": "run_finished"
+    }
+   ],
+   "finch": "### 卖 Put 决策台 · 2026-09-02\n输入：NVDA · 现金 $55,000 · 标准档 Δ 0.20\n\n#### 结论\n**NVDA — SKIP**\n已拒绝开仓：这个合约不在候选档位里。\n\n_结果由现行规则代码生成，没有请求行情，也没有调用模型。_\n\n#### 候选合约\n**NVDA @ 180.00**\n- conservative `NVDA-2026-09-11-P-155` · 行权价 155 · Δ 0.110 · 剩余天数 7 · 买/卖价 0.67/0.77 · 权利金 $72/张 · CSP 3 张，指派占用 $46,500 · 评分 74 (在预期波动外)\n- standard `NVDA-2026-09-11-P-170` · 行权价 170 · Δ 0.200 · 剩余天数 7 · 买/卖价 1.30/1.40 · 权利金 $135/张 · CSP 3 张，指派占用 $51,000 · 评分 74 (在预期波动外)\n- IV vs 已实现波动：ATM 38% · HV20 36% · HV60 34% · 正常; 预期波动 ±8.0% ($14.40, 7 DTE)\n- 持有窗口 2026-09-02 → 2026-09-11\n- 录制的期权链，没有请求实时行情。\n\n#### 市场体制\n- **中性** · VIX 16.4\n- VIX 在 16 左右，SPY 站在 20 日和 50 日均线上方。\n\n#### 事件\n- [ignore / noise] 录制的新闻里没有带明确日期的事件\n\n---\n_期权链/Delta：yfinance 快照 + BS 估算，不是交易所官方希腊值。 期权链拉取时间 2026-09-02 14:30 UTC。_\n\n**不构成投资建议。下单前请核对成交价与被指派所需现金。**\n",
+   "markdown": "# 卖 Put 决策台 2026-09-02\n\n- 拉取时间 (UTC): 2026-09-02T14:30:00+00:00\n- 本金: $55,000\n- LLM: 回放（录制的提案）\n- 期权链/Delta：yfinance 快照 + BS 估算，不是交易所官方希腊值。\n\n## 市场体制\n- **中性**\n- VIX 在 16 左右，SPY 站在 20 日和 50 日均线上方。\n\n## 事件\n- [ignore / noise] 录制的新闻里没有带明确日期的事件 (无日期) tickers=NVDA\n\n## NVDA @ 180.00\n- 持有窗口: 2026-09-02 → 2026-09-11\n- 硬性跳过: False\n- IV vs 已实现波动: ATM 38% · HV20 36% · HV60 34% · HV120 32% · 正常\n- 预期波动: ±8.0% ($14.40, 7 DTE)\n录制的期权链，没有请求实时行情。\n\n### 候选档位\n- **conservative** `NVDA-2026-09-11-P-155` 行权价 155 Δ=0.110 剩余天数=7 买/卖价 0.67/0.77 权利金 $72/张 CSP 3 张 指派占用 $46,500；价差 无 评分 74 在预期波动外\n- **standard** `NVDA-2026-09-11-P-170` 行权价 170 Δ=0.200 剩余天数=7 买/卖价 1.30/1.40 权利金 $135/张 CSP 3 张 指派占用 $51,000；价差 无 评分 74 在预期波动外\n\n## 决策\n- **NVDA SKIP**: 已拒绝开仓：这个合约不在候选档位里。\n\n_结果由现行规则代码生成，没有请求行情，也没有调用模型。_\n\n不构成投资建议。下单前请核对成交价与被指派所需现金。\n"
+  },
+  "reduce-risk_en": {
+   "events": [
+    {
+     "data": {
+      "as_of": "2026-09-02",
+      "cash": 55000.0,
+      "delta": 0.2,
+      "language": "en",
+      "llm_label": "replay (recorded proposal)",
+      "mode": "put",
+      "replay": true,
+      "scenario": "reduce-risk",
+      "summary": "Both buckets hold real contracts, but risk-off conditions and cheap IV push the open down from standard to conservative.",
+      "tickers": [
+       "NVDA"
+      ],
+      "title": "Cutting risk"
+     },
+     "message": "Analyzing NVDA",
+     "type": "run_started"
+    },
+    {
+     "data": {},
+     "message": "Replaying recorded market regime data…",
+     "type": "regime_started"
+    },
+    {
+     "data": {
+      "market": {
+       "label": "risk_off",
+       "qqq": null,
+       "qqq_hv20": null,
+       "qqq_sma20": null,
+       "qqq_sma50": null,
+       "spy": 520.0,
+       "spy_hv20": null,
+       "spy_sma20": 540.0,
+       "spy_sma50": 555.0,
+       "vix": 32.0,
+       "vix3m": 28.0,
+       "vix_term": 0.875,
+       "why": "VIX above 30 and SPY below its 50-day average."
+      }
+     },
+     "message": "VIX above 30 and SPY below its 50-day average.",
+     "type": "regime_done"
+    },
+    {
+     "data": {},
+     "message": "Replaying a recorded NVDA put chain…",
+     "type": "screen_started"
+    },
+    {
+     "data": {
+      "snapshot": {
+       "as_of": "2026-09-02",
+       "buckets": {
+        "conservative": {
+         "assignment_cash": 46500.0,
+         "bucket": "conservative",
+         "csp": {
+          "ask": 0.77,
+          "bid": 0.67,
+          "contract_id": "NVDA-2026-09-11-P-155",
+          "delta": 0.11,
+          "dte": 7,
+          "expiry": "2026-09-11",
+          "iv": 0.38,
+          "iv_source": "chain",
+          "last": null,
+          "mid": 0.72,
+          "open_interest": 900,
+          "quote_source": "nbbo",
+          "spread_pct": 0.07,
+          "strike": 155.0,
+          "ticker": "NVDA",
+          "volume": 140
+         },
+         "csp_contracts": 3,
+         "premium_per_contract": 72.0,
+         "score": {
+          "beyond_recent_range": null,
+          "delta": 22,
+          "expected_move": 10,
+          "expected_move_pct": 0.08,
+          "hist_breach_rate": null,
+          "hist_breach_samples": 0,
+          "hist_horizon_days": null,
+          "history": null,
+          "inside_expected_move": false,
+          "iv": 14,
+          "liquidity": 8,
+          "premium": 12,
+          "premium_yield": 0.0046,
+          "spread": 12,
+          "strike_distance_pct": 0.1389,
+          "total": 74
+         },
+         "spread": null,
+         "target_delta": 0.11
+        },
+        "standard": {
+         "assignment_cash": 51000.0,
+         "bucket": "standard",
+         "csp": {
+          "ask": 1.4,
+          "bid": 1.3,
+          "contract_id": "NVDA-2026-09-11-P-170",
+          "delta": 0.2,
+          "dte": 7,
+          "expiry": "2026-09-11",
+          "iv": 0.38,
+          "iv_source": "chain",
+          "last": null,
+          "mid": 1.35,
+          "open_interest": 900,
+          "quote_source": "nbbo",
+          "spread_pct": 0.07,
+          "strike": 170.0,
+          "ticker": "NVDA",
+          "volume": 140
+         },
+         "csp_contracts": 3,
+         "premium_per_contract": 135.0,
+         "score": {
+          "beyond_recent_range": null,
+          "delta": 22,
+          "expected_move": 4,
+          "expected_move_pct": 0.08,
+          "hist_breach_rate": null,
+          "hist_breach_samples": 0,
+          "hist_horizon_days": null,
+          "history": null,
+          "inside_expected_move": true,
+          "iv": 14,
+          "liquidity": 8,
+          "premium": 12,
+          "premium_yield": 0.0079,
+          "spread": 12,
+          "strike_distance_pct": 0.0556,
+          "total": 58
+         },
+         "spread": null,
+         "target_delta": 0.2
+        }
+       },
+       "calendar": {
+        "earnings_dates": [],
+        "fomc_dates": [],
+        "hard_reasons": [],
+        "hard_skip": false,
+        "holding_end": "2026-09-11",
+        "holding_start": "2026-09-02",
+        "soft_macros": [],
+        "ticker": "NVDA"
+       },
+       "cost_basis": null,
+       "fetched_at": "2026-09-02T14:30:00Z",
+       "iv_context": {
+        "atm_iv": 0.22,
+        "expected_move": 14.4,
+        "expected_move_dte": 7,
+        "expected_move_pct": 0.08,
+        "hv_120": 0.28,
+        "hv_20": 0.32,
+        "hv_60": 0.3,
+        "iv_hv_ratio": 0.6875,
+        "regime": "low"
+       },
+       "mode": "put",
+       "notes": [
+        "Recorded chain; no live quotes were requested."
+       ],
+       "shares": null,
+       "spot": 180.0,
+       "ticker": "NVDA",
+       "trend_context": null
+      }
+     },
+     "message": "NVDA at 180.00, 2 candidate bucket(s)",
+     "type": "screen_done"
+    },
+    {
+     "data": {},
+     "message": "Replaying the recorded holding-period calendar…",
+     "type": "calendar_started"
+    },
+    {
+     "data": {
+      "calendar": {
+       "earnings_dates": [],
+       "fomc_dates": [],
+       "hard_reasons": [],
+       "hard_skip": false,
+       "holding_end": "2026-09-11",
+       "holding_start": "2026-09-02",
+       "soft_macros": [],
+       "ticker": "NVDA"
+      }
+     },
+     "message": "NVDA: no must-avoid events in the holding period",
+     "type": "calendar_done"
+    },
+    {
+     "data": {},
+     "message": "Replaying recorded search results…",
+     "type": "scout_search_started"
+    },
+    {
+     "data": {
+      "hits": [
+       {
+        "query": "NVDA unexpected news this week",
+        "snippet": "Fixed search result for the replay. Nothing here has a specific date.",
+        "title": "Recorded headline (no live search)",
+        "url": "https://example.com/option-desk-replay"
+       }
+      ]
+     },
+     "message": "Found 1 search results",
+     "type": "scout_hits"
+    },
+    {
+     "data": {},
+     "message": "The recorded news has no dated catalyst, so the rules ignore it.",
+     "type": "scout_llm_started"
+    },
+    {
+     "data": {
+      "events": [
+       {
+        "action": "ignore",
+        "already_priced": false,
+        "detail": "Replay sample: a long-running story with no specific date.",
+        "expected_time": null,
+        "mechanism": "noise",
+        "sources": [
+         "https://example.com/option-desk-replay"
+        ],
+        "tickers": [
+         "NVDA"
+        ],
+        "title": "Recorded headlines have no dated catalyst"
+       }
+      ],
+      "warnings": []
+     },
+     "message": "News check done, 1 event(s)",
+     "type": "scout_done"
+    },
+    {
+     "data": {},
+     "message": "Running the recorded proposal through the current rules…",
+     "type": "desk_started"
+    },
+    {
+     "data": {
+      "desk": {
+       "decisions": [
+        {
+         "action": "OPEN",
+         "assignment_ok": true,
+         "contract_id": "NVDA-2026-09-11-P-155",
+         "delta_bucket": "conservative",
+         "payoff": {
+          "assignment_cash": 46500.0,
+          "breakeven": 154.28,
+          "contracts": 3,
+          "cost_basis": null,
+          "credit_per_share": 0.72,
+          "dte": 7,
+          "expiry": "2026-09-11",
+          "long_strike": null,
+          "loss_limited": false,
+          "max_loss": 46284.0,
+          "max_profit": 216.0,
+          "pnl_at_spot": 216.0,
+          "points": [
+           {
+            "pnl": -2700.6,
+            "spot": 145.278
+           },
+           {
+            "pnl": 0.0,
+            "spot": 154.28
+           },
+           {
+            "pnl": 216.0,
+            "spot": 155.0
+           },
+           {
+            "pnl": 216.0,
+            "spot": 189.002
+           }
+          ],
+          "short_strike": 155.0,
+          "spot": 180.0,
+          "structure": "CSP",
+          "x_max": 189.002,
+          "x_min": 145.278
+         },
+         "premium_tradeoff": "standard $135/ct vs conservative $72/ct (gives up $63)",
+         "structure": "CSP",
+         "ticker": "NVDA",
+         "why": "Moved to the conservative bucket (or a spread) because of a macro event, risk-reducing news, or IV, market, trend, or price-history signals. IV regime low (IV 22% vs HV20 32%). Market regime risk-off."
+        }
+       ],
+       "portfolio_note": "Produced by the current rule code. No market data requested, no model called.",
+       "used_llm": false
+      },
+      "proposal": {
+       "decisions": [
+        {
+         "action": "OPEN",
+         "assignment_ok": true,
+         "contract_id": "NVDA-2026-09-11-P-170",
+         "delta_bucket": "standard",
+         "payoff": null,
+         "premium_tradeoff": null,
+         "structure": "CSP",
+         "ticker": "NVDA",
+         "why": "Open the standard 0.20 delta put."
+        }
+       ],
+       "portfolio_note": "Recorded model proposal, before the rules are applied.",
+       "used_llm": true
+      },
+      "rewrite": {
+       "changes": [
+        {
+         "after": "OPEN",
+         "before": "OPEN",
+         "changed": false,
+         "field": "action",
+         "ticker": "NVDA"
+        },
+        {
+         "after": "CSP",
+         "before": "CSP",
+         "changed": false,
+         "field": "structure",
+         "ticker": "NVDA"
+        },
+        {
+         "after": "conservative",
+         "before": "standard",
+         "changed": true,
+         "field": "delta_bucket",
+         "ticker": "NVDA"
+        },
+        {
+         "after": "NVDA-2026-09-11-P-155",
+         "before": "NVDA-2026-09-11-P-170",
+         "changed": true,
+         "field": "contract_id",
+         "ticker": "NVDA"
+        }
+       ],
+       "rule": "Risk-off conditions and cheap IV moved the open from the standard bucket to the conservative one. The standard contract itself was valid.",
+       "scenario": "reduce-risk"
+      }
+     },
+     "message": "Final call ready",
+     "type": "desk_done"
+    },
+    {
+     "data": {
+      "run": {
+       "as_of": "2026-09-02",
+       "cash": 55000.0,
+       "cost_basis": null,
+       "desk": {
+        "decisions": [
+         {
+          "action": "OPEN",
+          "assignment_ok": true,
+          "contract_id": "NVDA-2026-09-11-P-155",
+          "delta_bucket": "conservative",
+          "payoff": {
+           "assignment_cash": 46500.0,
+           "breakeven": 154.28,
+           "contracts": 3,
+           "cost_basis": null,
+           "credit_per_share": 0.72,
+           "dte": 7,
+           "expiry": "2026-09-11",
+           "long_strike": null,
+           "loss_limited": false,
+           "max_loss": 46284.0,
+           "max_profit": 216.0,
+           "pnl_at_spot": 216.0,
+           "points": [
+            {
+             "pnl": -2700.6,
+             "spot": 145.278
+            },
+            {
+             "pnl": 0.0,
+             "spot": 154.28
+            },
+            {
+             "pnl": 216.0,
+             "spot": 155.0
+            },
+            {
+             "pnl": 216.0,
+             "spot": 189.002
+            }
+           ],
+           "short_strike": 155.0,
+           "spot": 180.0,
+           "structure": "CSP",
+           "x_max": 189.002,
+           "x_min": 145.278
+          },
+          "premium_tradeoff": "standard $135/ct vs conservative $72/ct (gives up $63)",
+          "structure": "CSP",
+          "ticker": "NVDA",
+          "why": "Moved to the conservative bucket (or a spread) because of a macro event, risk-reducing news, or IV, market, trend, or price-history signals. IV regime low (IV 22% vs HV20 32%). Market regime risk-off."
+         }
+        ],
+        "portfolio_note": "Produced by the current rule code. No market data requested, no model called.",
+        "used_llm": false
+       },
+       "events": [
+        {
+         "action": "ignore",
+         "already_priced": false,
+         "detail": "Replay sample: a long-running story with no specific date.",
+         "expected_time": null,
+         "mechanism": "noise",
+         "sources": [
+          "https://example.com/option-desk-replay"
+         ],
+         "tickers": [
+          "NVDA"
+         ],
+         "title": "Recorded headlines have no dated catalyst"
+        }
+       ],
+       "fetched_at": "2026-09-02T14:30:00Z",
+       "language": "en",
+       "llm_label": "replay (recorded proposal)",
+       "market": {
+        "label": "risk_off",
+        "qqq": null,
+        "qqq_hv20": null,
+        "qqq_sma20": null,
+        "qqq_sma50": null,
+        "spy": 520.0,
+        "spy_hv20": null,
+        "spy_sma20": 540.0,
+        "spy_sma50": 555.0,
+        "vix": 32.0,
+        "vix3m": 28.0,
+        "vix_term": 0.875,
+        "why": "VIX above 30 and SPY below its 50-day average."
+       },
+       "mode": "put",
+       "shares": null,
+       "snapshots": [
+        {
+         "as_of": "2026-09-02",
+         "buckets": {
+          "conservative": {
+           "assignment_cash": 46500.0,
+           "bucket": "conservative",
+           "csp": {
+            "ask": 0.77,
+            "bid": 0.67,
+            "contract_id": "NVDA-2026-09-11-P-155",
+            "delta": 0.11,
+            "dte": 7,
+            "expiry": "2026-09-11",
+            "iv": 0.38,
+            "iv_source": "chain",
+            "last": null,
+            "mid": 0.72,
+            "open_interest": 900,
+            "quote_source": "nbbo",
+            "spread_pct": 0.07,
+            "strike": 155.0,
+            "ticker": "NVDA",
+            "volume": 140
+           },
+           "csp_contracts": 3,
+           "premium_per_contract": 72.0,
+           "score": {
+            "beyond_recent_range": null,
+            "delta": 22,
+            "expected_move": 10,
+            "expected_move_pct": 0.08,
+            "hist_breach_rate": null,
+            "hist_breach_samples": 0,
+            "hist_horizon_days": null,
+            "history": null,
+            "inside_expected_move": false,
+            "iv": 14,
+            "liquidity": 8,
+            "premium": 12,
+            "premium_yield": 0.0046,
+            "spread": 12,
+            "strike_distance_pct": 0.1389,
+            "total": 74
+           },
+           "spread": null,
+           "target_delta": 0.11
+          },
+          "standard": {
+           "assignment_cash": 51000.0,
+           "bucket": "standard",
+           "csp": {
+            "ask": 1.4,
+            "bid": 1.3,
+            "contract_id": "NVDA-2026-09-11-P-170",
+            "delta": 0.2,
+            "dte": 7,
+            "expiry": "2026-09-11",
+            "iv": 0.38,
+            "iv_source": "chain",
+            "last": null,
+            "mid": 1.35,
+            "open_interest": 900,
+            "quote_source": "nbbo",
+            "spread_pct": 0.07,
+            "strike": 170.0,
+            "ticker": "NVDA",
+            "volume": 140
+           },
+           "csp_contracts": 3,
+           "premium_per_contract": 135.0,
+           "score": {
+            "beyond_recent_range": null,
+            "delta": 22,
+            "expected_move": 4,
+            "expected_move_pct": 0.08,
+            "hist_breach_rate": null,
+            "hist_breach_samples": 0,
+            "hist_horizon_days": null,
+            "history": null,
+            "inside_expected_move": true,
+            "iv": 14,
+            "liquidity": 8,
+            "premium": 12,
+            "premium_yield": 0.0079,
+            "spread": 12,
+            "strike_distance_pct": 0.0556,
+            "total": 58
+           },
+           "spread": null,
+           "target_delta": 0.2
+          }
+         },
+         "calendar": {
+          "earnings_dates": [],
+          "fomc_dates": [],
+          "hard_reasons": [],
+          "hard_skip": false,
+          "holding_end": "2026-09-11",
+          "holding_start": "2026-09-02",
+          "soft_macros": [],
+          "ticker": "NVDA"
+         },
+         "cost_basis": null,
+         "fetched_at": "2026-09-02T14:30:00Z",
+         "iv_context": {
+          "atm_iv": 0.22,
+          "expected_move": 14.4,
+          "expected_move_dte": 7,
+          "expected_move_pct": 0.08,
+          "hv_120": 0.28,
+          "hv_20": 0.32,
+          "hv_60": 0.3,
+          "iv_hv_ratio": 0.6875,
+          "regime": "low"
+         },
+         "mode": "put",
+         "notes": [
+          "Recorded chain; no live quotes were requested."
+         ],
+         "shares": null,
+         "spot": 180.0,
+         "ticker": "NVDA",
+         "trend_context": null
+        }
+       ],
+       "warnings": []
+      },
+      "scenario": "reduce-risk"
+     },
+     "message": "Analysis complete",
+     "type": "run_finished"
+    }
+   ],
+   "finch": "### Cash-secured put desk · 2026-09-02\nInput: NVDA · cash $55,000 · standard Δ 0.20\n\n#### Decision\n**NVDA — OPEN** · CSP · conservative · `NVDA-2026-09-11-P-155`\nMoved to the conservative bucket (or a spread) because of a macro event, risk-reducing news, or IV, market, trend, or price-history signals. IV regime low (IV 22% vs HV20 32%). Market regime risk-off.\n- premium tradeoff: standard $135/ct vs conservative $72/ct (gives up $63)\n- Expiration P/L: max profit $216; breakeven 154.28; max loss $46,284 (stock to $0)\n- Assignment at this strike is acceptable.\n\n_Produced by the current rule code. No market data requested, no model called._\n\n#### Candidates\n**NVDA @ 180.00**\n- conservative `NVDA-2026-09-11-P-155` · Strike 155 · Δ 0.110 · DTE 7 · Bid/Ask 0.67/0.77 · Premium $72/ct · CSP 3 ct, assignment $46,500 · score 74 (outside EM)\n- standard `NVDA-2026-09-11-P-170` · Strike 170 · Δ 0.200 · DTE 7 · Bid/Ask 1.30/1.40 · Premium $135/ct · CSP 3 ct, assignment $51,000 · score 58 (inside EM)\n- IV vs HV: ATM 22% · HV20 32% · HV60 30% · low; Expected move ±8.0% ($14.40, 7 DTE)\n- Holding window 2026-09-02 → 2026-09-11\n- Recorded chain; no live quotes were requested.\n\n#### Market regime\n- **risk-off** · VIX 32.0\n- VIX above 30 and SPY below its 50-day average.\n\n#### Events\n- [ignore / noise] Recorded headlines have no dated catalyst\n\n---\n_Chain/Delta: yfinance snapshot + Black-Scholes estimate, not exchange Greeks. Chain fetched 2026-09-02 14:30 UTC. Mid estimate, hold to expiry. Excludes fees and early assignment._\n\n**Not investment advice. Confirm fills and assignment cash before sending any order.**\n",
+   "markdown": "# Put desk 2026-09-02\n\n- Fetched (UTC): 2026-09-02T14:30:00+00:00\n- Cash: $55,000\n- LLM: replay (recorded proposal)\n- Chain/Delta: yfinance snapshot + Black-Scholes estimate, not exchange Greeks.\n\n## Market regime\n- **risk-off**\n- VIX above 30 and SPY below its 50-day average.\n\n## Events\n- [ignore / noise] Recorded headlines have no dated catalyst (undated) tickers=NVDA\n\n## NVDA @ 180.00\n- Holding window: 2026-09-02 → 2026-09-11\n- Hard skip: False\n- IV vs HV: ATM 22% · HV20 32% · HV60 30% · HV120 28% · low\n- Expected move: ±8.0% ($14.40, 7 DTE)\nRecorded chain; no live quotes were requested.\n\n### Delta buckets\n- **conservative** `NVDA-2026-09-11-P-155` strike 155 Δ=0.110 DTE=7 bid/ask 0.67/0.77 premium $72/ct CSP 3 ct assign $46,500; spread n/a score 74 outside EM\n- **standard** `NVDA-2026-09-11-P-170` strike 170 Δ=0.200 DTE=7 bid/ask 1.30/1.40 premium $135/ct CSP 3 ct assign $51,000; spread n/a score 58 inside EM\n\n## Decisions\n- **NVDA OPEN** (CSP, conservative, NVDA-2026-09-11-P-155): Moved to the conservative bucket (or a spread) because of a macro event, risk-reducing news, or IV, market, trend, or price-history signals. IV regime low (IV 22% vs HV20 32%). Market regime risk-off.\n  - premium tradeoff: standard $135/ct vs conservative $72/ct (gives up $63)\n  - Expiration P/L: max profit $216; breakeven 154.28; $46,284 (max loss @ $0)\n  - Mid estimate, hold to expiry. Excludes fees and early assignment.\n\n_Produced by the current rule code. No market data requested, no model called._\n\nNot investment advice. Confirm fills and assignment cash before sending any order.\n"
+  },
+  "reduce-risk_zh": {
+   "events": [
+    {
+     "data": {
+      "as_of": "2026-09-02",
+      "cash": 55000.0,
+      "delta": 0.2,
+      "language": "zh",
+      "llm_label": "回放（录制的提案）",
+      "mode": "put",
+      "replay": true,
+      "scenario": "reduce-risk",
+      "summary": "两个档位的合约都是真的，但市场 Risk-Off、IV 又偏便宜，规则把开仓从标准档降到保守档。",
+      "tickers": [
+       "NVDA"
+      ],
+      "title": "主动降风险"
+     },
+     "message": "开始分析 NVDA",
+     "type": "run_started"
+    },
+    {
+     "data": {},
+     "message": "回放录制的市场环境数据…",
+     "type": "regime_started"
+    },
+    {
+     "data": {
+      "market": {
+       "label": "risk_off",
+       "qqq": null,
+       "qqq_hv20": null,
+       "qqq_sma20": null,
+       "qqq_sma50": null,
+       "spy": 520.0,
+       "spy_hv20": null,
+       "spy_sma20": 540.0,
+       "spy_sma50": 555.0,
+       "vix": 32.0,
+       "vix3m": 28.0,
+       "vix_term": 0.875,
+       "why": "VIX 高于 30，SPY 跌破 50 日均线。"
+      }
+     },
+     "message": "VIX 高于 30，SPY 跌破 50 日均线。",
+     "type": "regime_done"
+    },
+    {
+     "data": {},
+     "message": "回放录制的 NVDA Put 期权链…",
+     "type": "screen_started"
+    },
+    {
+     "data": {
+      "snapshot": {
+       "as_of": "2026-09-02",
+       "buckets": {
+        "conservative": {
+         "assignment_cash": 46500.0,
+         "bucket": "conservative",
+         "csp": {
+          "ask": 0.77,
+          "bid": 0.67,
+          "contract_id": "NVDA-2026-09-11-P-155",
+          "delta": 0.11,
+          "dte": 7,
+          "expiry": "2026-09-11",
+          "iv": 0.38,
+          "iv_source": "chain",
+          "last": null,
+          "mid": 0.72,
+          "open_interest": 900,
+          "quote_source": "nbbo",
+          "spread_pct": 0.07,
+          "strike": 155.0,
+          "ticker": "NVDA",
+          "volume": 140
+         },
+         "csp_contracts": 3,
+         "premium_per_contract": 72.0,
+         "score": {
+          "beyond_recent_range": null,
+          "delta": 22,
+          "expected_move": 10,
+          "expected_move_pct": 0.08,
+          "hist_breach_rate": null,
+          "hist_breach_samples": 0,
+          "hist_horizon_days": null,
+          "history": null,
+          "inside_expected_move": false,
+          "iv": 14,
+          "liquidity": 8,
+          "premium": 12,
+          "premium_yield": 0.0046,
+          "spread": 12,
+          "strike_distance_pct": 0.1389,
+          "total": 74
+         },
+         "spread": null,
+         "target_delta": 0.11
+        },
+        "standard": {
+         "assignment_cash": 51000.0,
+         "bucket": "standard",
+         "csp": {
+          "ask": 1.4,
+          "bid": 1.3,
+          "contract_id": "NVDA-2026-09-11-P-170",
+          "delta": 0.2,
+          "dte": 7,
+          "expiry": "2026-09-11",
+          "iv": 0.38,
+          "iv_source": "chain",
+          "last": null,
+          "mid": 1.35,
+          "open_interest": 900,
+          "quote_source": "nbbo",
+          "spread_pct": 0.07,
+          "strike": 170.0,
+          "ticker": "NVDA",
+          "volume": 140
+         },
+         "csp_contracts": 3,
+         "premium_per_contract": 135.0,
+         "score": {
+          "beyond_recent_range": null,
+          "delta": 22,
+          "expected_move": 4,
+          "expected_move_pct": 0.08,
+          "hist_breach_rate": null,
+          "hist_breach_samples": 0,
+          "hist_horizon_days": null,
+          "history": null,
+          "inside_expected_move": true,
+          "iv": 14,
+          "liquidity": 8,
+          "premium": 12,
+          "premium_yield": 0.0079,
+          "spread": 12,
+          "strike_distance_pct": 0.0556,
+          "total": 58
+         },
+         "spread": null,
+         "target_delta": 0.2
+        }
+       },
+       "calendar": {
+        "earnings_dates": [],
+        "fomc_dates": [],
+        "hard_reasons": [],
+        "hard_skip": false,
+        "holding_end": "2026-09-11",
+        "holding_start": "2026-09-02",
+        "soft_macros": [],
+        "ticker": "NVDA"
+       },
+       "cost_basis": null,
+       "fetched_at": "2026-09-02T14:30:00Z",
+       "iv_context": {
+        "atm_iv": 0.22,
+        "expected_move": 14.4,
+        "expected_move_dte": 7,
+        "expected_move_pct": 0.08,
+        "hv_120": 0.28,
+        "hv_20": 0.32,
+        "hv_60": 0.3,
+        "iv_hv_ratio": 0.6875,
+        "regime": "low"
+       },
+       "mode": "put",
+       "notes": [
+        "录制的期权链，没有请求实时行情。"
+       ],
+       "shares": null,
+       "spot": 180.0,
+       "ticker": "NVDA",
+       "trend_context": null
+      }
+     },
+     "message": "NVDA 现价 180.00，筛出 2 个候选档位",
+     "type": "screen_done"
+    },
+    {
+     "data": {},
+     "message": "回放录制的持有期事件日历…",
+     "type": "calendar_started"
+    },
+    {
+     "data": {
+      "calendar": {
+       "earnings_dates": [],
+       "fomc_dates": [],
+       "hard_reasons": [],
+       "hard_skip": false,
+       "holding_end": "2026-09-11",
+       "holding_start": "2026-09-02",
+       "soft_macros": [],
+       "ticker": "NVDA"
+      }
+     },
+     "message": "NVDA 持有期内没有必须回避的事件",
+     "type": "calendar_done"
+    },
+    {
+     "data": {},
+     "message": "回放录制的搜索结果…",
+     "type": "scout_search_started"
+    },
+    {
+     "data": {
+      "hits": [
+       {
+        "query": "NVDA unexpected news this week",
+        "snippet": "回放用的固定搜索结果，里面没有带明确日期的事件。",
+        "title": "录制的新闻标题（未实时搜索）",
+        "url": "https://example.com/option-desk-replay"
+       }
+      ]
+     },
+     "message": "找到 1 条搜索结果",
+     "type": "scout_hits"
+    },
+    {
+     "data": {},
+     "message": "录制的新闻里没有带明确日期的事件，按规则忽略。",
+     "type": "scout_llm_started"
+    },
+    {
+     "data": {
+      "events": [
+       {
+        "action": "ignore",
+        "already_priced": false,
+        "detail": "回放样例：一个没有具体日期的长期话题。",
+        "expected_time": null,
+        "mechanism": "noise",
+        "sources": [
+         "https://example.com/option-desk-replay"
+        ],
+        "tickers": [
+         "NVDA"
+        ],
+        "title": "录制的新闻里没有带明确日期的事件"
+       }
+      ],
+      "warnings": []
+     },
+     "message": "新闻检查完成，1 个事件",
+     "type": "scout_done"
+    },
+    {
+     "data": {},
+     "message": "用现行规则审核录制的模型提案…",
+     "type": "desk_started"
+    },
+    {
+     "data": {
+      "desk": {
+       "decisions": [
+        {
+         "action": "OPEN",
+         "assignment_ok": true,
+         "contract_id": "NVDA-2026-09-11-P-155",
+         "delta_bucket": "conservative",
+         "payoff": {
+          "assignment_cash": 46500.0,
+          "breakeven": 154.28,
+          "contracts": 3,
+          "cost_basis": null,
+          "credit_per_share": 0.72,
+          "dte": 7,
+          "expiry": "2026-09-11",
+          "long_strike": null,
+          "loss_limited": false,
+          "max_loss": 46284.0,
+          "max_profit": 216.0,
+          "pnl_at_spot": 216.0,
+          "points": [
+           {
+            "pnl": -2700.6,
+            "spot": 145.278
+           },
+           {
+            "pnl": 0.0,
+            "spot": 154.28
+           },
+           {
+            "pnl": 216.0,
+            "spot": 155.0
+           },
+           {
+            "pnl": 216.0,
+            "spot": 189.002
+           }
+          ],
+          "short_strike": 155.0,
+          "spot": 180.0,
+          "structure": "CSP",
+          "x_max": 189.002,
+          "x_min": 145.278
+         },
+         "premium_tradeoff": "标准档 $135/张 vs 保守档 $72/张 （少收 $63）",
+         "structure": "CSP",
+         "ticker": "NVDA",
+         "why": "因为有宏观事件、需降风险的新闻，或 IV、市场环境、趋势、历史走势信号，改用保守档（或价差）。 IV 水平：便宜（IV 22% vs HV20 32%）。 市场环境：Risk-Off。"
+        }
+       ],
+       "portfolio_note": "结果由现行规则代码生成，没有请求行情，也没有调用模型。",
+       "used_llm": false
+      },
+      "proposal": {
+       "decisions": [
+        {
+         "action": "OPEN",
+         "assignment_ok": true,
+         "contract_id": "NVDA-2026-09-11-P-170",
+         "delta_bucket": "standard",
+         "payoff": null,
+         "premium_tradeoff": null,
+         "structure": "CSP",
+         "ticker": "NVDA",
+         "why": "开标准档 0.20 Delta 的 Put。"
+        }
+       ],
+       "portfolio_note": "录制的模型提案，尚未经过规则审核。",
+       "used_llm": true
+      },
+      "rewrite": {
+       "changes": [
+        {
+         "after": "OPEN",
+         "before": "OPEN",
+         "changed": false,
+         "field": "action",
+         "ticker": "NVDA"
+        },
+        {
+         "after": "CSP",
+         "before": "CSP",
+         "changed": false,
+         "field": "structure",
+         "ticker": "NVDA"
+        },
+        {
+         "after": "conservative",
+         "before": "standard",
+         "changed": true,
+         "field": "delta_bucket",
+         "ticker": "NVDA"
+        },
+        {
+         "after": "NVDA-2026-09-11-P-155",
+         "before": "NVDA-2026-09-11-P-170",
+         "changed": true,
+         "field": "contract_id",
+         "ticker": "NVDA"
+        }
+       ],
+       "rule": "市场处于 Risk-Off，IV 相对近期实际波动又偏便宜，所以开仓从标准档降到保守档。标准档合约本身没有问题。",
+       "scenario": "reduce-risk"
+      }
+     },
+     "message": "最终建议已生成",
+     "type": "desk_done"
+    },
+    {
+     "data": {
+      "run": {
+       "as_of": "2026-09-02",
+       "cash": 55000.0,
+       "cost_basis": null,
+       "desk": {
+        "decisions": [
+         {
+          "action": "OPEN",
+          "assignment_ok": true,
+          "contract_id": "NVDA-2026-09-11-P-155",
+          "delta_bucket": "conservative",
+          "payoff": {
+           "assignment_cash": 46500.0,
+           "breakeven": 154.28,
+           "contracts": 3,
+           "cost_basis": null,
+           "credit_per_share": 0.72,
+           "dte": 7,
+           "expiry": "2026-09-11",
+           "long_strike": null,
+           "loss_limited": false,
+           "max_loss": 46284.0,
+           "max_profit": 216.0,
+           "pnl_at_spot": 216.0,
+           "points": [
+            {
+             "pnl": -2700.6,
+             "spot": 145.278
+            },
+            {
+             "pnl": 0.0,
+             "spot": 154.28
+            },
+            {
+             "pnl": 216.0,
+             "spot": 155.0
+            },
+            {
+             "pnl": 216.0,
+             "spot": 189.002
+            }
+           ],
+           "short_strike": 155.0,
+           "spot": 180.0,
+           "structure": "CSP",
+           "x_max": 189.002,
+           "x_min": 145.278
+          },
+          "premium_tradeoff": "标准档 $135/张 vs 保守档 $72/张 （少收 $63）",
+          "structure": "CSP",
+          "ticker": "NVDA",
+          "why": "因为有宏观事件、需降风险的新闻，或 IV、市场环境、趋势、历史走势信号，改用保守档（或价差）。 IV 水平：便宜（IV 22% vs HV20 32%）。 市场环境：Risk-Off。"
+         }
+        ],
+        "portfolio_note": "结果由现行规则代码生成，没有请求行情，也没有调用模型。",
+        "used_llm": false
+       },
+       "events": [
+        {
+         "action": "ignore",
+         "already_priced": false,
+         "detail": "回放样例：一个没有具体日期的长期话题。",
+         "expected_time": null,
+         "mechanism": "noise",
+         "sources": [
+          "https://example.com/option-desk-replay"
+         ],
+         "tickers": [
+          "NVDA"
+         ],
+         "title": "录制的新闻里没有带明确日期的事件"
+        }
+       ],
+       "fetched_at": "2026-09-02T14:30:00Z",
+       "language": "zh",
+       "llm_label": "回放（录制的提案）",
+       "market": {
+        "label": "risk_off",
+        "qqq": null,
+        "qqq_hv20": null,
+        "qqq_sma20": null,
+        "qqq_sma50": null,
+        "spy": 520.0,
+        "spy_hv20": null,
+        "spy_sma20": 540.0,
+        "spy_sma50": 555.0,
+        "vix": 32.0,
+        "vix3m": 28.0,
+        "vix_term": 0.875,
+        "why": "VIX 高于 30，SPY 跌破 50 日均线。"
+       },
+       "mode": "put",
+       "shares": null,
+       "snapshots": [
+        {
+         "as_of": "2026-09-02",
+         "buckets": {
+          "conservative": {
+           "assignment_cash": 46500.0,
+           "bucket": "conservative",
+           "csp": {
+            "ask": 0.77,
+            "bid": 0.67,
+            "contract_id": "NVDA-2026-09-11-P-155",
+            "delta": 0.11,
+            "dte": 7,
+            "expiry": "2026-09-11",
+            "iv": 0.38,
+            "iv_source": "chain",
+            "last": null,
+            "mid": 0.72,
+            "open_interest": 900,
+            "quote_source": "nbbo",
+            "spread_pct": 0.07,
+            "strike": 155.0,
+            "ticker": "NVDA",
+            "volume": 140
+           },
+           "csp_contracts": 3,
+           "premium_per_contract": 72.0,
+           "score": {
+            "beyond_recent_range": null,
+            "delta": 22,
+            "expected_move": 10,
+            "expected_move_pct": 0.08,
+            "hist_breach_rate": null,
+            "hist_breach_samples": 0,
+            "hist_horizon_days": null,
+            "history": null,
+            "inside_expected_move": false,
+            "iv": 14,
+            "liquidity": 8,
+            "premium": 12,
+            "premium_yield": 0.0046,
+            "spread": 12,
+            "strike_distance_pct": 0.1389,
+            "total": 74
+           },
+           "spread": null,
+           "target_delta": 0.11
+          },
+          "standard": {
+           "assignment_cash": 51000.0,
+           "bucket": "standard",
+           "csp": {
+            "ask": 1.4,
+            "bid": 1.3,
+            "contract_id": "NVDA-2026-09-11-P-170",
+            "delta": 0.2,
+            "dte": 7,
+            "expiry": "2026-09-11",
+            "iv": 0.38,
+            "iv_source": "chain",
+            "last": null,
+            "mid": 1.35,
+            "open_interest": 900,
+            "quote_source": "nbbo",
+            "spread_pct": 0.07,
+            "strike": 170.0,
+            "ticker": "NVDA",
+            "volume": 140
+           },
+           "csp_contracts": 3,
+           "premium_per_contract": 135.0,
+           "score": {
+            "beyond_recent_range": null,
+            "delta": 22,
+            "expected_move": 4,
+            "expected_move_pct": 0.08,
+            "hist_breach_rate": null,
+            "hist_breach_samples": 0,
+            "hist_horizon_days": null,
+            "history": null,
+            "inside_expected_move": true,
+            "iv": 14,
+            "liquidity": 8,
+            "premium": 12,
+            "premium_yield": 0.0079,
+            "spread": 12,
+            "strike_distance_pct": 0.0556,
+            "total": 58
+           },
+           "spread": null,
+           "target_delta": 0.2
+          }
+         },
+         "calendar": {
+          "earnings_dates": [],
+          "fomc_dates": [],
+          "hard_reasons": [],
+          "hard_skip": false,
+          "holding_end": "2026-09-11",
+          "holding_start": "2026-09-02",
+          "soft_macros": [],
+          "ticker": "NVDA"
+         },
+         "cost_basis": null,
+         "fetched_at": "2026-09-02T14:30:00Z",
+         "iv_context": {
+          "atm_iv": 0.22,
+          "expected_move": 14.4,
+          "expected_move_dte": 7,
+          "expected_move_pct": 0.08,
+          "hv_120": 0.28,
+          "hv_20": 0.32,
+          "hv_60": 0.3,
+          "iv_hv_ratio": 0.6875,
+          "regime": "low"
+         },
+         "mode": "put",
+         "notes": [
+          "录制的期权链，没有请求实时行情。"
+         ],
+         "shares": null,
+         "spot": 180.0,
+         "ticker": "NVDA",
+         "trend_context": null
+        }
+       ],
+       "warnings": []
+      },
+      "scenario": "reduce-risk"
+     },
+     "message": "分析完成",
+     "type": "run_finished"
+    }
+   ],
+   "finch": "### 卖 Put 决策台 · 2026-09-02\n输入：NVDA · 现金 $55,000 · 标准档 Δ 0.20\n\n#### 结论\n**NVDA — OPEN** · CSP · conservative · `NVDA-2026-09-11-P-155`\n因为有宏观事件、需降风险的新闻，或 IV、市场环境、趋势、历史走势信号，改用保守档（或价差）。 IV 水平：便宜（IV 22% vs HV20 32%）。 市场环境：Risk-Off。\n- 权利金取舍：标准档 $135/张 vs 保守档 $72/张 （少收 $63）\n- 到期损益：最大盈利 $216；盈亏平衡 154.28；最大亏损 $46,284（股价到 $0）\n- 在这个行权价被指派可以接受。\n\n_结果由现行规则代码生成，没有请求行情，也没有调用模型。_\n\n#### 候选合约\n**NVDA @ 180.00**\n- conservative `NVDA-2026-09-11-P-155` · 行权价 155 · Δ 0.110 · 剩余天数 7 · 买/卖价 0.67/0.77 · 权利金 $72/张 · CSP 3 张，指派占用 $46,500 · 评分 74 (在预期波动外)\n- standard `NVDA-2026-09-11-P-170` · 行权价 170 · Δ 0.200 · 剩余天数 7 · 买/卖价 1.30/1.40 · 权利金 $135/张 · CSP 3 张，指派占用 $51,000 · 评分 58 (在预期波动内)\n- IV vs 已实现波动：ATM 22% · HV20 32% · HV60 30% · 便宜; 预期波动 ±8.0% ($14.40, 7 DTE)\n- 持有窗口 2026-09-02 → 2026-09-11\n- 录制的期权链，没有请求实时行情。\n\n#### 市场体制\n- **Risk-Off** · VIX 32.0\n- VIX 高于 30，SPY 跌破 50 日均线。\n\n#### 事件\n- [ignore / noise] 录制的新闻里没有带明确日期的事件\n\n---\n_期权链/Delta：yfinance 快照 + BS 估算，不是交易所官方希腊值。 期权链拉取时间 2026-09-02 14:30 UTC。 按 mid 估算、持有至到期；不含手续费与提前指派。_\n\n**不构成投资建议。下单前请核对成交价与被指派所需现金。**\n",
+   "markdown": "# 卖 Put 决策台 2026-09-02\n\n- 拉取时间 (UTC): 2026-09-02T14:30:00+00:00\n- 本金: $55,000\n- LLM: 回放（录制的提案）\n- 期权链/Delta：yfinance 快照 + BS 估算，不是交易所官方希腊值。\n\n## 市场体制\n- **Risk-Off**\n- VIX 高于 30，SPY 跌破 50 日均线。\n\n## 事件\n- [ignore / noise] 录制的新闻里没有带明确日期的事件 (无日期) tickers=NVDA\n\n## NVDA @ 180.00\n- 持有窗口: 2026-09-02 → 2026-09-11\n- 硬性跳过: False\n- IV vs 已实现波动: ATM 22% · HV20 32% · HV60 30% · HV120 28% · 便宜\n- 预期波动: ±8.0% ($14.40, 7 DTE)\n录制的期权链，没有请求实时行情。\n\n### 候选档位\n- **conservative** `NVDA-2026-09-11-P-155` 行权价 155 Δ=0.110 剩余天数=7 买/卖价 0.67/0.77 权利金 $72/张 CSP 3 张 指派占用 $46,500；价差 无 评分 74 在预期波动外\n- **standard** `NVDA-2026-09-11-P-170` 行权价 170 Δ=0.200 剩余天数=7 买/卖价 1.30/1.40 权利金 $135/张 CSP 3 张 指派占用 $51,000；价差 无 评分 58 在预期波动内\n\n## 决策\n- **NVDA OPEN** (CSP, conservative, NVDA-2026-09-11-P-155): 因为有宏观事件、需降风险的新闻，或 IV、市场环境、趋势、历史走势信号，改用保守档（或价差）。 IV 水平：便宜（IV 22% vs HV20 32%）。 市场环境：Risk-Off。\n  - 权利金取舍: 标准档 $135/张 vs 保守档 $72/张 （少收 $63）\n  - 到期损益: 最大盈利 $216; 盈亏平衡 154.28; $46,284（股价到 $0）\n  - 按 mid 估算、持有至到期；不含手续费与提前指派。\n\n_结果由现行规则代码生成，没有请求行情，也没有调用模型。_\n\n不构成投资建议。下单前请核对成交价与被指派所需现金。\n"
+  }
+ }
+}

@@ -19,6 +19,7 @@ from option_desk.schemas import (
     DeltaBucket,
     DeskMode,
     IvSource,
+    OptionRight,
     QuoteSource,
     SpreadQuote,
     TickerSnapshot,
@@ -300,6 +301,7 @@ def _row_quote(
         spread_pct=round(spread_pct, 4),
         quote_source=quote_source,
         iv_source=iv_source,
+        right=OptionRight.CALL if right.upper() == "C" else OptionRight.PUT,
     )
 
 

@@ -11,7 +11,7 @@ from option_desk.chain.screener import (
     uses_last_print,
 )
 from option_desk.config import Settings
-from option_desk.schemas import ContractQuote, DeltaBucket, IvSource, QuoteSource
+from option_desk.schemas import ContractQuote, DeltaBucket, IvSource, OptionRight, QuoteSource
 
 
 def _quote(**overrides) -> ContractQuote:
@@ -180,6 +180,7 @@ def test_row_quote_accepts_last_print_when_nbbo_missing():
         as_of=date(2026, 9, 11),
     )
     assert quote is not None
+    assert quote.right is OptionRight.CALL
     assert quote.quote_source is QuoteSource.LAST
     assert quote.iv_source is IvSource.IMPLIED
     assert quote.mid == round(quote.last, 4)

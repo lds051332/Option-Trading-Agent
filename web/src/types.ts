@@ -41,6 +41,7 @@ export type ContractQuote = {
   spread_pct: number;
   quote_source?: "nbbo" | "last";
   iv_source?: "chain" | "implied" | "floored";
+  right?: "C" | "P" | null;
 };
 
 export type SpreadQuote = {
@@ -204,6 +205,7 @@ export type TickerDecision = {
   why: string;
   premium_tradeoff: string | null;
   payoff: ExpirationPayoff | null;
+  candidate_id?: string | null;
 };
 
 export type DeskOutput = {

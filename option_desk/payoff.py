@@ -5,11 +5,21 @@ from option_desk.schemas import (
     DeskMode,
     DeskOutput,
     ExpirationPayoff,
+    LegSide,
     PayoffPoint,
+    StrategyCandidate,
     Structure,
     TickerDecision,
     TickerSnapshot,
 )
+from option_desk.strategy.engine import (
+    breakevens,
+    expiration_pnl as legs_pnl,
+    net_premium,
+    nominal_breakeven,
+    tail_slopes,
+)
+from option_desk.strategy.wheel import structure_for, wheel_candidate
 
 _CONTRACT_MULT = 100.0
 
@@ -43,21 +53,10 @@ def expiration_pnl_covered_call(
     return round(stock + call_opt, 2)
 
 
-def _window(
-    spot: float,
-    short_strike: float,
-    long_strike: float | None,
-    breakeven: float,
-    extra: float | None = None,
-) -> tuple[float, float]:
-    anchors = [spot, short_strike, breakeven]
-    if long_strike is not None:
-        anchors.append(long_strike)
-    if extra is not None:
-        anchors.append(extra)
-    lo = min(anchors)
-    hi = max(anchors)
-    span = max(hi - lo, max(short_strike * 0.08, 8.0))
+def _window(spot: float, anchors: list[float], ref_strike: float) -> tuple[float, float]:
+    lo = min(spot, *anchors)
+    hi = max(spot, *anchors)
+    span = max(hi - lo, max(ref_strike * 0.08, 8.0))
     pad = span * 0.35
     x_min = max(0.0, lo - pad)
     x_max = hi + pad
@@ -74,6 +73,59 @@ def _unique_spots(*values: float) -> list[float]:
     return out
 
 
+def expiration_payoff(candidate: StrategyCandidate, spot: float) -> ExpirationPayoff | None:
+    """Chart data for a single-expiry candidate. None for kinds the payoff schema cannot name yet."""
+    structure = structure_for(candidate.kind)
+    legs, stock = candidate.legs, candidate.stock
+    if structure is None or not legs or candidate.contracts <= 0:
+        return None
+    net = net_premium(legs)
+    breakeven = nominal_breakeven(legs, net, stock)
+    if breakeven is None:
+        return None
+    roots = breakevens(legs, net, stock) or [breakeven]
+    shorts = [leg for leg in legs if leg.side is LegSide.SHORT]
+    longs = [leg for leg in legs if leg.side is LegSide.LONG]
+    anchor_leg = (shorts or legs)[0]
+    strikes = [leg.quote.strike for leg in legs]
+    basis = stock.cost_basis if stock is not None else None
+    extras = [basis] if basis is not None else []
+    x_min, x_max = _window(spot, [*strikes, *roots, *extras], anchor_leg.quote.strike)
+
+    def pnl_at(at: float) -> float:
+        return legs_pnl(
+            legs,
+            net,
+            at,
+            contracts=candidate.contracts,
+            multiplier=candidate.multiplier,
+            stock=stock,
+        )
+
+    values = [pnl_at(at) for at in (0.0, *strikes, x_max)]
+    left, right = tail_slopes(legs, net, stock)
+    return ExpirationPayoff(
+        structure=structure,
+        spot=spot,
+        expiry=anchor_leg.quote.expiry,
+        dte=anchor_leg.quote.dte,
+        short_strike=anchor_leg.quote.strike,
+        long_strike=longs[0].quote.strike if longs else None,
+        breakeven=round(breakeven, 4),
+        credit_per_share=round(net, 4),
+        contracts=candidate.contracts,
+        max_profit=max(values),
+        max_loss=round(-min(values), 2),
+        loss_limited=left == 0 and right >= 0,
+        assignment_cash=candidate.assignment_cash,
+        cost_basis=basis,
+        pnl_at_spot=pnl_at(spot),
+        x_min=x_min,
+        x_max=x_max,
+        points=[PayoffPoint(spot=s, pnl=pnl_at(s)) for s in _unique_spots(x_min, x_max, *strikes, *roots, *extras)],
+    )
+
+
 def build_payoff(decision: TickerDecision, snapshot: TickerSnapshot) -> ExpirationPayoff | None:
     if decision.action != DeskAction.OPEN or decision.delta_bucket is None:
         return None
@@ -82,111 +134,13 @@ def build_payoff(decision: TickerDecision, snapshot: TickerSnapshot) -> Expirati
         return None
     if decision.contract_id and decision.contract_id != bucket.csp.contract_id:
         return None
-
     structure = decision.structure or (
         Structure.COVERED_CALL if snapshot.mode is DeskMode.CALL else Structure.CSP
     )
-    short = bucket.csp
-    long_strike: float | None = None
-    credit = short.mid
-    contracts = bucket.csp_contracts
-    assignment_cash: float | None = bucket.assignment_cash
-    loss_limited = False
-    cost_basis = snapshot.cost_basis
-
-    if structure == Structure.BULL_PUT_SPREAD:
-        spread = bucket.spread
-        if spread is None or spread.contracts <= 0:
-            return None
-        long_strike = spread.long.strike
-        credit = short.mid - spread.long.mid
-        contracts = spread.contracts
-        assignment_cash = None
-        loss_limited = True
-
-    if contracts <= 0:
+    candidate = wheel_candidate(snapshot, decision.delta_bucket, structure)
+    if candidate is None:
         return None
-
-    if structure == Structure.COVERED_CALL:
-        basis = float(cost_basis or 0.0)
-        breakeven = basis - credit
-        x_min, x_max = _window(snapshot.spot, short.strike, None, breakeven, extra=basis)
-        kinks = [x_min, x_max, short.strike, breakeven, basis]
-
-        def cc_pnl(spot: float) -> float:
-            return round(
-                expiration_pnl_covered_call(
-                    spot,
-                    short_strike=short.strike,
-                    credit_per_share=credit,
-                    cost_basis=basis,
-                    contracts=contracts,
-                ),
-                2,
-            )
-
-        max_profit = cc_pnl(max(x_max, short.strike))
-        max_loss = -cc_pnl(0.0)
-        return ExpirationPayoff(
-            structure=structure,
-            spot=snapshot.spot,
-            expiry=short.expiry,
-            dte=short.dte,
-            short_strike=short.strike,
-            long_strike=None,
-            breakeven=round(breakeven, 4),
-            credit_per_share=round(credit, 4),
-            contracts=contracts,
-            max_profit=max_profit,
-            max_loss=round(max_loss, 2),
-            loss_limited=False,
-            assignment_cash=assignment_cash,
-            cost_basis=basis,
-            pnl_at_spot=cc_pnl(snapshot.spot),
-            x_min=x_min,
-            x_max=x_max,
-            points=[PayoffPoint(spot=s, pnl=cc_pnl(s)) for s in _unique_spots(*kinks)],
-        )
-
-    breakeven = short.strike - credit
-    x_min, x_max = _window(snapshot.spot, short.strike, long_strike, breakeven)
-    kinks = [x_min, x_max, short.strike, breakeven]
-    if long_strike is not None:
-        kinks.append(long_strike)
-
-    def pnl_at(spot: float) -> float:
-        return round(
-            expiration_pnl(
-                spot,
-                short_strike=short.strike,
-                credit_per_share=credit,
-                long_strike=long_strike,
-                contracts=contracts,
-            ),
-            2,
-        )
-
-    max_profit = pnl_at(x_max)
-    max_loss = -pnl_at(0.0 if not loss_limited else (long_strike or 0.0))
-    return ExpirationPayoff(
-        structure=structure,
-        spot=snapshot.spot,
-        expiry=short.expiry,
-        dte=short.dte,
-        short_strike=short.strike,
-        long_strike=long_strike,
-        breakeven=round(breakeven, 4),
-        credit_per_share=round(credit, 4),
-        contracts=contracts,
-        max_profit=max_profit,
-        max_loss=round(max_loss, 2),
-        loss_limited=loss_limited,
-        assignment_cash=assignment_cash,
-        pnl_at_spot=pnl_at(snapshot.spot),
-        x_min=x_min,
-        x_max=x_max,
-        points=[PayoffPoint(spot=s, pnl=pnl_at(s)) for s in _unique_spots(*kinks)],
-    )
+    return expiration_payoff(candidate, snapshot.spot)
 
 
 def attach_payoffs(output: DeskOutput, snapshots: list[TickerSnapshot]) -> DeskOutput:

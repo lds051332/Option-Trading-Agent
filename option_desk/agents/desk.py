@@ -32,6 +32,7 @@ from option_desk.schemas import (
     TickerSnapshot,
     TrendLabel,
 )
+from option_desk.strategy.wheel import wheel_candidate
 
 SYSTEM = """You are the portfolio manager of a narrow US equity put-selling desk.
 
@@ -742,7 +743,10 @@ def enforce_desk_rules(
             )
             continue
         structure = decision.structure or Structure.CSP
-        if structure == Structure.BULL_PUT_SPREAD and (not cand.spread or cand.spread.contracts <= 0):
+        if structure == Structure.COVERED_CALL:
+            structure = Structure.CSP
+        strategy = wheel_candidate(snap, bucket_key, structure)
+        if strategy is None:
             cleaned.append(
                 TickerDecision(
                     ticker=decision.ticker,
@@ -756,7 +760,7 @@ def enforce_desk_rules(
             )
             continue
         if structure == Structure.CSP:
-            if cand.csp_contracts <= 0 or cand.assignment_cash > remaining:
+            if strategy.contracts <= 0 or strategy.capital_required > remaining:
                 cleaned.append(
                     TickerDecision(
                         ticker=decision.ticker,
@@ -769,12 +773,13 @@ def enforce_desk_rules(
                     )
                 )
                 continue
-            remaining -= cand.assignment_cash
+            remaining -= strategy.capital_required
         cleaned.append(
             decision.model_copy(
                 update={
                     "structure": structure,
                     "contract_id": cand.csp.contract_id,
+                    "candidate_id": strategy.candidate_id,
                     "premium_tradeoff": decision.premium_tradeoff or _premium_tradeoff(snap, lang),
                 }
             )
@@ -880,7 +885,8 @@ def enforce_call_rules(
                 )
             )
             continue
-        if cand.csp_contracts <= 0:
+        strategy = wheel_candidate(snap, bucket_key, Structure.COVERED_CALL)
+        if strategy is None or strategy.contracts <= 0:
             cleaned.append(
                 TickerDecision(
                     ticker=decision.ticker,
@@ -900,6 +906,7 @@ def enforce_call_rules(
                 update={
                     "structure": Structure.COVERED_CALL,
                     "contract_id": cand.csp.contract_id,
+                    "candidate_id": strategy.candidate_id,
                     "assignment_ok": assignment_ok,
                     "premium_tradeoff": decision.premium_tradeoff or _premium_tradeoff(snap, lang),
                 }
