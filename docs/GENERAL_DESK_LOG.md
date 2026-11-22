@@ -7,8 +7,8 @@
 | 阶段 | 内容 | 状态 | 提交 |
 | --- | --- | --- | --- |
 | 0 | 多腿内核重构，行为不变 | ✅ 完成（2026-11-22） | `git log --grep "general desk phase 0"` |
-| 1 | 方向性有限风险策略 + 观点输入 + 网站 beta | ⏳ 下一步 | |
-| 2 | 中性与波动率策略；Finch 同步开启 | 未开始 | |
+| 1 | 方向性有限风险策略（含 LEAPS Call）+ 观点输入 + 网站 beta | ⏳ 计划已细化，待开发 | |
+| 2 | 中性与波动率策略；Finch 接入 | 未开始 | |
 | 3 | 多到期日策略和持股保护 | 未开始 | |
 | 4 | 持仓管理多腿化 | 未开始 | |
 
@@ -112,56 +112,19 @@ cd web; npx tsc --noEmit -p .                  # 前端类型检查
 
 ---
 
-## 下一步：阶段 1 任务清单
+## 下一步：阶段 1
 
-目标：网站 beta 入口支持"看涨/看跌 + 风险预算"，在四种垂直价差和买 Call、买 Put 里选。Wheel 和 Finch 不变，基线保持一致。
+方案第 12 节已于 2026-11-19 确认：
+- 方向必须由用户给出；
+- 每种策略用它常用的期限（LEAPS Call 一年以上）；
+- Wheel 保留为默认入口；
+- Finch 晚一期接入；
+- 不做无限风险结构。
 
-开工前先请用户确认方案第 12 节的问题，至少包括：是否必须给出方向、DTE 默认范围、beta 入口放在哪里。
+**详细开发计划见 [GENERAL_DESK_PHASE1.md](GENERAL_DESK_PHASE1.md)**，共 14 步（S1–S14），每一步都写了要改的文件、函数签名、测试、验收标准和坑。那份文档的第 7 节是步骤进度表，每做完一步更新一次；这里只在阶段完成时补一个"阶段 1"小节。
 
-建议按顺序做，每一步都跑全量测试和基线：
-
-1. **开关与输入**
-   - `Settings` 加 `general_mode`，环境变量 `OPTION_DESK_GENERAL=on`，默认关闭。
-   - `schemas.py` 加 `TradeView`（方案第 3 节）。
-   - 网站运行接口接收观点参数（`web/app.py`、`config.apply_run_overrides`）。
-2. **拉链**
-   - 通用模式下同一标的同时拉 Put 和 Call（`screener.load_option_quotes` 已支持 `right`）。
-   - 按观点的 DTE 范围选一个最接近目标 DTE 的到期日。多到期日留到阶段 3。
-3. **策略模板**（新建 `option_desk/strategy/templates.py`）
-   - 牛市看跌、熊市看涨两种贷方价差：卖出腿按 Delta 选，宽度可配置。
-   - 牛市看涨、熊市看跌两种借方价差：买入腿按 Delta 选，卖出腿按宽度或目标价选。
-   - 买 Call、买 Put：按 Delta 选。
-   - 每种生成 conservative 和 standard 两个版本，每个标的候选总数不超过 6 个。
-   - 全部经 `engine.build_candidate` 计算，r 和 q 从 `Settings` 传入。
-4. **策略筛选矩阵**（新建 `option_desk/strategy/eligibility.py`）
-   - 实现方案第 5 节的表：观点 × IV 水平（`iv_context.regime`）× 日历事件 → 可选策略族。
-   - 纯函数，用表驱动测试逐格覆盖。
-5. **策略评分**（新建 `option_desk/strategy/score.py`）
-   - 风险回报比、盈利概率、所需波动倍数（到平衡点的涨跌幅 / 1σ）、IV 匹配度、最差一条腿的流动性。
-   - 卖出腿复用 `chain/quality.py` 的击穿率和 1σ。
-   - 分数只在同一策略族内比较。
-6. **挂到快照上**
-   - 通用模式下写入 `TickerSnapshot.candidates`。Wheel 模式下不写，或者把 `candidates` 加进基线白名单，二选一，并在日志里写明。
-7. **终审**
-   - 新增 `GeneralLLMDecision`（`action + candidate_id + why`）和专用系统提示词，不改 Wheel 的 `DeskLLMDecision` 和 `SYSTEM`、`CALL_SYSTEM`。
-   - 提示词列出候选的腿、净收付、最大盈亏、平衡点、盈利概率、评分和各项信号。
-   - 启发式兜底：取筛选结果里评分最高的 standard 版本，降风险信号出现时改用 conservative 版本。
-8. **通用规则层**（`enforce_general_rules`，方案第 7 节）
-   - `candidate_id` 必须存在。
-   - 策略必须在当前观点的可选策略族里。
-   - 卖方结构在财报或 FOMC 窗口内 SKIP。
-   - `capital_required` 之和不超过现金，`max_loss` 之和不超过风险预算。
-   - 拒绝 `max_loss is None` 的候选。
-   - SKIP 规则沿用收紧版本。
-9. **盈亏图**
-   - `ExpirationPayoff` 加可选字段 `kind`、`breakevens`，`expiration_payoff` 支持新策略种类。
-   - `web/src/PayoffChart.tsx` 支持多个平衡点。
-10. **网站 beta**
-    - 观点输入表单、策略卡片（腿表、净收付、最大盈亏、平衡点、盈利概率、Greeks、评分）。
-    - 中英文案写在 `option_desk/i18n.py` 和 `web/src/i18n.ts`。
-11. **验收**
-    - 固定行情快照 × 各观点 → 期望的策略族（表驱动测试）。
-    - 规则层各条拒绝分支都有测试。
-    - 真实行情下同一请求连跑 4 次，结论一致。
-    - Wheel 基线一致。
-    - 本日志补上"阶段 1"小节，`docs/PROGRESS.md` 加一条记录。
+那份文档取代了本节原来的 11 步草稿。主要差异：
+- 新代码放在 `option_desk/general/`，不放在 `option_desk/strategy/`；
+- 新增 LEAPS Call；
+- 日历门槛按候选的到期日判断，不再按标的；
+- Finch 不在阶段 1 范围内。
