@@ -911,17 +911,17 @@ if settings.desk_mode == "general":
 
 | 步骤 | 内容 | 状态 | 提交 | 备注 |
 | --- | --- | --- | --- | --- |
-| S1 | 数据模型与配置 | 完成 | `feat(general): S1` | 261 项测试；Wheel、TS 通过 |
-| S2 | 参数、筛选矩阵、日历门槛、2027 宏观日期 | 完成 | `feat(general): S2` | 308 项测试；Wheel、TS 通过 |
-| S3 | 拉链与合成期权链 | 完成 | `feat(general): S3` | 319 项测试；Wheel、TS 通过 |
-| S4 | 策略模板 | 完成 | `feat(general): S4` | 358 项测试；Wheel、TS 通过 |
-| S5 | 盈亏图通用化 | 完成 | `feat(general): S5` | 361 项测试；Wheel、TS 通过 |
-| S6 | 策略评分 | 完成 | `feat(general): S6` | 364 项测试；Wheel、TS 通过 |
-| S7 | 组装 general 快照 | 完成 | `feat(general): S7` | 371 项测试；Wheel、TS 通过 |
-| S8 | 启发式、规则层、盈亏挂载 | 完成 | `feat(general): S8` | 418 项测试；Wheel、TS 通过 |
-| S9 | 模型终审 | 完成 | `feat(general): S9` | 431 项测试；Wheel、TS 通过 |
-| S10 | 流水线 | 完成 | `feat(general): S10` | 436 项测试；Wheel、TS 通过 |
-| S11 | 接口 | 完成 | `feat(api): S11` | 493 项测试；Wheel、TS 通过 |
-| S12 | 前端基础设施 | 完成 | `feat(general): S12` | 493 项测试；Wheel、TS 通过 |
-| S13 | 通用决策台页面 | 完成 | `feat(general): S13` | 493 项测试；Wheel、TS 通过 |
-| S14 | 真实行情验收、文档、合并 | 未开始 | | |
+| S1 | 数据模型与配置 | 完成 | `2763e61` | 261 项测试；Wheel、TS 通过 |
+| S2 | 参数、筛选矩阵、日历门槛、2027 宏观日期 | 完成 | `bf4423f` | 308 项测试；Wheel、TS 通过 |
+| S3 | 拉链与合成期权链 | 完成 | `2671eed` | 319 项测试；Wheel、TS 通过 |
+| S4 | 策略模板 | 完成 | `ed5ac27` | 358 项测试；Wheel、TS 通过 |
+| S5 | 盈亏图通用化 | 完成 | `1ad510b` | 361 项测试；Wheel、TS 通过 |
+| S6 | 策略评分 | 完成 | `bb78ddb` | 364 项测试；Wheel、TS 通过 |
+| S7 | 组装 general 快照 | 完成 | `6108356` | 371 项测试；Wheel、TS 通过 |
+| S8 | 启发式、规则层、盈亏挂载 | 完成 | `e446cb9` | 418 项测试；Wheel、TS 通过 |
+| S9 | 模型终审 | 完成 | `9af47bd` | 431 项测试；Wheel、TS 通过 |
+| S10 | 流水线 | 完成 | `d7e2fcc` | 436 项测试；Wheel、TS 通过 |
+| S11 | 接口 | 完成 | `6c4c5e7` | 493 项测试；Wheel、TS 通过 |
+| S12 | 前端基础设施 | 完成 | `3bc8527` | 493 项测试；Wheel、TS 通过 |
+| S13 | 通用决策台页面 | 完成 | `cf91764` | 493 项测试；Wheel、TS 通过 |
+| S14 | 真实行情验收、文档、合并 | 功能通过；性能优化后复验 5/8 达标，暂不合并 | `docs(general): S14` | 509 项测试；[两轮实测与下一步](GENERAL_DESK_LOG.md#s14-acceptance) |
