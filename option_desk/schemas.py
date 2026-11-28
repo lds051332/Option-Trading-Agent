@@ -21,6 +21,22 @@ class DeskAction(str, Enum):
 class DeskMode(str, Enum):
     PUT = "put"
     CALL = "call"
+    GENERAL = "general"
+
+
+class ViewDirection(str, Enum):
+    BULLISH = "bullish"
+    BEARISH = "bearish"
+    NEUTRAL = "neutral"
+    VOLATILE = "volatile"
+    HEDGE = "hedge"
+
+
+class TradeView(BaseModel):
+    direction: ViewDirection
+    risk_budget: float = Field(gt=0, allow_inf_nan=False)
+    cash: float = Field(gt=0, allow_inf_nan=False)
+    target_price: float | None = Field(default=None, gt=0, allow_inf_nan=False)
 
 
 class Structure(str, Enum):
@@ -56,6 +72,7 @@ class StrategyKind(str, Enum):
     DIAGONAL = "DIAGONAL"
     PROTECTIVE_PUT = "PROTECTIVE_PUT"
     COLLAR = "COLLAR"
+    LEAPS_CALL = "LEAPS_CALL"
 
 
 class Variant(str, Enum):
@@ -236,6 +253,21 @@ class PositionGreeks(BaseModel):
     vega: float
 
 
+class StrategyScore(BaseModel):
+    """0–100 ranking within a single strategy family, not across families."""
+
+    total: int
+    pop: int | None = None
+    reward_risk: int | None = None
+    move: int | None = None
+    iv_fit: int | None = None
+    liquidity: int
+    reward_risk_ratio: float | None = None
+    move_ratio: float | None = None
+    hist_breach_rate: float | None = None
+    hist_breach_samples: int = 0
+
+
 class StrategyCandidate(BaseModel):
     """A priced, sized trade the desk may pick by candidate_id. All numbers come from code."""
 
@@ -257,6 +289,9 @@ class StrategyCandidate(BaseModel):
     pop: float | None = None
     greeks: PositionGreeks | None = None
     score: ContractScore | None = None
+    strategy_score: StrategyScore | None = None
+    blocked_reasons: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
 
 
 class SoftMacroEvent(BaseModel):
@@ -289,6 +324,7 @@ class TickerSnapshot(BaseModel):
     cost_basis: float | None = None
     iv_context: IvContext | None = None
     trend_context: TrendContext | None = None
+    candidates: list[StrategyCandidate] = Field(default_factory=list)
 
 
 class ScoutedEvent(BaseModel):
@@ -325,7 +361,10 @@ class PayoffPoint(BaseModel):
 
 
 class ExpirationPayoff(BaseModel):
-    structure: Structure
+    structure: Structure | None = None
+    kind: StrategyKind | None = None
+    breakevens: list[float] = Field(default_factory=list)
+    max_profit_unbounded: bool = False
     spot: float
     expiry: date
     dte: int
@@ -377,3 +416,4 @@ class DeskRun(BaseModel):
     shares: float | None = None
     cost_basis: float | None = None
     market: MarketRegime | None = None
+    view: TradeView | None = None

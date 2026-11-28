@@ -82,7 +82,7 @@ subprocess.run(["git", "commit", "-F", fh.name], check=True)
 | 问题 | 结论 | 对阶段 1 的影响 |
 | --- | --- | --- |
 | 用户必须给方向吗 | **必须给** | 表单里的方向是必填项，没有默认值。接口缺方向返回 422。没有"不确定"选项 |
-| DTE 范围 | **每种策略用它常用的期限** | 每个策略模板自带 DTE 窗口和目标 DTE（见 2.1），LEAPS Call 是一年以上。用户不填 DTE |
+| DTE 范围 | **每种策略用它常用的期限** | 每个策略模板自带 DTE 窗口和目标 DTE（见 2.1），LEAPS Call 允许 270–800 天、目标 450 天；显示实际 DTE，不保证剩余满一年。用户不填 DTE |
 | Wheel 入口 | **保留为默认**，通用模式作为新入口 | 新页面 `/general`，首页加第三张卡片（开关打开时才显示） |
 | Finch | **晚一期** | 阶段 1 不碰 `option_desk/finch/` |
 | 无限风险结构 | **不需要** | 候选生成阶段就排除；规则层再拒绝一次 `max_loss is None` |
@@ -750,7 +750,7 @@ if settings.desk_mode == "general":
   4. 方向不是 bullish 或 bearish：422，`web_direction_unsupported`；
   5. `cash` 在 1000 到 10,000,000 之间；
   6. `risk_budget` 在 100 到 `cash` 之间：`web_budget_range`；
-  7. `target_price` 为空或大于 0。
+  7. `target_price` 仅限单标的；为空或为正的有限美元金额。多标的传目标价返回 422。
 - `create_run`：`body.mode == "general"` 时走 `_validate_general`，再调 `_iter_sse(..., mode="general", view=view)`；其他模式完全不变。
 - `_iter_sse` 新增参数 `view: TradeView | None = None`。general 模式下调 `apply_run_overrides(get_settings(), tickers=..., cash=view.cash, language=..., desk_mode="general", trade_view=view)`，不传 `delta`。
 - `/api/me` 的返回里加 `"general": settings.general_enabled`，在 `_defaults` 里加。
@@ -806,7 +806,7 @@ if settings.desk_mode == "general":
   - **方向**：两个按钮"看涨"和"看跌"，**默认都不选**，没选时开始按钮不可用；
   - 风险预算：必填，默认空，输入框下写"整次运行最多愿意亏多少"；
   - 现金：默认取 `defaults.cash`；
-  - 目标价：可选。
+  - 目标价：仅单标的可选；切换到多标的时清空并禁用。
   - 不要 Delta 输入框。
 - **用户气泡文案**，例如："看涨 NVDA · 风险预算 $2,000 · 现金 $50,000"。
 - **时间线**：复用 `StepCard`，传 `mode="general"`。
@@ -911,7 +911,7 @@ if settings.desk_mode == "general":
 
 | 步骤 | 内容 | 状态 | 提交 | 备注 |
 | --- | --- | --- | --- | --- |
-| S1 | 数据模型与配置 | 未开始 | | |
+| S1 | 数据模型与配置 | 完成 | `feat(general): S1` | 261 项测试；Wheel、TS 通过 |
 | S2 | 参数、筛选矩阵、日历门槛、2027 宏观日期 | 未开始 | | |
 | S3 | 拉链与合成期权链 | 未开始 | | |
 | S4 | 策略模板 | 未开始 | | |

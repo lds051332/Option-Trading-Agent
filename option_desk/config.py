@@ -9,6 +9,8 @@ from dotenv import load_dotenv
 from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from option_desk.schemas import TradeView
+
 # OpenAI-compatible chat backends. Add a row to support another vendor
 # without code changes beyond this table (plus env for the key).
 LLM_PRESETS: dict[str, dict[str, str | None]] = {
@@ -160,6 +162,10 @@ class Settings(BaseSettings):
         default="put",
         validation_alias=AliasChoices("OPTION_DESK_MODE", "desk_mode"),
     )
+    general_enabled: bool = Field(
+        default=False, validation_alias=AliasChoices("OPTION_DESK_GENERAL", "general_enabled"),
+    )
+    trade_view: TradeView | None = None
     min_dte: int = 3
     max_dte: int = 9
     conservative_delta: float = 0.11
@@ -203,8 +209,8 @@ class Settings(BaseSettings):
     @classmethod
     def _normalize_desk_mode(cls, value: str | None) -> str:
         raw = str(value or "put").strip().lower()
-        if raw not in {"put", "call"}:
-            raise ValueError("desk_mode must be put or call")
+        if raw not in {"put", "call", "general"}:
+            raise ValueError("desk_mode must be put, call or general")
         return raw
 
     @field_validator("output_language", mode="before")
@@ -256,6 +262,7 @@ def apply_run_overrides(
     shares: float | None = None,
     cost_basis: float | None = None,
     csp_one_contract: bool | None = None,
+    trade_view: TradeView | None = None,
 ) -> Settings:
     """Per-run overlay. Does not mutate cached process settings."""
     updates: dict[str, object] = {}
@@ -272,9 +279,11 @@ def apply_run_overrides(
         updates["output_language"] = normalize_lang(language)
     if desk_mode is not None:
         mode = desk_mode.strip().lower()
-        if mode not in {"put", "call"}:
+        if mode not in {"put", "call", "general"}:
             raise ValueError(f"Unknown desk mode {desk_mode!r}")
         updates["desk_mode"] = mode
+    if trade_view is not None:
+        updates["trade_view"] = trade_view
     if shares is not None:
         updates["shares"] = float(shares)
     if cost_basis is not None:

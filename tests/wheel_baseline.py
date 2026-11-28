@@ -37,7 +37,10 @@ from tests.test_payoff import _spread_snap
 BASELINE = Path(__file__).parent / "golden" / "wheel_baseline.json"
 
 # Keys the refactor may add on top of the frozen output. Everything else must match.
-ALLOWED_NEW_KEYS = frozenset({"right", "candidate_id"})
+ALLOWED_NEW_KEYS = frozenset({
+    "right", "candidate_id", "candidates", "view", "kind", "breakevens",
+    "max_profit_unbounded", "strategy_score", "blocked_reasons", "warnings",
+})
 
 
 def _dump(model) -> Any:
