@@ -1,0 +1,79 @@
+from collections import Counter
+from datetime import date, timedelta
+
+import pytest
+
+from option_desk.config import Settings
+from option_desk.general import screen
+from option_desk.schemas import CalendarGate, DeskMode, IvRegime, StrategyKind as K, TradeView
+from tests.general_fixtures import synthetic_chain
+
+
+DAY = date(2026, 12, 1)
+SETTINGS = Settings(_env_file=None, output_language="en")
+VIEW = TradeView(direction="bullish", risk_budget=15000, cash=50000)
+
+
+def calendar(**kw):
+    return CalendarGate(ticker="XYZ", holding_start=DAY, holding_end=DAY+timedelta(days=400),
+                        hard_skip=True, hard_reasons=["Wheel only"], **kw)
+
+
+def snapshot(chains, closes, cal=None, count=1):
+    return screen.assemble_general_snapshot(ticker="XYZ", spot=100, as_of=DAY, view=VIEW, quotes_by_expiry=chains,
+                                            closes=closes, calendar=cal or calendar(), settings=SETTINGS, n_tickers=count)
+
+
+def test_low_iv_matrix_uses_near_month_not_leaps_and_no_network():
+    chains = synthetic_chain()
+    for q in chains[DAY+timedelta(days=400)]:
+        q.iv = 1.8
+    snap = snapshot(chains, [100, 104]*70, count=2)
+    assert snap.iv_context.expected_move_dte == 35 and snap.iv_context.regime is IvRegime.LOW
+    assert list(dict.fromkeys(c.kind for c in snap.candidates)) == [K.LONG_CALL, K.BULL_CALL_SPREAD, K.LEAPS_CALL]
+    assert snap.mode is DeskMode.GENERAL and not snap.buckets and not snap.calendar.hard_skip
+    assert not snap.calendar.hard_reasons and len(snap.candidates) <= 6
+    assert all(c.strategy_score is not None and 0 < c.max_loss <= VIEW.risk_budget/2 for c in snap.candidates)
+    assert snap == snapshot(chains, [100, 104]*70, count=2)
+
+
+def test_calendar_block_is_local_and_snapshot_inputs_are_not_mutated():
+    cal = calendar(earnings_dates=[DAY+timedelta(days=8)])
+    snap = snapshot(synthetic_chain(), [], cal)
+    assert cal.hard_skip and not snap.calendar.hard_skip
+    assert {c.kind for c in snap.candidates if c.blocked_reasons} == {K.BULL_PUT_SPREAD}
+    assert all(not c.blocked_reasons and c.warnings for c in snap.candidates if c.kind == K.LEAPS_CALL)
+
+
+def test_leaps_only_and_missing_data_are_explicit():
+    snap = snapshot(synthetic_chain(dtes=(400,)), [100, 104]*70)
+    assert snap.iv_context.regime is IvRegime.UNKNOWN and snap.iv_context.atm_iv is None
+    assert snap.candidates and {c.kind for c in snap.candidates} == {K.LEAPS_CALL}
+    assert any('Near-term' in s for s in snap.notes)
+    empty = snapshot({}, [])
+    assert not empty.candidates and any('no available expiry' in s for s in empty.notes)
+
+
+def test_network_boundary_loads_each_needed_expiry_once_and_tolerates_bad_chain(monkeypatch):
+    chains = synthetic_chain(dtes=(35, 400)); calls = Counter(); ends = []
+    monkeypatch.setattr(screen, 'fetch_spot', lambda _: 100)
+    monkeypatch.setattr(screen, 'list_expiries', lambda _: list(chains))
+    monkeypatch.setattr(screen, 'fetch_closes', lambda _: [])
+    def load(_, exp, *args):
+        calls[exp] += 1
+        if (exp - DAY).days == 400:
+            raise ValueError('upstream timeout')
+        return chains[exp]
+    monkeypatch.setattr(screen, 'load_both_sides', load)
+    monkeypatch.setattr(screen, 'evaluate_calendar', lambda _, start, end, settings: ends.append(end) or calendar())
+    snap = screen.screen_general('XYZ', DAY, SETTINGS, VIEW, 1)
+    assert calls == Counter({exp: 1 for exp in chains}) and ends == [max(chains)]
+    assert snap.candidates and not any(c.kind == K.LEAPS_CALL for c in snap.candidates)
+    assert any('LEAPS_CALL' in s for s in snap.notes)
+
+
+@pytest.mark.parametrize('spot,count', [(0, 1), (float('nan'), 1), (100, 0)])
+def test_invalid_spot_or_count_rejected(spot, count):
+    with pytest.raises(ValueError):
+        screen.assemble_general_snapshot(ticker='XYZ', spot=spot, as_of=DAY, view=VIEW, quotes_by_expiry={},
+                                         closes=[], calendar=calendar(), settings=SETTINGS, n_tickers=count)

@@ -1,0 +1,97 @@
+"""Assemble a deterministic candidate snapshot; the network boundary is screen_general."""
+
+from datetime import date, datetime, time, timezone
+from math import isfinite
+
+from option_desk.calendar.gates import evaluate_calendar
+from option_desk.chain.market import fetch_closes
+from option_desk.chain.quality import build_iv_context, build_trend_context
+from option_desk.chain.screener import fetch_spot
+from option_desk.config import Settings
+from option_desk.general.chain import list_expiries, load_both_sides, pick_expiry
+from option_desk.general.eligibility import candidate_gate, eligible_kinds
+from option_desk.general.profiles import MAX_CANDIDATES_PER_TICKER, PROFILES
+from option_desk.general.score import score_strategy
+from option_desk.general.templates import build_template_candidates
+from option_desk.schemas import CalendarGate, ContractQuote, DeskMode, IvRegime, StrategyKind, TickerSnapshot, TradeView
+
+
+def _anchor(dates: list[date], as_of: date) -> date | None:
+    # The credit profile defines the 21–60-day near-term IV window, even when
+    # the user's view ultimately selects no credit spread. Never substitute LEAPS IV.
+    return pick_expiry(dates, as_of, PROFILES[StrategyKind.BULL_PUT_SPREAD])
+
+
+def assemble_general_snapshot(
+    *, ticker: str, spot: float, as_of: date, view: TradeView,
+    quotes_by_expiry: dict[date, list[ContractQuote]], closes: list[float],
+    calendar: CalendarGate, settings: Settings, n_tickers: int,
+) -> TickerSnapshot:
+    if n_tickers < 1 or not isfinite(spot) or spot <= 0:
+        raise ValueError("A positive spot and ticker count are required")
+    dates = list(quotes_by_expiry)
+    anchor = _anchor(dates, as_of)
+    iv = build_iv_context(quotes_by_expiry[anchor] if anchor else [], spot, closes)
+    lang = settings.output_language
+    notes, candidates = [], []
+    if iv is None or iv.regime is IvRegime.UNKNOWN:
+        notes.append("近月 IV/HV 数据不足，采用正常 IV 的策略顺序。" if lang == "zh" else
+                     "Near-term IV/HV unavailable; using normal-IV strategy order.")
+    for kind in eligible_kinds(view.direction, iv.regime if iv else IvRegime.UNKNOWN):
+        exp = pick_expiry(dates, as_of, PROFILES[kind])
+        if exp is None or not quotes_by_expiry[exp]:
+            notes.append(f"{kind.value}：窗口内无可用到期日或报价。" if lang == "zh" else
+                         f"{kind.value}: no available expiry or quotes in the target window.")
+            continue
+        variants, skipped = build_template_candidates(
+            ticker=ticker, spot=spot, view=view, kind=kind, quotes=quotes_by_expiry[exp],
+            per_ticker_budget=view.risk_budget/n_tickers, settings=settings,
+        )
+        notes.extend(skipped)
+        for candidate in variants:
+            blocked, warnings, _ = candidate_gate(kind, as_of, exp, calendar, lang)
+            score = score_strategy(candidate, spot=spot, direction=view.direction,
+                                   iv_hv_ratio=iv.iv_hv_ratio if iv else None, closes=closes)
+            candidates.append(candidate.model_copy(update={"blocked_reasons": blocked, "warnings": warnings,
+                                                          "strategy_score": score}))
+    return TickerSnapshot(
+        ticker=ticker, spot=spot, as_of=as_of, fetched_at=datetime.combine(as_of, time.min, timezone.utc),
+        mode=DeskMode.GENERAL, buckets={}, candidates=candidates[:MAX_CANDIDATES_PER_TICKER],
+        calendar=calendar.model_copy(update={"hard_skip": False, "hard_reasons": []}),
+        iv_context=iv, trend_context=build_trend_context(spot, closes), notes=list(dict.fromkeys(notes)),
+    )
+
+
+def screen_general(ticker: str, as_of: date, settings: Settings, view: TradeView, n_tickers: int) -> TickerSnapshot:
+    fetched = datetime.now(timezone.utc)
+    spot = fetch_spot(ticker)
+    if not isfinite(spot) or spot <= 0:
+        raise ValueError(f"{ticker}: invalid spot quote")
+    try:
+        dates = list_expiries(ticker)
+    except Exception:
+        dates = []  # No expiries is not evidence for an OPEN; emit a snapshot with reasons.
+    closes = fetch_closes(ticker) if dates else []
+    cache: dict[date, list[ContractQuote]] = {}
+
+    def load(exp: date | None) -> None:
+        if exp is not None and exp not in cache:
+            try:
+                cache[exp] = load_both_sides(ticker, exp, spot, as_of, settings)
+            except Exception:
+                cache[exp] = []  # One bad expiry must not discard other usable families.
+
+    anchor = _anchor(dates, as_of)
+    load(anchor)
+    iv = build_iv_context(cache[anchor] if anchor else [], spot, closes)
+    for kind in eligible_kinds(view.direction, iv.regime if iv else IvRegime.UNKNOWN):
+        load(pick_expiry(dates, as_of, PROFILES[kind]))
+    holding_end = max(cache, default=as_of)
+    if cache and any(cache.values()):
+        calendar = evaluate_calendar(ticker, as_of, holding_end, settings)
+    else:
+        calendar = CalendarGate(ticker=ticker, holding_start=as_of, holding_end=holding_end, hard_skip=False)
+    snapshot = assemble_general_snapshot(ticker=ticker, spot=spot, as_of=as_of, view=view,
+                                         quotes_by_expiry=cache, closes=closes, calendar=calendar,
+                                         settings=settings, n_tickers=n_tickers)
+    return snapshot.model_copy(update={"fetched_at": fetched})
