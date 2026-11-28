@@ -33,7 +33,8 @@ def sse(body):
         premium = 2 if not i else 25  # One blocked lot would exceed the $2000 budget.
         q = dict(contract_id=f'{ticker}260206{right}00100000', ticker=ticker, expiry=EXP,
                  dte=35, strike=100, bid=premium-.1, ask=premium+.1, mid=premium, iv=.3,
-                 delta=.5 if call else -.5, open_interest=500, volume=100, spread_pct=.1,
+                 delta=.5,  # ContractQuote uses absolute delta for both rights.
+                 open_interest=500, volume=100, spread_pct=.1,
                  quote_source='nbbo', iv_source='chain', right=right)
         cid = f'{ticker}:{kind}:standard:{q["contract_id"]}'
         cand = dict(candidate_id=cid, ticker=ticker, kind=kind, variant='standard',
@@ -103,6 +104,20 @@ def layout(page, tables=False):
         })'''), 'expected locally scrollable narrow tables'
 
 
+def check_focus_exit(combo):
+    # Deterministically exercise focus leaving before the pending select-on-focus
+    # animation frame. Real Tab navigation and an unforced pointer click follow.
+    stayed_outside = combo.evaluate('''async input => {
+      const next = input.form.querySelector('input[type=number]');
+      input.focus(); next.focus();
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      return document.activeElement === next;
+    }''')
+    assert stayed_outside, 'ticker stole focus back on the next animation frame'
+    expect(combo).to_have_attribute('aria-expanded', 'false')
+
+
 def run_case(page, routes, lang, bullish):
     zh = lang == 'zh'
     direction = 'bullish' if bullish else 'bearish'
@@ -110,6 +125,7 @@ def run_case(page, routes, lang, bullish):
     submit = form.locator('[type=submit]')
     combos = form.get_by_role('combobox')
     budget, _, target = form.get_by_role('spinbutton').all()
+    check_focus_exit(combos.first)
     budget.fill('2000')
     if bullish:
         expect(form.locator('input:checked')).to_have_count(0)
@@ -127,6 +143,8 @@ def run_case(page, routes, lang, bullish):
         expect(submit).to_be_disabled()
         combos.nth(1).fill('AAPL')
         combos.nth(1).press('Tab')
+        expect(combos.nth(1)).not_to_be_focused()
+        expect(form.get_by_role('listbox')).to_have_count(0)
         add.click()
         expect(combos).to_have_count(3)
         expect(add).to_have_count(0)
@@ -210,6 +228,11 @@ def main():
             page.locator(f'.home-gate[href="/{mode}"]').click()
             expect(page).to_have_url(ORIGIN+'/'+mode)
             expect(page.locator('#ticker')).to_be_visible()
+            check_focus_exit(page.locator('#ticker'))
+            page.locator('#ticker').fill('qqq')
+            page.locator('#ticker').press('Tab')
+            expect(page.locator('#ticker')).to_have_value('QQQ')
+            expect(page.get_by_role('listbox')).to_have_count(0)
             expect(page.locator('form input[type=number]')).to_have_count(2 if mode == 'put' else 3)
             expect(page.locator('.general-form, .stamp-open')).to_have_count(0)
         assert len(routes.runs) == 4 and not errors and not routes.unexpected, (errors, routes.unexpected)
