@@ -1,0 +1,222 @@
+"""Optional S14 offline acceptance: python scripts/general_browser_smoke.py
+Requires existing web/dist, Python Playwright and local Chrome. No install,
+server, credentials, live market data, or default pytest discovery.
+"""
+import json
+import re
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+DIST = Path(__file__).resolve().parents[1] / 'web' / 'dist'
+ORIGIN = 'https://desk.invalid'
+DAY, EXP = '2026-01-02', '2026-02-06'
+ME = dict(ok=True, tickers=['NVDA'], cash=50000, delta=.15, shares=100,
+          cost_basis=75, language='en', suggested_language='en', ads=None)
+
+
+def sse(body):
+    """Synthetic wire events; never call the screener or LLM."""
+    call = body['direction'] == 'bullish'
+    right, kind, be = ('C', 'LONG_CALL', 102) if call else ('P', 'LONG_PUT', 98)
+    lang = body['language']
+    reason = '离线样例：预算不足' if lang == 'zh' else 'Offline fixture: insufficient budget'
+    marker = f"OFFLINE {lang}/{body['direction']}"
+    events, snapshots, decisions = [], [], []
+
+    def event(name, data, ticker=None):
+        payload = dict(type=name, message=marker, ticker=ticker, data=data)
+        events.append(f'event: {name}\ndata: {json.dumps(payload)}\n\n')
+
+    for i, ticker in enumerate(body['tickers']):
+        premium = 2 if not i else 25  # One blocked lot would exceed the $2000 budget.
+        q = dict(contract_id=f'{ticker}260206{right}00100000', ticker=ticker, expiry=EXP,
+                 dte=35, strike=100, bid=premium-.1, ask=premium+.1, mid=premium, iv=.3,
+                 delta=.5 if call else -.5, open_interest=500, volume=100, spread_pct=.1,
+                 quote_source='nbbo', iv_source='chain', right=right)
+        cid = f'{ticker}:{kind}:standard:{q["contract_id"]}'
+        cand = dict(candidate_id=cid, ticker=ticker, kind=kind, variant='standard',
+                    legs=[dict(side='long', right=right, quote=q, ratio=1)], contracts=1,
+                    multiplier=100, net_premium=-premium, max_profit=None if call else (100-premium)*100,
+                    max_loss=premium*100, breakevens=[100+premium if call else 100-premium],
+                    capital_required=premium*100, pop=.45, warnings=[], blocked_reasons=[reason] if i else [])
+        snap = dict(ticker=ticker, spot=100, as_of=DAY, fetched_at=DAY+'T16:00:00Z', mode='general',
+                    candidates=[cand], buckets={}, notes=[], calendar=dict(ticker=ticker, hard_skip=False,
+                    hard_reasons=[], earnings_dates=[], fomc_dates=[], soft_macros=[], holding_start=DAY, holding_end=EXP))
+        payoff = dict(structure=None, kind=kind, spot=100, expiry=EXP, dte=35, short_strike=100,
+                      long_strike=None, breakeven=be, breakevens=[be], credit_per_share=-2,
+                      contracts=1, max_profit_unbounded=call, max_profit=cand['max_profit'],
+                      max_loss=200, loss_limited=True, assignment_cash=None, pnl_at_spot=-200,
+                      x_min=90, x_max=110, points=[dict(spot=s, pnl=100*(max(s-100 if call else 100-s, 0)-2))
+                                                   for s in sorted([90, be, 100, 110])])
+        decisions.append(dict(ticker=ticker, action='SKIP' if i else 'OPEN', structure=None,
+                              delta_bucket=None, contract_id=None, assignment_ok=False,
+                              why=reason if i else marker, premium_tradeoff=None,
+                              candidate_id=None if i else cid, payoff=None if i else payoff))
+        snapshots.append(snap)
+        event('screen_started', {}, ticker)
+        event('screen_done', {'snapshot': snap}, ticker)
+    desk = dict(decisions=decisions, portfolio_note=marker, used_llm=False)
+    event('desk_done', {'desk': desk, 'changes': []})
+    view = {k: body[k] for k in ('direction', 'risk_budget', 'cash', 'target_price') if k in body}
+    event('run_finished', {'run': dict(mode='general', view=view, as_of=DAY, fetched_at=DAY+'T16:00:00Z',
+          cash=body['cash'], snapshots=snapshots, events=[], desk=desk, warnings=[], llm_label='offline', language=lang)})
+    return ''.join(events)
+
+
+class OfflineRoutes:
+    def __init__(self):
+        self.enabled = False
+        self.runs, self.headers, self.unexpected = [], [], []
+        self.external = 0
+
+    def __call__(self, route):
+        req = route.request
+        url = urlsplit(req.url)
+        if f'{url.scheme}://{url.netloc}' != ORIGIN:
+            self.external += 1  # Remote fonts/branding intentionally unavailable.
+            return route.abort('blockedbyclient')
+        if req.method == 'GET' and url.path == '/api/me':
+            return route.fulfill(json={**ME, 'general': self.enabled})
+        if req.method == 'POST' and url.path == '/api/runs' and self.enabled:
+            body = req.post_data_json
+            self.runs.append(body)
+            self.headers.append((req.headers.get('accept'), req.headers.get('x-option-desk-lang')))
+            return route.fulfill(content_type='text/event-stream; charset=utf-8', body=sse(body))
+        path = (DIST / url.path.lstrip('/')).resolve()
+        if url.path in ('/', '/put', '/call', '/general'):
+            path = DIST / 'index.html'
+        if req.method == 'GET' and path.is_relative_to(DIST) and path.is_file():
+            mime = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png'}
+            return route.fulfill(path=path, content_type=mime.get(path.suffix, 'application/octet-stream'))
+        self.unexpected.append((req.method, url.path))
+        route.abort('blockedbyclient')
+
+
+def layout(page, tables=False):
+    assert page.evaluate('document.documentElement.scrollWidth === innerWidth'), 'page overflows viewport'
+    if tables:
+        assert page.locator('.general-scroll').evaluate_all('''els => els.length && els.every(el => {
+          el.scrollLeft = 40; const moved = el.scrollLeft > 0; el.scrollLeft = 0;
+          return moved && el.getBoundingClientRect().right <= innerWidth;
+        })'''), 'expected locally scrollable narrow tables'
+
+
+def run_case(page, routes, lang, bullish):
+    zh = lang == 'zh'
+    direction = 'bullish' if bullish else 'bearish'
+    form = page.locator('.general-form')
+    submit = form.locator('[type=submit]')
+    combos = form.get_by_role('combobox')
+    budget, _, target = form.get_by_role('spinbutton').all()
+    budget.fill('2000')
+    if bullish:
+        expect(form.locator('input:checked')).to_have_count(0)
+        expect(submit).to_be_disabled()
+    label = ('看涨' if bullish else '看跌') if zh else direction.title()
+    form.get_by_role('radio', name=label, exact=True).check()
+    add = form.get_by_role('button', name=re.compile('添加标的' if zh else 'Add ticker', re.I))
+    if bullish:
+        target.fill('123')
+        add.click()
+        expect(target).to_be_disabled()
+        expect(target).to_have_value('')
+        combos.nth(1).fill('NVDA')
+        combos.nth(1).press('Tab')
+        expect(submit).to_be_disabled()
+        combos.nth(1).fill('AAPL')
+        combos.nth(1).press('Tab')
+        add.click()
+        expect(combos).to_have_count(3)
+        expect(add).to_have_count(0)
+        form.get_by_role('button', name=re.compile('移除|Remove', re.I)).last.click()
+    else:
+        form.get_by_role('button', name=re.compile('移除|Remove', re.I)).last.click()
+        expect(target).to_be_enabled()
+        expect(target).to_have_value('')
+        target.fill('120')
+        combos.first.fill('QQQ')
+        combos.first.press('Tab')
+        expect(target).to_have_value('')
+        target.fill('90')
+    layout(page)
+    submit.click()
+    marker = f'OFFLINE {lang}/{direction}'
+    verdict = page.locator('article:has(.stamp-open)')
+    expect(verdict).to_contain_text(marker)
+    strategy = ('买入看涨期权' if bullish else '买入看跌期权') if zh else ('Long call' if bullish else 'Long put')
+    expect(verdict.get_by_role('heading', level=3)).to_contain_text(strategy)
+    expect(verdict.locator('table tbody')).to_contain_text(('NVDA260206C' if bullish else 'QQQ260206P')+'00100000')
+    expect(verdict.locator('.payoff-plot')).to_be_visible()
+    assert verdict.locator('.payoff-line').get_attribute('d').count('L') == 3
+    profit = ('无上限' if zh else 'Unbounded') if bullish else '$9,800'
+    be = '102' if bullish else '98'
+    assert verdict.locator('.payoff-stats dd').all_inner_texts() == [profit, be, '$200', ('净支出' if zh else 'Net debit')+' $2']
+    if bullish:
+        reason = '离线样例：预算不足' if zh else 'Offline fixture: insufficient budget'
+        expect(page.locator('.general-reasons')).to_contain_text(('已阻止' if zh else 'Blocked')+': '+reason)
+        skip = page.locator('article:has(.stamp-skip)')
+        expect(skip).to_contain_text(reason)
+        expect(skip.locator('.payoff-plot')).to_have_count(0)
+    tickers = ['NVDA', 'AAPL'] if bullish else ['QQQ']
+    assert routes.runs[-1] == dict(mode='general', tickers=tickers, direction=direction, risk_budget=2000,
+                                   cash=50000, language=lang, **({} if bullish else {'target_price': 90}))
+    assert routes.headers[-1] == ('text/event-stream', lang)
+    layout(page, tables=True)
+    count = len(routes.runs)
+    page.reload()
+    expect(verdict).to_contain_text(marker)
+    expect(page.get_by_text(re.compile('本机缓存|Cached on this device'))).to_be_visible()
+    assert len(routes.runs) == count
+    print(f'PASS {marker}: {tickers}; refresh without POST')
+
+
+def main():
+    assert (DIST / 'index.html').is_file(), 'missing web/dist build'
+    routes = OfflineRoutes()
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel='chrome', args=['--disable-background-networking', '--disable-quic',
+            '--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND'])
+        ctx = browser.new_context(offline=True, service_workers='block', viewport={'width': 375, 'height': 812})
+        page = ctx.new_page()
+        page.set_default_timeout(5000)
+        page.route('**/*', routes)
+        errors = []
+        page.on('pageerror', lambda err: errors.append(err.name))
+        print('Chrome', browser.version, '375x812; all requests fulfilled locally or blocked')
+        for path in ('/', '/general'):
+            page.goto(ORIGIN+path)
+            expect(page.locator('a.home-gate-cash')).to_be_visible()
+            expect(page).to_have_url(ORIGIN+'/')
+            expect(page.locator('a[href="/general"], .general-form')).to_have_count(0)
+        routes.enabled = True
+        page.reload()
+        page.locator('.home-gate-general').click()
+        expect(page).to_have_url(ORIGIN+'/general')
+        print('PASS flag off home/direct redirect; flag on home entry')
+        for lang in ('en', 'zh'):
+            if lang == 'zh':
+                page.get_by_role('button', name='中文', exact=True).first.click()
+                expect(page.locator('.stamp-open')).to_have_count(0)
+            run_case(page, routes, lang, True)
+            page.get_by_role('button', name='修改参数' if lang == 'zh' else 'Edit inputs').click()
+            run_case(page, routes, lang, False)
+        page.get_by_role('button', name='EN', exact=True).first.click()
+        expect(page.locator('article:has(.stamp-open)')).to_contain_text('OFFLINE en/bearish')
+        expect(page.get_by_text('OFFLINE zh/bearish', exact=True)).to_have_count(0)
+        for mode in ('put', 'call'):
+            page.goto(ORIGIN+'/')
+            page.locator(f'.home-gate[href="/{mode}"]').click()
+            expect(page).to_have_url(ORIGIN+'/'+mode)
+            expect(page.locator('#ticker')).to_be_visible()
+            expect(page.locator('form input[type=number]')).to_have_count(2 if mode == 'put' else 3)
+            expect(page.locator('.general-form, .stamp-open')).to_have_count(0)
+        assert len(routes.runs) == 4 and not errors and not routes.unexpected, (errors, routes.unexpected)
+        print(f'PASS cache language isolation, Wheel entries, narrow table scroll; 4 fixture POSTs; '
+              f'{routes.external} external asset requests blocked; no unexpected same-origin requests or page errors')
+        browser.close()
+
+
+if __name__ == '__main__':
+    main()
