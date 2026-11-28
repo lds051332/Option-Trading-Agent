@@ -7,14 +7,14 @@ from option_desk.schemas import DeskOutput
 _FIELDS = ("action", "structure", "delta_bucket", "contract_id")
 
 
-def decision_changes(proposal: DeskOutput, stamped: DeskOutput) -> list[dict]:
+def decision_changes(proposal: DeskOutput, stamped: DeskOutput, fields: tuple[str, ...] = _FIELDS) -> list[dict]:
     after_by = {decision.ticker: decision for decision in stamped.decisions}
     rows: list[dict] = []
     for before in proposal.decisions:
         after = after_by.get(before.ticker)
         if after is None:
             continue
-        for field in _FIELDS:
+        for field in fields:
             left = _text(getattr(before, field))
             right = _text(getattr(after, field))
             rows.append(
