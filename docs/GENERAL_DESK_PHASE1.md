@@ -921,7 +921,7 @@ if settings.desk_mode == "general":
 | S8 | 启发式、规则层、盈亏挂载 | 完成 | `feat(general): S8` | 418 项测试；Wheel、TS 通过 |
 | S9 | 模型终审 | 完成 | `feat(general): S9` | 431 项测试；Wheel、TS 通过 |
 | S10 | 流水线 | 完成 | `feat(general): S10` | 436 项测试；Wheel、TS 通过 |
-| S11 | 接口 | 未开始 | | |
+| S11 | 接口 | 完成 | `feat(api): S11` | 493 项测试；Wheel、TS 通过 |
 | S12 | 前端基础设施 | 未开始 | | |
 | S13 | 通用决策台页面 | 未开始 | | |
 | S14 | 真实行情验收、文档、合并 | 未开始 | | |

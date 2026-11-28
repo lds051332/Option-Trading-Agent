@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import math
 import os
 import re
 import threading
@@ -9,9 +10,11 @@ from pathlib import Path
 from typing import AsyncIterator, Literal
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response, StreamingResponse
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictFloat, model_validator
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from option_desk.config import (
@@ -26,6 +29,7 @@ from option_desk.config import (
     load_project_env,
     project_root,
 )
+from option_desk.general.profiles import MAX_GENERAL_TICKERS
 from option_desk.geoip import suggested_language
 from option_desk.i18n import lang_from_headers, normalize_lang, t
 from option_desk.pipeline import iter_desk
@@ -37,7 +41,7 @@ from option_desk.positions.evaluate import (
 )
 from option_desk.positions.market import is_us_equity_rth
 from option_desk.positions.roll import collect_roll_candidates
-from option_desk.schemas import ContractQuote
+from option_desk.schemas import ContractQuote, TradeView, ViewDirection
 from option_desk.stream import StreamEvent
 from option_desk.web import ads, seo
 
@@ -48,10 +52,24 @@ class RunBody(BaseModel):
     tickers: list[str] = Field(default_factory=lambda: ["NVDA", "MSFT"])
     delta: float = 0.20
     cash: float = 55000
-    mode: Literal["put", "call"] = "put"
+    mode: Literal["put", "call", "general"] = "put"
     shares: float | None = None
     cost_basis: float | None = None
     language: str | None = None
+    direction: Literal["bullish", "bearish", "neutral", "volatile", "hedge"] | None = None
+    risk_budget: float | None = None
+    target_price: StrictFloat | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _mode_fields(cls, value):
+        if not isinstance(value, dict):
+            return value
+        # Wheel historically ignored these new fields. Likewise, general has no
+        # delta buckets or stock position; don't even parse irrelevant inputs.
+        ignore = (("delta", "shares", "cost_basis") if value.get("mode") == "general"
+                  else ("direction", "risk_budget", "target_price"))
+        return {k: v for k, v in value.items() if k not in ignore}
 
 
 class PositionEvaluateItem(BaseModel):
@@ -103,7 +121,7 @@ def _lang(request: Request, explicit: str | None = None) -> str:
     return lang_from_headers(request.headers, fallback=get_settings().output_language)
 
 
-def _normalize_tickers(raw: list[str], lang: str) -> list[str]:
+def _normalize_tickers(raw: list[str], lang: str, *, limit: int = MAX_RUN_TICKERS) -> list[str]:
     seen: list[str] = []
     for item in raw:
         symbol = item.strip().upper()
@@ -115,8 +133,8 @@ def _normalize_tickers(raw: list[str], lang: str) -> list[str]:
             seen.append(symbol)
     if not seen:
         raise HTTPException(status_code=422, detail=t(lang, "web_need_ticker"))
-    if len(seen) > MAX_RUN_TICKERS:
-        raise HTTPException(status_code=422, detail=t(lang, "web_too_many_tickers", n=MAX_RUN_TICKERS))
+    if len(seen) > limit:
+        raise HTTPException(status_code=422, detail=t(lang, "web_too_many_tickers", n=limit))
     return seen
 
 
@@ -143,6 +161,30 @@ def _validate_run(body: RunBody, lang: str) -> tuple[list[str], float, float, st
     if body.cash < 1000 or body.cash > 10_000_000:
         raise HTTPException(status_code=422, detail=t(lang, "web_cash_range"))
     return tickers, float(body.delta), float(body.cash), "put", 100.0, 0.0
+
+
+def _validate_general(body: RunBody, lang: str) -> tuple[list[str], TradeView]:
+    if not get_settings().general_enabled:
+        raise HTTPException(404, t(lang, "web_general_disabled"))
+    # Wheel form defaults are not a user's tickers or available cash.
+    raw = body.tickers if "tickers" in body.model_fields_set else []
+    tickers = _normalize_tickers(raw, lang, limit=MAX_GENERAL_TICKERS)
+    if body.direction is None:
+        raise HTTPException(422, t(lang, "web_direction_required"))
+    if body.direction not in {"bullish", "bearish"}:
+        raise HTTPException(422, t(lang, "web_direction_unsupported"))
+    if "cash" not in body.model_fields_set or not math.isfinite(body.cash) or not 1000 <= body.cash <= 10_000_000:
+        raise HTTPException(422, t(lang, "web_cash_range"))
+    budget = body.risk_budget
+    if budget is None or not math.isfinite(budget) or not 100 <= budget <= body.cash:
+        raise HTTPException(422, t(lang, "web_budget_range"))
+    target = body.target_price
+    if target is not None:
+        if len(tickers) != 1:
+            raise HTTPException(422, t(lang, "web_single_target"))
+        if not math.isfinite(target) or target <= 0:
+            raise HTTPException(422, t(lang, "web_target_range"))
+    return tickers, TradeView(direction=ViewDirection(body.direction), risk_budget=budget, cash=body.cash, target_price=target)
 
 
 def _one_ticker(raw: str, lang: str) -> str:
@@ -179,6 +221,7 @@ def _defaults(settings: Settings | None = None) -> dict:
     settings = settings or get_settings()
     return {
         "ok": True,
+        "general": settings.general_enabled,
         "tickers": settings.ticker_list(),
         "delta": settings.standard_delta,
         "cash": settings.cash,
@@ -236,28 +279,32 @@ class SpaCacheMiddleware:
 
 async def _iter_sse(
     tickers: list[str],
-    delta: float,
-    cash: float,
+    delta: float | None = None,
+    cash: float | None = None,
     *,
     mode: str = "put",
     shares: float = 100,
     cost_basis: float = 0,
     language: str | None = None,
+    view: TradeView | None = None,
 ) -> AsyncIterator[bytes]:
     queue: asyncio.Queue[StreamEvent | None | BaseException] = asyncio.Queue()
     loop = asyncio.get_running_loop()
     cancel = threading.Event()
     try:
-        settings = apply_run_overrides(
-            get_settings(),
-            tickers=tickers,
-            delta=delta,
-            cash=cash,
-            language=language,
-            desk_mode=mode,
-            shares=shares if mode == "call" else None,
-            cost_basis=cost_basis if mode == "call" else None,
-        )
+        if mode == "general":
+            if view is None:
+                raise ValueError("general runs require a validated trade view")
+            settings = apply_run_overrides(
+                get_settings(), tickers=tickers, cash=view.cash, language=language,
+                desk_mode="general", trade_view=view,
+            )
+        else:
+            settings = apply_run_overrides(
+                get_settings(), tickers=tickers, delta=delta, cash=cash, language=language,
+                desk_mode=mode, shares=shares if mode == "call" else None,
+                cost_basis=cost_basis if mode == "call" else None,
+            )
 
         def push(item: StreamEvent | None | BaseException) -> bool:
             if cancel.is_set():
@@ -286,7 +333,8 @@ async def _iter_sse(
             if isinstance(item, BaseException):
                 error = StreamEvent(
                     type="run_error",
-                    message=t(language or "en", "pipe_run_error", exc=item),
+                    message=(t(language or "en", "pipe_general_failed") if mode == "general"
+                             else t(language or "en", "pipe_run_error", exc=item)),
                 )
                 yield error.to_sse().encode("utf-8")
                 break
@@ -299,6 +347,22 @@ def create_app() -> FastAPI:
     load_project_env()
     app = FastAPI(title="Option Desk", docs_url=None, redoc_url=None)
     app.add_middleware(SpaCacheMiddleware)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_body(request: Request, exc: RequestValidationError) -> Response:
+        # FastAPI rejects ill-typed JSON fields before create_run is called.
+        # Apply the same feature gate and localized errors there as well.
+        raw = exc.body
+        if request.url.path != "/api/runs" or not isinstance(raw, dict) or raw.get("mode") != "general":
+            return await request_validation_exception_handler(request, exc)
+        lang = _lang(request, raw.get("language") if isinstance(raw.get("language"), str) else None)
+        if not get_settings().general_enabled:
+            return JSONResponse({"detail": t(lang, "web_general_disabled")}, status_code=404)
+        keys = {"direction": "web_direction_unsupported", "cash": "web_cash_range",
+                "risk_budget": "web_budget_range", "target_price": "web_target_range"}
+        loc = exc.errors()[0]["loc"]
+        key = keys.get(loc[1] if len(loc) > 1 else None, "web_general_invalid")
+        return JSONResponse({"detail": t(lang, key)}, status_code=422)
 
     @app.get("/api/me")
     def me(request: Request) -> dict:
@@ -338,18 +402,14 @@ def create_app() -> FastAPI:
     @app.post("/api/runs")
     async def create_run(body: RunBody, request: Request) -> StreamingResponse:
         lang = _lang(request, body.language)
-        tickers, delta, cash, mode, shares, cost_basis = _validate_run(body, lang)
+        if body.mode == "general":
+            tickers, view = _validate_general(body, lang)
+            agen = _iter_sse(tickers, mode="general", view=view, language=lang)
+        else:
+            tickers, delta, cash, mode, shares, cost_basis = _validate_run(body, lang)
+            agen = _iter_sse(tickers, delta, cash, mode=mode, shares=shares, cost_basis=cost_basis, language=lang)
 
         async def stream() -> AsyncIterator[bytes]:
-            agen = _iter_sse(
-                tickers,
-                delta,
-                cash,
-                mode=mode,
-                shares=shares,
-                cost_basis=cost_basis,
-                language=lang,
-            )
             try:
                 async for chunk in agen:
                     yield chunk

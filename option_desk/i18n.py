@@ -146,6 +146,13 @@ UI = {
         "web_shares_range": "Shares must be between {lo} and {hi}",
         "web_cost_range": "Cost basis must be above 0 and no more than $1,000,000",
         "web_cash_range": "Cash must be between $1,000 and $10,000,000",
+        "web_general_disabled": "The general options desk is not enabled.",
+        "web_general_invalid": "Invalid general desk input. Enter tickers, direction, cash, and risk budget.",
+        "web_direction_required": "Choose a bullish or bearish direction.",
+        "web_direction_unsupported": "Only bullish and bearish directions are supported.",
+        "web_budget_range": "Risk budget must be at least $100 and no more than available cash.",
+        "web_single_target": "A target price can only be set for a single ticker.",
+        "web_target_range": "Target price must be a finite dollar amount above zero.",
         "note_last_print": (
             "Last trade, not a live quote: there's no bid/ask, so the premium uses the last trade, "
             "which may be stale, and the spread is unknown. This is common with Yahoo data after hours. "
@@ -298,6 +305,13 @@ UI = {
         "web_shares_range": "持股数量需在 {lo}–{hi} 股之间",
         "web_cost_range": "成本价需大于 0，且不超过 $1,000,000",
         "web_cash_range": "本金需在 $1,000–$10,000,000 之间",
+        "web_general_disabled": "通用期权决策台尚未启用。",
+        "web_general_invalid": "通用决策台输入无效，请填写标的、方向、可用现金和风险预算。",
+        "web_direction_required": "请选择看涨或看跌方向。",
+        "web_direction_unsupported": "目前仅支持看涨或看跌方向。",
+        "web_budget_range": "风险预算至少为 $100，且不得超过可用现金。",
+        "web_single_target": "仅分析一个标的时可以设置目标价。",
+        "web_target_range": "目标价必须是大于零的有限美元金额。",
         "note_last_print": (
             "最新成交价，不是实时报价：没有买卖报价，权利金按最近一笔成交价计算，可能已经过时，买卖价差也未知。"
             "Yahoo 的盘后数据经常这样，下单前务必核对实时报价。"

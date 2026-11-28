@@ -79,6 +79,17 @@ _PAGES: dict[str, dict[str, PageMeta]] = {
             "macro events, and see what assignment means against your cost basis.",
         ),
     },
+    "/general": {
+        "zh": PageMeta(
+            "通用期权决策台 · 摩根大山",
+            "选择看涨或看跌方向，输入现金和风险预算，比较有限风险策略及其到期损益。",
+        ),
+        "en": PageMeta(
+            "General options desk · 摩根大山",
+            "Choose a bullish or bearish view and compare defined-risk options strategies and their "
+            "expiration payoffs within your cash and risk budget.",
+        ),
+    },
     "/positions": {
         "zh": PageMeta(
             "我的持仓 · 摩根大山",
@@ -219,6 +230,8 @@ def head_tags(path: str, lang: str, base: str, *, explicit_lang: bool) -> tuple[
         tags.append('<meta name="robots" content="noindex" />')
         return "\n    ".join(tags), False
 
+    if path == "/general":
+        tags.append('<meta name="robots" content="noindex" />')  # beta; intentionally absent from the sitemap
     canonical = _url(base, path, lang if explicit_lang else None)
     tags += [
         f"<title>{html.escape(meta.title)}</title>",
