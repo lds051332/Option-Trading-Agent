@@ -1,20 +1,25 @@
 """Live directional desk. Emits the Wheel timeline contract, not Wheel decisions."""
 
-from collections.abc import Iterator
+from collections import deque
+from collections.abc import Generator, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
+from itertools import islice
 
 from option_desk.agents.llm import make_llm
 from option_desk.agents.structured import ModelCall
 from option_desk.chain.market import fetch_market_regime
 from option_desk.config import Settings
 from option_desk.events.scout import classify_scout_hits, scout_queries
-from option_desk.events.search import search_web
+from option_desk.events.search import SearchHit, search_web
 from option_desk.general.desk import trace_general_desk
 from option_desk.general.screen import screen_general
 from option_desk.i18n import market_label, t
 from option_desk.rewrite import decision_changes
 from option_desk.schemas import DeskAction, DeskMode, DeskRun, TickerDecision, TickerSnapshot
 from option_desk.stream import StreamEvent, stream_event
+
+_SEARCH_WORKERS = 3
 
 
 def _general_queries(tickers: list[str], as_of: date, through: date) -> Iterator[str]:
@@ -26,6 +31,30 @@ def _general_queries(tickers: list[str], as_of: date, through: date) -> Iterator
             yield query.replace("this week", window)
         else:
             yield f"{query} {window}"
+
+
+def _scout_hits(
+    queries: Iterator[str], api_key: str | None, lang: str,
+) -> Generator[StreamEvent, None, list[SearchHit]]:
+    """Overlap I/O only. Emit cumulative hits in the order used for the classifier's cache key."""
+    hits: list[SearchHit] = []
+    pool = ThreadPoolExecutor(max_workers=_SEARCH_WORKERS, thread_name_prefix="general-scout")
+    try:
+        # Lazy submission keeps even queued or completed-but-unreported work bounded.
+        jobs = ((q, pool.submit(search_web, q, api_key, limit=4)) for q in queries)
+        pending = deque(islice(jobs, _SEARCH_WORKERS))
+        while pending:
+            query, future = pending.popleft()
+            hits.extend(future.result())
+            yield stream_event(
+                "scout_hits", message=t(lang, "pipe_scout_hits", n=len(hits)),
+                query=query, hits=[h.as_dict() for h in hits],
+            )
+            pending.extend(islice(jobs, 1))
+    finally:
+        # On disconnect or exception, cancel unstarted work and join ongoing calls.
+        pool.shutdown(wait=True, cancel_futures=True)
+    return hits
 
 
 def _public_call(call: ModelCall | None, lang: str) -> dict | None:
@@ -98,13 +127,8 @@ def iter_general_desk(tickers: list[str], as_of: date, settings: Settings) -> It
     if names:
         yield stream_event("scout_search_started", message=t(lang, "pipe_scout_search"))
         scout_settings = settings.model_copy(update={"min_dte": 21, "max_dte": 60})
-        hits = []
-        for query in _general_queries(names, as_of, as_of + timedelta(days=scout_settings.max_dte)):
-            hits.extend(search_web(query, scout_settings.tavily_api_key, limit=4))
-            yield stream_event(
-                "scout_hits", message=t(lang, "pipe_scout_hits", n=len(hits)),
-                query=query, hits=[h.as_dict() for h in hits],
-            )
+        queries = _general_queries(names, as_of, as_of + timedelta(days=scout_settings.max_dte))
+        hits = yield from _scout_hits(queries, scout_settings.tavily_api_key, lang)
         yield stream_event("scout_llm_started", message=t(lang, "pipe_scout_llm"))
         events, scout_warnings, call = classify_scout_hits(names, as_of, scout_settings, llm, hits)
         if call and call.method == "failed":

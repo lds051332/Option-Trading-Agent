@@ -1,4 +1,6 @@
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
+from threading import Barrier, Event, Lock, current_thread
 
 import pytest
 
@@ -177,6 +179,86 @@ def test_missing_view_and_fatal_error_are_localized(monkeypatch):
     assert err.type == "run_error" and "分析中断" in err.message and "secret" not in err.to_sse()
 
 
+def test_searches_overlap_but_scout_and_classifier_keep_exact_order(offline, monkeypatch):
+    queries = list(pipeline._general_queries(["AMD"], AS_OF, EXPIRY))
+    assert len(queries) > 3
+    first_wave = Barrier(3, timeout=4)
+    finished = [Event() for _ in range(3)]
+    lock = Lock()
+    active = peak = 0
+    completed, classified = [], []
+
+    def results(q):
+        if q == queries[1]:  # Still emit this query's cumulative SSE on an empty result.
+            return []
+        return [search.SearchHit(title=f"title{i}", url=f"url{i}", snippet=f"s{i}", query=q) for i in (1, 2)]
+
+    def lookup(q, key, *, limit):
+        nonlocal active, peak
+        assert (key, limit) == ("test-key", 4)
+        i = queries.index(q)
+        with lock:
+            active += 1
+            peak = max(active, peak)
+        if i < 3:
+            first_wave.wait()
+            if i < 2:
+                assert finished[i + 1].wait(4)
+        with lock:
+            completed.append(q)
+            active -= 1
+        if i < 3:
+            finished[i].set()
+        return results(q)
+
+    monkeypatch.setattr(pipeline, "search_web", lookup)
+    monkeypatch.setattr(pipeline, "classify_scout_hits", lambda *a: classified.extend(a[-1]) or ([], [], None))
+    settings = _settings().model_copy(update={"tavily_api_key": "test-key"})
+    stream = list(iter_desk(["AMD"], AS_OF, settings))
+    assert peak == 3 and Counter(completed) == Counter(queries)
+    assert [q for q in completed if q in queries[:3]] == queries[:3][::-1]
+    updates = [e.data for e in stream if e.type == "scout_hits"]
+    assert [u["query"] for u in updates] == queries
+    expected = []
+    for q, update in zip(queries, updates, strict=True):
+        expected.extend(results(q))
+        assert update["hits"] == [hit.as_dict() for hit in expected]
+    assert classified == expected and stream[-1].type == "run_finished"
+
+
+@pytest.mark.parametrize("fail", [False, True], ids=["disconnect", "search-error"])
+def test_search_stops_submitting_and_joins_workers(offline, monkeypatch, fail):
+    started, consumed = [], []
+    lock, gate = Lock(), Barrier(3, timeout=4)
+
+    def queries(*_):
+        for i in range(20):
+            consumed.append(i)
+            yield str(i)
+
+    def lookup(q, *_a, **_kw):
+        with lock:
+            started.append(current_thread())
+        gate.wait()
+        if fail and q == "0":
+            raise RuntimeError("secret provider diagnostic")
+        return []
+
+    monkeypatch.setattr(pipeline, "_general_queries", queries)
+    monkeypatch.setattr(pipeline, "search_web", lookup)
+    stream = iter_desk(["AMD"], AS_OF, _settings("zh"))
+    try:
+        event = next(e for e in stream if e.type in {"scout_hits", "run_error"})
+        if fail:
+            assert event.type == "run_error" and "分析中断" in event.message and "secret" not in event.message
+        else:
+            assert event.type == "scout_hits" and event.data["query"] == "0"
+    finally:
+        stream.close()
+    assert consumed == [0, 1, 2] and len(started) == 3
+    assert not any(worker.is_alive() for worker in started)
+
+
 def test_real_scout_uses_distinct_searches_and_classification_cache(offline, monkeypatch, tmp_path):
     # Exercise both real cache layers without network or a model provider.
     monkeypatch.setenv("OPTION_DESK_SCOUT_CACHE", str(tmp_path / "scout.sqlite3"))
@@ -198,8 +280,8 @@ def test_real_scout_uses_distinct_searches_and_classification_cache(offline, mon
     old = scout.scout_queries(["AMD"], AS_OF)
     wheel_hits = [h for query in old for h in search.search_web(query, None, limit=4)]
     scout.classify_scout_hits(["AMD"], AS_OF, Settings(), object(), wheel_hits)
-    for method in ("json_mode", "cached"):
-        stream = iter_desk(["AMD"], AS_OF, _settings())
+    for lang, method in (("en", "json_mode"), ("zh", "cached")):
+        stream = iter_desk(["AMD"], AS_OF, _settings(lang))
         try:
             done = next(e for e in stream if e.type == "scout_done")
             assert done.data["call"]["method"] == method
