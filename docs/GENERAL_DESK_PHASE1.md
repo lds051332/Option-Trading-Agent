@@ -914,7 +914,7 @@ if settings.desk_mode == "general":
 | S1 | 数据模型与配置 | 完成 | `feat(general): S1` | 261 项测试；Wheel、TS 通过 |
 | S2 | 参数、筛选矩阵、日历门槛、2027 宏观日期 | 完成 | `feat(general): S2` | 308 项测试；Wheel、TS 通过 |
 | S3 | 拉链与合成期权链 | 完成 | `feat(general): S3` | 319 项测试；Wheel、TS 通过 |
-| S4 | 策略模板 | 未开始 | | |
+| S4 | 策略模板 | 完成 | `feat(general): S4` | 358 项测试；Wheel、TS 通过 |
 | S5 | 盈亏图通用化 | 未开始 | | |
 | S6 | 策略评分 | 未开始 | | |
 | S7 | 组装 general 快照 | 未开始 | | |
