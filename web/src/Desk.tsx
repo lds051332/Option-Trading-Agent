@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { CandidateTable } from "./CandidateTable";
 import { startRun } from "./api";
 import { BrandLockup } from "./Brand";
 import { Link } from "./router";
@@ -12,7 +13,7 @@ import type {
   BucketCandidate,
   CalendarGate,
   Defaults,
-  DeskMode,
+  GeneralDirection,
   DeskOutput,
   DecisionChange,
   MarketRegime,
@@ -520,7 +521,11 @@ function WorkingReel({ label }: { label: string }) {
   );
 }
 
-export function StepCard({ step, mode }: { step: TimelineStep; mode: DeskMode }) {
+type StepCardProps = { step: TimelineStep } & (
+  { mode: "put" | "call"; direction?: never } | { mode: "general"; direction: GeneralDirection }
+);
+
+export function StepCard({ step, mode, direction }: StepCardProps) {
   const { t } = useI18n();
   const live = step.status === "running";
   return (
@@ -537,12 +542,13 @@ export function StepCard({ step, mode }: { step: TimelineStep; mode: DeskMode })
       {live ? <WorkingReel label={step.message} /> : <p className="text-sm text-[var(--mute)]">{step.message}</p>}
       {!live && step.call ? <CallLine call={step.call} /> : null}
       {step.type === "regime" && !live ? <RegimeBlock market={step.market} /> : null}
+      {mode === "general" && step.snapshot?.mode === "general" ? <CandidateTable snapshot={step.snapshot} direction={direction} /> : null}
       {step.snapshot && mode !== "general" && step.snapshot.mode !== "general" ? <Buckets snapshot={step.snapshot} mode={mode} /> : null}
       {!live && step.calendar ? <CalendarBlock calendar={step.calendar} /> : null}
       {step.queries?.length ? <QueryList queries={step.queries} /> : null}
       {step.hits && step.hits.length > 0 ? <Hits hits={step.hits} /> : null}
       {!live && step.events ? <Events events={step.events} /> : null}
-      {!live && step.changes ? <RewriteNote changes={step.changes} /> : null}
+      {!live && step.changes ? <RewriteNote changes={mode === "general" ? step.changes.filter(c => c.field === "action" || c.field === "candidate_id") : step.changes} /> : null}
       {step.warnings?.length ? (
         <ul className="mt-2 list-disc pl-4 text-xs text-[var(--skip)]">
           {step.warnings.map((warning) => (

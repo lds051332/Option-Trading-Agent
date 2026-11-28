@@ -3,6 +3,7 @@ import { configureAds } from "./adsense";
 import { fetchMe } from "./api";
 import { BrandSeal } from "./Brand";
 import { Desk } from "./Desk";
+import { GeneralDesk } from "./GeneralDesk";
 import { Home } from "./Home";
 import { InfoPage } from "./InfoPage";
 import { PositionsPage } from "./PositionsPage";
@@ -104,7 +105,7 @@ export function App() {
     path === "/put" || path === "/call" ? (
       <Desk key={`${path}-${lang}`} defaults={defaults} mode={path.slice(1) as "put" | "call"} />
     ) : path === "/general" && defaults.general === true ? (
-      <section className="mx-auto max-w-2xl p-6"><h1>{t("general.title")}</h1><p>{t("general.intro")}</p></section>
+      <GeneralDesk key={`general-${lang}`} defaults={defaults} />
     ) : path === "/positions" ? (
       <PositionsPage key={`positions-${lang}`} />
     ) : path === "/replay" ? (

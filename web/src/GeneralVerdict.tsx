@@ -1,0 +1,44 @@
+import { LegTable } from "./CandidateTable";
+import { generalKind, netPerShare, probability, selectedCandidate, usd } from "./generalDisplay";
+import { useI18n } from "./locale";
+import { PayoffChart } from "./PayoffChart";
+import type { DeskOutput, StrategyCandidate, TickerSnapshot } from "./types";
+
+function Metrics({ c }: { c: StrategyCandidate }) {
+  const { t } = useI18n();
+  const rows = [
+    [t("general.size"), t("general.sizeValue", { n: c.contracts, m: c.multiplier })],
+    [t("general.net"), netPerShare(c.net_premium, t)],
+    [t("general.profit"), c.max_profit == null ? t("general.unbounded") : usd(c.max_profit)],
+    [t("general.loss"), c.max_loss == null ? t("general.unbounded") : usd(c.max_loss)],
+    [t("general.breakevens"), c.breakevens.map(n => usd(n)).join(" / ") || "—"],
+    [t("general.pop"), probability(c.pop)], [t("general.capital"), usd(c.capital_required)],
+  ];
+  return <><dl className="general-metrics">{rows.map(([k, v]) => <div key={k} className="quality-stat"><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+    {c.greeks && <><h4 className="mt-4 text-sm font-semibold">{t("general.greeks")}</h4><dl className="general-metrics">
+      {([['delta', 'Δ', 'deltaUnit'], ['gamma', 'Γ', 'gammaUnit'], ['theta', 'Θ', 'thetaUnit'], ['vega', 'Vega', 'vegaUnit']] as const).map(([key, label, unit]) =>
+        <div key={key} className="quality-stat"><dt>{label}</dt><dd>{c.greeks![key].toLocaleString('en-US', { maximumFractionDigits: 3 })} {t(`general.${unit}`)}</dd></div>)}
+    </dl></>}
+  </>;
+}
+
+export function GeneralVerdict({ desk, snapshots }: { desk: DeskOutput; snapshots: TickerSnapshot[] }) {
+  const { t } = useI18n();
+  return <section className="ticket min-w-0 px-4 py-5 pl-7">
+    <h2 className="quality-kicker">{t("desk.verdict")}</h2>
+    {desk.decisions.map(d => {
+      const c = selectedCandidate(d, snapshots.find(s => s.ticker === d.ticker));
+      return <article key={d.ticker} className="mt-4 min-w-0 border-t border-[var(--hairline)] pt-4">
+        <div className="flex items-start justify-between gap-3"><h3 className="text-lg">{d.ticker}{c && ` · ${generalKind(c.kind, t)}`}</h3>
+          <span className={`stamp shrink-0 ${d.action === 'OPEN' ? 'stamp-open' : 'stamp-skip'}`}>{d.action}</span></div>
+        <p className="mt-2 text-sm">{d.why}</p>
+        {c ? <><p className="mt-2 break-all text-xs text-[var(--mute)]">{t("general.ruleId")}: {c.candidate_id} · {t(`general.${c.variant}`)}</p>
+          <LegTable candidate={c} /><Metrics c={c} />
+          {d.payoff?.kind === c.kind && <PayoffChart ticker={d.ticker} payoff={d.payoff} strikes={c.legs.map(l => l.quote.strike)} />}
+        </> : d.action === 'OPEN' && <p className="mt-2 text-sm text-[var(--skip)]">{t("general.unmatched")}</p>}
+      </article>;
+    })}
+    {desk.portfolio_note && <p className="mt-4 text-sm">{desk.portfolio_note}</p>}
+    <p className="mt-3 text-xs text-[var(--mute)]">{t("general.disclaimer")}</p>
+  </section>;
+}

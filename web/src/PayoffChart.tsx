@@ -1,9 +1,11 @@
 import type { ExpirationPayoff } from "./types";
+import { generalKind, usd } from "./generalDisplay";
 import { useI18n } from "./locale";
 import type { MsgKey } from "./i18n";
 
 type Props = {
   ticker: string;
+  strikes?: number[];
   payoff: ExpirationPayoff;
 };
 
@@ -35,7 +37,7 @@ type AxisMark = {
   tone: "be" | "strike";
 };
 
-export function PayoffChart({ ticker, payoff }: Props) {
+export function PayoffChart({ ticker, payoff, strikes }: Props) {
   const { t } = useI18n();
   const width = 640;
   const height = 248;
@@ -68,19 +70,25 @@ export function PayoffChart({ ticker, payoff }: Props) {
           .join(" ")} L ${pts[pts.length - 1].x.toFixed(1)} ${zeroY.toFixed(1)} Z`
       : "";
 
-  const marks = placeMarks(payoff, xPx, t);
+  const general = strikes !== undefined || !!payoff.kind;
+  const breakevens = payoff.breakevens?.length || general ? (payoff.breakevens ?? [payoff.breakeven]) : [payoff.breakeven];
+  const beText = breakevens.map(strikeLabel).join(" / ") || "—";
+  const marks = general ? [
+    ...Array.from(new Set(breakevens), n => ({ key: `be-${n}`, x: xPx(n), label: `BE ${strikeLabel(n)}`, tone: "be" })),
+    ...Array.from(new Set(strikes), n => ({ key: `k-${n}`, x: xPx(n), label: `K ${strikeLabel(n)}`, tone: "strike" })),
+  ] : placeMarks(payoff, xPx, t);
   const expiry = payoff.expiry.slice(0, 10);
-  const structure =
+  const structure = general ? generalKind(payoff.kind ?? "—", t) :
     payoff.structure === "BULL_PUT_SPREAD"
       ? t("desk.structSpread")
       : payoff.structure === "COVERED_CALL"
         ? t("desk.structCC")
         : t("desk.structCSP");
-  const lossText = payoff.loss_limited ? money(payoff.max_loss) : t("payoff.toZero", { loss: money(payoff.max_loss) });
+  const lossText = general && !payoff.loss_limited ? t("general.unbounded") : payoff.loss_limited ? money(payoff.max_loss) : t("payoff.toZero", { loss: money(payoff.max_loss) });
   const spotX = xPx(payoff.spot);
   const spotTagRight = spotX > pad.l + innerW * 0.62;
   const floorPnl = Math.min(...pnls);
-  const showMaxY = payoff.max_profit != null && Math.abs(yPx(payoff.max_profit) - zeroY) > 16;
+  const showMaxY = !payoff.max_profit_unbounded && payoff.max_profit != null && Math.abs(yPx(payoff.max_profit) - zeroY) > 16;
   const showFloorY = Math.abs(yPx(floorPnl) - zeroY) > 16;
 
   return (
@@ -95,15 +103,15 @@ export function PayoffChart({ ticker, payoff }: Props) {
         </div>
         <div>
           <dt>{t("payoff.breakeven")}</dt>
-          <dd>{strikeLabel(payoff.breakeven)}</dd>
+          <dd>{beText}</dd>
         </div>
         <div>
           <dt>{t("payoff.maxLoss")}</dt>
           <dd className="text-[var(--skip)]">{lossText}</dd>
         </div>
         <div>
-          <dt>{t("payoff.credit")}</dt>
-          <dd>{money(payoff.credit_per_share * 100)}</dd>
+          <dt>{general ? t("general.net") : t("payoff.credit")}</dt>
+          <dd>{general ? `${t(payoff.credit_per_share < 0 ? "general.debit" : "general.credit")} ${usd(Math.abs(payoff.credit_per_share), 4)}` : money(payoff.credit_per_share * 100)}</dd>
         </div>
       </dl>
       <svg
@@ -113,7 +121,7 @@ export function PayoffChart({ ticker, payoff }: Props) {
         aria-label={t("payoff.aria", {
           ticker,
           structure,
-          breakeven: strikeLabel(payoff.breakeven),
+          breakeven: beText,
         })}
       >
         <defs>
@@ -146,8 +154,9 @@ export function PayoffChart({ ticker, payoff }: Props) {
           y2={pad.t + innerH}
           className="payoff-spot"
         />
-        {marks.map((mark) => (
+        {marks.map((mark, i) => (
           <g key={mark.key}>
+            {general && <title>{mark.label}</title>}
             <line
               x1={mark.x}
               x2={mark.x}
@@ -161,7 +170,7 @@ export function PayoffChart({ ticker, payoff }: Props) {
               textAnchor="middle"
               className={`payoff-xlabel payoff-xlabel-${mark.tone}`}
             >
-              {mark.label}
+              {!general || !marks.slice(0, i).some(m => Math.abs(m.x - mark.x) < 44) ? mark.label : ""}
             </text>
           </g>
         ))}
@@ -189,14 +198,14 @@ export function PayoffChart({ ticker, payoff }: Props) {
       </svg>
       <p className="payoff-foot">
         {t("payoff.footAtSpot", { pnl: signedMoney(payoff.pnl_at_spot) })}
-        {payoff.structure === "COVERED_CALL"
+        {!general && (payoff.structure === "COVERED_CALL"
           ? payoff.assignment_cash != null
             ? t("payoff.footCallAssign", { cash: money(payoff.assignment_cash) })
             : ""
           : payoff.assignment_cash != null
             ? t("payoff.footPutAssign", { cash: money(payoff.assignment_cash) })
-            : ""}
-        {payoff.cost_basis != null ? t("payoff.footCost", { cost: money(payoff.cost_basis, 2) }) : ""}
+            : "")}
+        {!general && payoff.cost_basis != null ? t("payoff.footCost", { cost: money(payoff.cost_basis, 2) }) : ""}
         {t("payoff.footNote")}
       </p>
     </div>

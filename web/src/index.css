@@ -1666,3 +1666,25 @@ a:focus-visible {
 .consent-btn:hover {
   background: color-mix(in srgb, var(--brass) 18%, transparent);
 }
+
+/* General only: wide chain comparisons scroll within their card, never the entire page. */
+.general-page > * { min-width: 0; }
+.general-form { display: grid; gap: 1rem; }
+.general-form fieldset { min-width: 0; }
+.general-form label, .general-form legend { font-size: .875rem; }
+.general-form small, .general-table small { display: block; color: var(--mute); font-size: .75rem; }
+.general-form input[type="number"] {
+  display: block; width: 100%; min-height: 2.75rem; margin: .4rem 0;
+  border: 1px solid var(--hairline); border-radius: .15rem; background: var(--night); padding: 0 .75rem;
+}
+.general-form input:disabled { opacity: .5; }
+.general-choice { display: flex; align-items: center; gap: .45rem; min-height: 2.75rem;
+  border: 1px solid var(--hairline); border-radius: .15rem; padding: 0 .85rem; cursor: pointer; }
+.general-choice:has(:checked) { border-color: var(--brass); color: var(--brass); }
+.general-choice input { accent-color: var(--brass); }
+.general-scroll { max-width: 100%; overflow-x: auto; margin-top: .75rem; }
+.general-table { width: 100%; text-align: left; font-size: .8rem; }
+.general-table th, .general-table td { padding-block: .45rem; border-bottom: 1px solid var(--hairline); }
+.general-table thead, .general-blocked { color: var(--mute); }
+.general-table .general-reasons { white-space: normal; color: var(--brass); }
+.general-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(8rem,1fr)); gap: .75rem; margin-top: .8rem; }

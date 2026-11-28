@@ -138,6 +138,10 @@ export function saveGeneralCachedRun(run: Omit<GeneralCachedRun, "v" | "savedAt"
   }
 }
 
+export function clearGeneralCache(language: string): void {
+  try { window.localStorage.removeItem(storageKey("general", language)); } catch { /* Storage is optional. */ }
+}
+
 export function formatCachedAt(iso: string, locale: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";

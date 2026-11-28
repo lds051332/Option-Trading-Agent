@@ -49,11 +49,12 @@ type Props = {
   value: string;
   onChange: (symbol: string) => void;
   compact?: boolean;
+  onQueryChange?: (text: string) => void;
 };
 
 type Row = Underlying & { rank: number; custom?: boolean };
 
-export function TickerCombobox({ id, value, onChange, compact = false }: Props) {
+export function TickerCombobox({ id, value, onChange, compact = false, onQueryChange }: Props) {
   const { lang, t } = useI18n();
   const listId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -186,6 +187,7 @@ export function TickerCombobox({ id, value, onChange, compact = false }: Props) 
           onChange={(event) => {
             const next = event.target.value;
             setQuery(next);
+            onQueryChange?.(next);
             setFiltering(true);
             setActive(0);
             if (!open) setOpen(true);
