@@ -12,6 +12,7 @@ import type {
   BucketCandidate,
   CalendarGate,
   Defaults,
+  DeskMode,
   DeskOutput,
   DecisionChange,
   MarketRegime,
@@ -519,7 +520,7 @@ function WorkingReel({ label }: { label: string }) {
   );
 }
 
-export function StepCard({ step, mode }: { step: TimelineStep; mode: "put" | "call" }) {
+export function StepCard({ step, mode }: { step: TimelineStep; mode: DeskMode }) {
   const { t } = useI18n();
   const live = step.status === "running";
   return (
@@ -536,7 +537,7 @@ export function StepCard({ step, mode }: { step: TimelineStep; mode: "put" | "ca
       {live ? <WorkingReel label={step.message} /> : <p className="text-sm text-[var(--mute)]">{step.message}</p>}
       {!live && step.call ? <CallLine call={step.call} /> : null}
       {step.type === "regime" && !live ? <RegimeBlock market={step.market} /> : null}
-      {step.snapshot ? <Buckets snapshot={step.snapshot} mode={mode} /> : null}
+      {step.snapshot && mode !== "general" && step.snapshot.mode !== "general" ? <Buckets snapshot={step.snapshot} mode={mode} /> : null}
       {!live && step.calendar ? <CalendarBlock calendar={step.calendar} /> : null}
       {step.queries?.length ? <QueryList queries={step.queries} /> : null}
       {step.hits && step.hits.length > 0 ? <Hits hits={step.hits} /> : null}
@@ -769,6 +770,7 @@ function CallLine({ call }: { call: ModelCall }) {
 }
 
 const CHANGE_FIELD: Record<DecisionChange["field"], MsgKey> = {
+  candidate_id: "desk.changeCandidate",
   action: "replay.fieldAction",
   structure: "replay.fieldStructure",
   delta_bucket: "replay.fieldBucket",

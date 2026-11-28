@@ -45,6 +45,7 @@ export function App() {
   useEffect(() => {
     const titles = {
       "/": t("app.titleHome"),
+      "/general": t("app.titleGeneral"),
       "/put": t("app.titlePut"),
       "/call": t("app.titleCall"),
       "/positions": t("app.titlePositions"),
@@ -61,13 +62,14 @@ export function App() {
       path === "/" ||
       path === "/put" ||
       path === "/call" ||
+      path === "/general" ||
       path === "/positions" ||
       path === "/replay" ||
       path === "/about" ||
       path === "/privacy" ||
       path.startsWith("/replay/");
-    if (!known) navigate("/", { replace: true });
-  }, [path, navigate]);
+    if (!known || (path === "/general" && defaults && defaults.general !== true)) navigate("/", { replace: true });
+  }, [path, navigate, defaults]);
 
   if (!ready) {
     return (
@@ -101,6 +103,8 @@ export function App() {
   const page =
     path === "/put" || path === "/call" ? (
       <Desk key={`${path}-${lang}`} defaults={defaults} mode={path.slice(1) as "put" | "call"} />
+    ) : path === "/general" && defaults.general === true ? (
+      <section className="mx-auto max-w-2xl p-6"><h1>{t("general.title")}</h1><p>{t("general.intro")}</p></section>
     ) : path === "/positions" ? (
       <PositionsPage key={`positions-${lang}`} />
     ) : path === "/replay" ? (
@@ -110,7 +114,7 @@ export function App() {
     ) : path === "/about" || path === "/privacy" ? (
       <InfoPage key={path} page={path === "/about" ? "about" : "privacy"} />
     ) : (
-      <Home />
+      <Home general={defaults.general === true} />
     );
 
   return <PageFrame>{page}</PageFrame>;

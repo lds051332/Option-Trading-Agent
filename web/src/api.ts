@@ -1,4 +1,4 @@
-import type { Defaults, StreamEvent } from "./types";
+import type { Defaults, GeneralDirection, StreamEvent } from "./types";
 import { getLang, tx } from "./i18n";
 import type {
   EvaluateResponse,
@@ -118,6 +118,14 @@ export async function* startRun(
     mode?: "put" | "call";
     shares?: number;
     cost_basis?: number;
+    language?: string;
+  } | {
+    mode: "general";
+    tickers: string[];
+    direction: GeneralDirection;
+    risk_budget: number;
+    cash: number;
+    target_price?: number;
     language?: string;
   },
   options?: { signal?: AbortSignal },

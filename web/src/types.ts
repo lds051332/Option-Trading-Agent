@@ -15,6 +15,7 @@ export type Defaults = {
   language?: string;
   suggested_language?: string | null;
   ads?: AdsConfig | null;
+  general?: boolean;
 };
 
 export type AdsConfig = {
@@ -22,7 +23,58 @@ export type AdsConfig = {
   slot: string | null;
 };
 
-export type DeskMode = "put" | "call";
+export type DeskMode = "put" | "call" | "general";
+export type GeneralDirection = "bullish" | "bearish";
+export type TradeView = {
+  direction: GeneralDirection | "neutral" | "volatile" | "hedge";
+  risk_budget: number;
+  cash: number;
+  target_price?: number | null;
+};
+
+export type GeneralKind =
+  | "BULL_PUT_SPREAD" | "BEAR_CALL_SPREAD" | "BULL_CALL_SPREAD"
+  | "BEAR_PUT_SPREAD" | "LONG_CALL" | "LONG_PUT" | "LEAPS_CALL";
+
+export type StrategyScore = {
+  total: number;
+  pop?: number | null;
+  reward_risk?: number | null;
+  move?: number | null;
+  iv_fit?: number | null;
+  liquidity: number;
+  reward_risk_ratio?: number | null;
+  move_ratio?: number | null;
+  hist_breach_rate?: number | null;
+  hist_breach_samples: number;
+};
+
+export type OptionLeg = {
+  side: "long" | "short";
+  right: "C" | "P";
+  quote: ContractQuote;
+  ratio: number;
+};
+
+export type StrategyCandidate = {
+  candidate_id: string;
+  ticker: string;
+  kind: string;
+  variant: "standard" | "conservative" | "aggressive";
+  legs: OptionLeg[];
+  contracts: number;
+  multiplier: number;
+  net_premium: number; // Signed dollars per share; positive is credit.
+  max_profit: number | null; // Whole sized position; null means unbounded.
+  max_loss: number | null;
+  breakevens: number[];
+  capital_required: number;
+  pop?: number | null;
+  greeks?: { delta: number; gamma: number; theta: number; vega: number } | null;
+  strategy_score?: StrategyScore | null;
+  blocked_reasons?: string[];
+  warnings?: string[];
+};
 
 export type ContractQuote = {
   contract_id: string;
@@ -142,6 +194,7 @@ export type TickerSnapshot = {
   as_of: string;
   fetched_at: string;
   buckets: Record<string, BucketCandidate>;
+  candidates?: StrategyCandidate[];
   calendar: CalendarGate;
   notes: string[];
   mode?: DeskMode;
@@ -175,7 +228,10 @@ export type PayoffPoint = {
 };
 
 export type ExpirationPayoff = {
-  structure: string;
+  structure: string | null;
+  kind?: string | null;
+  breakevens?: number[];
+  max_profit_unbounded?: boolean;
   spot: number;
   expiry: string;
   dte: number;
@@ -184,7 +240,7 @@ export type ExpirationPayoff = {
   breakeven: number;
   credit_per_share: number;
   contracts: number;
-  max_profit: number;
+  max_profit: number | null;
   max_loss: number;
   loss_limited: boolean;
   assignment_cash: number | null;
@@ -215,6 +271,8 @@ export type DeskOutput = {
 };
 
 export type DeskRun = {
+  mode?: DeskMode;
+  view?: TradeView | null;
   as_of: string;
   fetched_at: string;
   cash: number;
@@ -238,7 +296,7 @@ export type ModelCall = {
 
 export type DecisionChange = {
   ticker: string;
-  field: "action" | "structure" | "delta_bucket" | "contract_id";
+  field: "action" | "structure" | "delta_bucket" | "contract_id" | "candidate_id";
   before: string;
   after: string;
   changed: boolean;

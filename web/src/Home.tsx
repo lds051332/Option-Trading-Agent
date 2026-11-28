@@ -3,7 +3,7 @@ import { BrandLockup } from "./Brand";
 import { LangSwitch, useI18n } from "./locale";
 import { Link } from "./router";
 
-export function Home() {
+export function Home({ general = false }: { general?: boolean }) {
   const { t } = useI18n();
   return (
     <div className="mx-auto flex min-h-dvh max-w-2xl flex-col px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]">
@@ -33,8 +33,19 @@ export function Home() {
           tone="stock"
           to="/call"
         />
+        {general ? (
+          <GateCard
+            index="03"
+            kicker={t("general.beta")}
+            title={t("home.generalTitle")}
+            body={t("home.generalBody")}
+            action={t("home.generalAction")}
+            tone="general"
+            to="/general"
+          />
+        ) : null}
         <GateCard
-          index="03"
+          index={general ? "04" : "03"}
           kicker={`${t("home.positionsKicker")} · ${t("home.positionsOptional")}`}
           title={t("home.positionsTitle")}
           body={t("home.positionsBody")}
@@ -67,7 +78,7 @@ function GateCard({
   title: string;
   body: string;
   action: string;
-  tone: "cash" | "stock" | "positions";
+  tone: "cash" | "stock" | "positions" | "general";
   to: string;
 }) {
   return (

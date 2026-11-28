@@ -80,7 +80,7 @@ export function PayoffChart({ ticker, payoff }: Props) {
   const spotX = xPx(payoff.spot);
   const spotTagRight = spotX > pad.l + innerW * 0.62;
   const floorPnl = Math.min(...pnls);
-  const showMaxY = Math.abs(yPx(payoff.max_profit) - zeroY) > 16;
+  const showMaxY = payoff.max_profit != null && Math.abs(yPx(payoff.max_profit) - zeroY) > 16;
   const showFloorY = Math.abs(yPx(floorPnl) - zeroY) > 16;
 
   return (
@@ -91,7 +91,7 @@ export function PayoffChart({ ticker, payoff }: Props) {
       <dl className="payoff-stats">
         <div>
           <dt>{t("payoff.maxProfit")}</dt>
-          <dd className="text-[var(--open)]">{money(payoff.max_profit)}</dd>
+          <dd className="text-[var(--open)]">{payoff.max_profit_unbounded || payoff.max_profit == null ? t("general.unbounded") : money(payoff.max_profit)}</dd>
         </div>
         <div>
           <dt>{t("payoff.breakeven")}</dt>
@@ -165,7 +165,7 @@ export function PayoffChart({ ticker, payoff }: Props) {
             </text>
           </g>
         ))}
-        {showMaxY ? (
+        {showMaxY && payoff.max_profit != null ? (
           <text x={pad.l - 8} y={yPx(payoff.max_profit) + 4} textAnchor="end" className="payoff-ylabel">
             {signedMoney(payoff.max_profit)}
           </text>
