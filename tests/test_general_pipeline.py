@@ -1,0 +1,153 @@
+from datetime import date, datetime, timedelta, timezone
+
+import pytest
+
+from option_desk.agents.structured import ModelCall
+from option_desk.config import Settings
+from option_desk.events import scout, search
+from option_desk.general import pipeline
+from option_desk.pipeline import iter_desk
+from option_desk.schemas import (
+    CalendarGate, ContractQuote, DeskMode, DeskRun, IvContext, IvRegime, LegSide,
+    MarketRegime, OptionLeg, OptionRight, ScoutedEvent, StrategyKind, TickerSnapshot,
+    TradeView, Variant,
+)
+from option_desk.strategy.engine import build_candidate
+
+AS_OF = date(2026, 10, 22)
+EXPIRY = AS_OF + timedelta(days=60)
+VIEW = TradeView(direction="bullish", risk_budget=1000, cash=5000)
+
+
+def _settings(lang="en"):
+    return Settings(desk_mode="general", trade_view=VIEW, output_language=lang)
+
+
+def _snapshot():
+    quote = ContractQuote(
+        ticker="AMD", contract_id="AMD-C-100", expiry=EXPIRY, dte=60, strike=100,
+        bid=1.9, ask=2.1, mid=2, iv=.20, delta=.51, spread_pct=.10, right=OptionRight.CALL,
+    )
+    candidate = build_candidate(
+        ticker="AMD", kind=StrategyKind.LONG_CALL, variant=Variant.STANDARD,
+        legs=[OptionLeg(side=LegSide.LONG, right=OptionRight.CALL, quote=quote)],
+        contracts=1, spot=100, capital_required=200,
+    )
+    return TickerSnapshot(
+        mode=DeskMode.GENERAL, ticker="AMD", spot=100, as_of=AS_OF,
+        fetched_at=datetime(2026, 10, 22, tzinfo=timezone.utc),
+        candidates=[candidate], iv_context=IvContext(regime=IvRegime.LOW),
+        calendar=CalendarGate(ticker="AMD", holding_start=AS_OF, holding_end=EXPIRY,
+                              hard_skip=False, fomc_dates=[AS_OF + timedelta(days=28)]),
+    )
+
+
+@pytest.fixture
+def offline(monkeypatch):
+    snap = _snapshot()
+    monkeypatch.setattr(pipeline, "make_llm", lambda *_: None)
+    monkeypatch.setattr(pipeline, "fetch_market_regime", lambda *_: MarketRegime())
+    monkeypatch.setattr(pipeline, "screen_general", lambda *_: snap)
+    monkeypatch.setattr(pipeline, "search_web", lambda query, *_a, **_kw: [
+        search.SearchHit(query=query, title="Example", url="https://example.test", snippet="Catalyst"),
+    ])
+    monkeypatch.setattr(pipeline, "classify_scout_hits", lambda *_: ([], [], None))
+    return snap
+
+
+@pytest.mark.parametrize("lang", ["zh", "en"])
+def test_directional_timeline_and_result(offline, monkeypatch, lang):
+    source = _settings(lang)
+    news = ScoutedEvent(title="Known event", tickers=["AMD"], action="ignore", mechanism="noise")
+    screen_args = []
+    monkeypatch.setattr(pipeline, "screen_general", lambda *args: screen_args.append(args) or offline)
+    classify_args = []
+    monkeypatch.setattr(pipeline, "classify_scout_hits", lambda *args: classify_args.append(args) or ([news], [], None))
+    timeline = list(iter_desk(["AMD"], AS_OF, source))
+    by_type = {e.type: e for e in timeline}
+    queries = [e.data["query"] for e in timeline if e.type == "scout_hits"]
+    assert [e.type for e in timeline] == [
+        "run_started", "regime_started", "regime_done", "screen_started", "screen_done",
+        "calendar_started", "calendar_done", "scout_search_started", *["scout_hits"] * len(queries),
+        "scout_llm_started", "scout_done", "desk_started", "desk_done", "run_finished",
+    ]
+    assert queries and all(str(AS_OF) in q and str(EXPIRY) in q for q in queries)
+    assert by_type["run_started"].data["view"] == VIEW.model_dump(mode="json")
+    assert by_type["run_started"].data["mode"] == "general"
+    assert screen_args == [("AMD", AS_OF, source, VIEW, 1)]
+    (names, as_of, scout_settings, llm, hits), = classify_args
+    assert (names, as_of, llm) == (["AMD"], AS_OF, None)
+    assert (scout_settings.min_dte, scout_settings.max_dte) == (21, 60)
+    assert (source.min_dte, source.max_dte) == (3, 9)
+    assert [h.query for h in hits] == queries
+    assert by_type["calendar_done"].data["calendar"] == by_type["screen_done"].data["snapshot"]["calendar"]
+    assert ("每个候选" if lang == "zh" else "each candidate") in by_type["calendar_done"].message
+    desk = by_type["desk_done"].data
+    assert desk["proposal"] and desk["call"]["method"] == "heuristic"
+    assert [row["field"] for row in desk["changes"]] == ["action", "candidate_id"]
+    run = DeskRun.model_validate(timeline[-1].data["run"])
+    assert run.mode is DeskMode.GENERAL and run.view == VIEW and run.cash == VIEW.cash
+    assert run.shares is None and run.cost_basis is None
+    assert run.events == [news] and run.desk.decisions[0].candidate_id == offline.candidates[0].candidate_id
+
+
+def test_empty_and_failed_screens_do_not_call_scout_or_model(offline, monkeypatch):
+    def screen(ticker, *_):
+        if ticker == "BAD":
+            raise RuntimeError("secret diagnostic")
+        return offline.model_copy(update={"candidates": []})
+
+    monkeypatch.setattr(pipeline, "screen_general", screen)
+    monkeypatch.setattr(pipeline, "make_llm", lambda *_: object())
+    monkeypatch.setattr(pipeline, "search_web", lambda *_a, **_k: pytest.fail("unexpected search"))
+    seen = list(iter_desk(["BAD", "AMD"], AS_OF, _settings("zh")))
+    assert "scout_search_started" not in [e.type for e in seen]
+    assert seen[-1].type == "run_finished"
+    assert all("secret diagnostic" not in e.to_sse() for e in seen)
+    err = next(e for e in seen if e.type == "screen_error")
+    run = seen[-1].data["run"]
+    assert err.ticker == "BAD" and "未能筛选" in err.message and err.message in run["warnings"]
+    assert run["desk"]["decisions"][0]["action"] == "SKIP" and not run["desk"]["used_llm"]
+
+
+def test_missing_view_and_fatal_error_are_localized(monkeypatch):
+    def fail(*_):
+        raise RuntimeError("secret provider response")
+
+    monkeypatch.setattr(pipeline, "make_llm", fail)
+    err, = iter_desk(["AMD"], AS_OF, _settings("zh").model_copy(update={"trade_view": None}))
+    assert err.type == "run_error" and err.message == "缺少观点"
+    err, = iter_desk(["AMD"], AS_OF, _settings("zh"))
+    assert err.type == "run_error" and "分析中断" in err.message and "secret" not in err.to_sse()
+
+
+def test_real_scout_uses_distinct_searches_and_classification_cache(offline, monkeypatch, tmp_path):
+    # Exercise both real cache layers without network or a model provider.
+    monkeypatch.setenv("OPTION_DESK_SCOUT_CACHE", str(tmp_path / "scout.sqlite3"))
+    queries, prompts = [], []
+
+    def live(query, *_):
+        queries.append(query)
+        return [search.SearchHit(title="Release", snippet="Scheduled", url="https://example.test", query=query)]
+
+    def invoke(_llm, _schema, messages, **_kwargs):
+        prompts.append(messages[-1].content)
+        return scout.BilingualEventList(), ModelCall(method="json_mode")
+
+    monkeypatch.setattr(search, "_search_live", live)
+    monkeypatch.setattr(scout, "invoke_structured_traced", invoke)
+    monkeypatch.setattr(pipeline, "search_web", search.search_web)
+    monkeypatch.setattr(pipeline, "classify_scout_hits", scout.classify_scout_hits)
+    monkeypatch.setattr(pipeline, "make_llm", lambda *_: object())
+    old = scout.scout_queries(["AMD"], AS_OF)
+    wheel_hits = [h for query in old for h in search.search_web(query, None, limit=4)]
+    scout.classify_scout_hits(["AMD"], AS_OF, Settings(), object(), wheel_hits)
+    for method in ("json_mode", "cached"):
+        stream = iter_desk(["AMD"], AS_OF, _settings())
+        try:
+            done = next(e for e in stream if e.type == "scout_done")
+            assert done.data["call"]["method"] == method
+        finally:
+            stream.close()
+    assert len(queries) == len(set(queries)) == 2 * len(old)
+    assert len(prompts) == 2 and "3-9 calendar days" in prompts[0] and "21-60 calendar days" in prompts[1]

@@ -62,6 +62,12 @@ def iter_desk(
         if lang != settings.output_language:
             settings = settings.model_copy(update={"output_language": lang})
         as_of = as_of or date.today()
+        if settings.desk_mode == "general":
+            from option_desk.general.pipeline import iter_general_desk
+
+            yield from iter_general_desk(tickers, as_of, settings)
+            return
+
         warnings: list[str] = []
         snapshots: list[TickerSnapshot] = []
         mode = DeskMode.CALL if str(settings.desk_mode).lower() == "call" else DeskMode.PUT
@@ -262,7 +268,11 @@ def iter_desk(
         )
     except Exception as exc:
         err_lang = normalize_lang(getattr(settings, "output_language", None) if settings else None)
-        yield stream_event("run_error", message=t(err_lang, "pipe_run_error", exc=exc))
+        if getattr(settings, "desk_mode", None) == "general":
+            # Provider exceptions may include URLs, credentials or raw completions.
+            yield stream_event("run_error", message=t(err_lang, "pipe_general_failed"))
+        else:
+            yield stream_event("run_error", message=t(err_lang, "pipe_run_error", exc=exc))
 
 
 def run_desk(

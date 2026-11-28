@@ -1,0 +1,132 @@
+"""Live directional desk. Emits the Wheel timeline contract, not Wheel decisions."""
+
+from collections.abc import Iterator
+from datetime import date, datetime, timedelta, timezone
+
+from option_desk.agents.llm import make_llm
+from option_desk.agents.structured import ModelCall
+from option_desk.chain.market import fetch_market_regime
+from option_desk.config import Settings
+from option_desk.events.scout import classify_scout_hits, scout_queries
+from option_desk.events.search import search_web
+from option_desk.general.desk import trace_general_desk
+from option_desk.general.screen import screen_general
+from option_desk.i18n import market_label, t
+from option_desk.rewrite import decision_changes
+from option_desk.schemas import DeskMode, DeskRun, TickerSnapshot
+from option_desk.stream import StreamEvent, stream_event
+
+
+def _general_queries(tickers: list[str], as_of: date, through: date) -> Iterator[str]:
+    # search_web caches by the actual query. Keep the Wheel topics, but search
+    # the *whole* exposure window (including its first week), not just this week.
+    window = f"from {as_of.isoformat()} through {through.isoformat()}"
+    for query in scout_queries(tickers, as_of):
+        if "this week" in query:
+            yield query.replace("this week", window)
+        else:
+            yield f"{query} {window}"
+
+
+def _public_call(call: ModelCall | None, lang: str) -> dict | None:
+    if call is None:
+        return None
+    data = call.model_dump(mode="json")
+    if call.error:
+        data["error"] = t(lang, "pipe_general_model_issue")
+    return data
+
+
+def iter_general_desk(tickers: list[str], as_of: date, settings: Settings) -> Iterator[StreamEvent]:
+    lang = settings.output_language
+    view = settings.trade_view
+    if view is None:
+        yield stream_event("run_error", message=t(lang, "pipe_general_view_required"))
+        return
+
+    endpoint = settings.llm_endpoint()
+    llm = make_llm(settings, endpoint)
+    llm_label = endpoint.label() if llm else f"heuristic (no key; provider={endpoint.provider})"
+    yield stream_event(
+        "run_started", message=t(lang, "pipe_run_started", tickers=", ".join(tickers)),
+        tickers=tickers, as_of=as_of.isoformat(), llm_label=llm_label, language=lang,
+        mode=DeskMode.GENERAL.value, cash=view.cash, view=view.model_dump(mode="json"),
+    )
+
+    warnings: list[str] = []
+    yield stream_event("regime_started", message=t(lang, "pipe_regime_started"))
+    try:
+        market = fetch_market_regime(lang)
+    except Exception:
+        market = None
+    if market is None:
+        warnings.append(t(lang, "pipe_regime_none"))
+        yield stream_event("regime_done", message=warnings[-1])
+    else:
+        yield stream_event(
+            "regime_done", message=t(lang, "pipe_regime_done", label=market_label(market.label, lang), why=market.why),
+            market=market.model_dump(mode="json"),
+        )
+
+    snapshots: list[TickerSnapshot] = []
+    for ticker in tickers:
+        yield stream_event("screen_started", ticker=ticker, message=t(lang, "pipe_general_screen", ticker=ticker))
+        try:
+            snap = screen_general(ticker, as_of, settings, view, len(tickers))
+        except Exception:
+            msg = t(lang, "pipe_general_screen_failed", ticker=ticker)
+            warnings.append(msg)
+            yield stream_event("screen_error", ticker=ticker, message=msg)
+            continue
+        snapshots.append(snap)
+        yield stream_event(
+            "screen_done", ticker=ticker, snapshot=snap.model_dump(mode="json"),
+            message=t(lang, "pipe_general_screen_done", ticker=ticker, spot=f"{snap.spot:.2f}", n=len(snap.candidates)),
+        )
+        # S7 already evaluated each candidate's expiry, including LEAPS. Do not
+        # overwrite its calendar with Wheel's ticker-wide hard-skip gate.
+        yield stream_event("calendar_started", ticker=ticker, message=t(lang, "pipe_calendar_started", ticker=ticker))
+        yield stream_event(
+            "calendar_done", ticker=ticker, calendar=snap.calendar.model_dump(mode="json"),
+            message=t(lang, "pipe_general_calendar_done", ticker=ticker),
+        )
+
+    events = []
+    names = [snap.ticker for snap in snapshots if snap.candidates]
+    if names:
+        yield stream_event("scout_search_started", message=t(lang, "pipe_scout_search"))
+        scout_settings = settings.model_copy(update={"min_dte": 21, "max_dte": 60})
+        hits = []
+        for query in _general_queries(names, as_of, as_of + timedelta(days=scout_settings.max_dte)):
+            hits.extend(search_web(query, scout_settings.tavily_api_key, limit=4))
+            yield stream_event(
+                "scout_hits", message=t(lang, "pipe_scout_hits", n=len(hits)),
+                query=query, hits=[h.as_dict() for h in hits],
+            )
+        yield stream_event("scout_llm_started", message=t(lang, "pipe_scout_llm"))
+        events, scout_warnings, call = classify_scout_hits(names, as_of, scout_settings, llm, hits)
+        if call and call.method == "failed":
+            scout_warnings = [t(lang, "pipe_general_scout_failed")]
+        elif hits and llm is None:
+            scout_warnings = [t(lang, "pipe_general_no_classifier")]
+        warnings.extend(scout_warnings)
+        yield stream_event(
+            "scout_done", message=t(lang, "pipe_scout_done", n=len(events)) if events else t(lang, "pipe_scout_done_empty"),
+            events=[event.model_dump(mode="json") for event in events], warnings=scout_warnings,
+            call=_public_call(call, lang),
+        )
+
+    yield stream_event("desk_started", message=t(lang, "pipe_general_desk_started" if names else "pipe_general_empty"))
+    traced = trace_general_desk(snapshots, events, view, settings, llm if names else None, market)
+    yield stream_event(
+        "desk_done", message=t(lang, "pipe_desk_done"), desk=traced.output.model_dump(mode="json"),
+        proposal=traced.proposal.model_dump(mode="json"), call=_public_call(traced.call, lang),
+        changes=decision_changes(traced.proposal, traced.output, fields=("action", "candidate_id")),
+    )
+    run = DeskRun(
+        as_of=as_of, fetched_at=snapshots[0].fetched_at if snapshots else datetime.now(timezone.utc),
+        cash=view.cash, snapshots=snapshots, events=events, desk=traced.output, warnings=warnings,
+        llm_label=llm_label, language=lang, mode=DeskMode.GENERAL, view=view, shares=None, cost_basis=None,
+        market=market,
+    )
+    yield stream_event("run_finished", message=t(lang, "pipe_run_finished"), run=run.model_dump(mode="json"))
