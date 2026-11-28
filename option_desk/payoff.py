@@ -74,16 +74,22 @@ def _unique_spots(*values: float) -> list[float]:
 
 
 def expiration_payoff(candidate: StrategyCandidate, spot: float) -> ExpirationPayoff | None:
-    """Chart data for a single-expiry candidate. None for kinds the payoff schema cannot name yet."""
+    """Chart data for a single-expiry candidate. Never mix different expiries or present an unlimited loss as a dollar cap."""
     structure = structure_for(candidate.kind)
+    if structure is None:
+        from option_desk.general.profiles import PROFILES
+
+        if candidate.kind not in PROFILES:  # Do not enable future strategy families by accident.
+            return None
     legs, stock = candidate.legs, candidate.stock
-    if structure is None or not legs or candidate.contracts <= 0:
+    if not legs or candidate.contracts <= 0 or len({leg.quote.expiry for leg in legs}) != 1:
         return None
     net = net_premium(legs)
     breakeven = nominal_breakeven(legs, net, stock)
     if breakeven is None:
         return None
-    roots = breakevens(legs, net, stock) or [breakeven]
+    real_roots = breakevens(legs, net, stock)
+    roots = real_roots or [breakeven]  # Keep Wheel's nominal chart anchor when underwater.
     shorts = [leg for leg in legs if leg.side is LegSide.SHORT]
     longs = [leg for leg in legs if leg.side is LegSide.LONG]
     anchor_leg = (shorts or legs)[0]
@@ -104,8 +110,13 @@ def expiration_payoff(candidate: StrategyCandidate, spot: float) -> ExpirationPa
 
     values = [pnl_at(at) for at in (0.0, *strikes, x_max)]
     left, right = tail_slopes(legs, net, stock)
+    if right < 0:
+        return None  # This desk does not quote unbounded-risk structures.
     return ExpirationPayoff(
         structure=structure,
+        kind=candidate.kind,
+        breakevens=[round(x, 4) for x in real_roots],
+        max_profit_unbounded=right > 0,
         spot=spot,
         expiry=anchor_leg.quote.expiry,
         dte=anchor_leg.quote.dte,
@@ -114,9 +125,9 @@ def expiration_payoff(candidate: StrategyCandidate, spot: float) -> ExpirationPa
         breakeven=round(breakeven, 4),
         credit_per_share=round(net, 4),
         contracts=candidate.contracts,
-        max_profit=max(values),
+        max_profit=None if right > 0 else max(values),
         max_loss=round(-min(values), 2),
-        loss_limited=left == 0 and right >= 0,
+        loss_limited=left <= 0 and right >= 0,
         assignment_cash=candidate.assignment_cash,
         cost_basis=basis,
         pnl_at_spot=pnl_at(spot),

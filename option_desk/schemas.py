@@ -373,7 +373,7 @@ class ExpirationPayoff(BaseModel):
     breakeven: float
     credit_per_share: float
     contracts: int
-    max_profit: float
+    max_profit: float | None  # None for unbounded upside; never substitute a chart-window maximum.
     max_loss: float
     loss_limited: bool
     assignment_cash: float | None = None
