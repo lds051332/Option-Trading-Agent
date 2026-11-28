@@ -1,10 +1,11 @@
 from collections import Counter
 from datetime import date, timedelta
+from types import SimpleNamespace
 
 import pytest
 
 from option_desk.config import Settings
-from option_desk.general import screen
+from option_desk.general import chain, screen
 from option_desk.schemas import CalendarGate, DeskMode, IvRegime, StrategyKind as K, TradeView
 from tests.general_fixtures import synthetic_chain
 
@@ -86,6 +87,60 @@ def test_network_boundary_loads_each_needed_expiry_once_and_tolerates_bad_chain(
     assert calls == Counter({exp: 1 for exp in chains}) and ends == [max(chains)]
     assert snap.candidates and not any(c.kind == K.LEAPS_CALL for c in snap.candidates)
     assert any('LEAPS_CALL' in s for s in snap.notes)
+
+
+@pytest.fixture
+def instrument_requests(monkeypatch):
+    expiries = tuple((DAY + timedelta(days=d)).isoformat() for d in (35, 400))
+    requests = []
+
+    class DirectoryCachingTicker:
+        def __init__(self, ticker):
+            self.directory = ()
+
+        @property
+        def options(self):
+            if not self.directory:
+                requests.append((self, 'directory'))
+                self.directory = expiries
+            return self.directory
+
+        def option_chain(self, expiry):
+            # Like yfinance, a cold dated request must populate the directory first.
+            assert expiry in self.options
+            requests.append((self, expiry))
+            return SimpleNamespace(calls=None, puts=None)
+
+    monkeypatch.setattr(chain.yf, 'Ticker', DirectoryCachingTicker)
+    monkeypatch.setattr(screen, 'fetch_spot', lambda _: 100)
+    monkeypatch.setattr(screen, 'fetch_closes', lambda _: [])
+    return requests, expiries
+
+
+def test_directory_reused_within_screen_only(instrument_requests):
+    requests, expiries = instrument_requests
+    instruments = []
+    for _ in range(2):
+        requests.clear()
+        screen.screen_general('XYZ', DAY, SETTINGS, VIEW, 1)
+        assert [req for _, req in requests] == ['directory', *expiries]
+        assert len({instrument for instrument, _ in requests}) == 1
+        instruments.append(requests[0][0])
+    assert instruments[0] is not instruments[1]
+
+
+def test_screen_exception_releases_populated_directory(instrument_requests, monkeypatch):
+    requests, expiries = instrument_requests
+
+    def fail(_):
+        raise RuntimeError('failed after listing expiries')
+
+    monkeypatch.setattr(screen, 'fetch_closes', fail)
+    with pytest.raises(RuntimeError, match='failed after listing expiries'):
+        screen.screen_general('XYZ', DAY, SETTINGS, VIEW, 1)
+    chain.load_both_sides('XYZ', date.fromisoformat(expiries[0]), 100, DAY, SETTINGS)
+    assert [req for _, req in requests] == ['directory', 'directory', expiries[0]]
+    assert requests[0][0] is not requests[1][0]
 
 
 @pytest.mark.parametrize('spot,count', [(0, 1), (float('nan'), 1), (100, 0)])

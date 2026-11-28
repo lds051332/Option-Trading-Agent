@@ -8,7 +8,7 @@ from option_desk.chain.market import fetch_closes
 from option_desk.chain.quality import build_iv_context, build_trend_context
 from option_desk.chain.screener import fetch_spot
 from option_desk.config import Settings
-from option_desk.general.chain import list_expiries, load_both_sides, pick_expiry
+from option_desk.general.chain import chain_session, list_expiries, load_both_sides, pick_expiry
 from option_desk.general.eligibility import candidate_gate, eligible_kinds
 from option_desk.general.profiles import MAX_CANDIDATES_PER_TICKER, PROFILES
 from option_desk.general.score import score_strategy
@@ -65,6 +65,7 @@ def assemble_general_snapshot(
     )
 
 
+@chain_session()
 def screen_general(ticker: str, as_of: date, settings: Settings, view: TradeView, n_tickers: int) -> TickerSnapshot:
     fetched = datetime.now(timezone.utc)
     spot = fetch_spot(ticker)
