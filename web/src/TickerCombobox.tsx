@@ -155,16 +155,21 @@ export function TickerCombobox({ id, value, onChange, compact = false, onQueryCh
       setQuery(value);
       setFiltering(false);
       setOpen(false);
-    } else if (event.key === "Tab") {
-      commit(query);
-      setOpen(false);
     }
+    // Let Tab move normally. Leaving the combobox commits via onBlur.
   }
 
   const activeId = rows[active] ? `${listId}-${rows[active].symbol}` : undefined;
 
   return (
-    <div ref={rootRef} className={compact ? "fill-ticker" : "relative mt-2"}>
+    <div ref={rootRef} className={compact ? "fill-ticker" : "relative mt-2"}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          if (open) commit(query);
+          // The focus handler may have queued an open in the same React batch.
+          setOpen(false);
+        }
+      }}>
       <div
         className={`flex min-h-11 items-stretch rounded-sm border bg-[var(--night)] ${
           open ? "border-[var(--brass)]" : "border-[var(--hairline)]"
@@ -194,7 +199,11 @@ export function TickerCombobox({ id, value, onChange, compact = false, onQueryCh
           }}
           onFocus={() => {
             if (!open) openMenu();
-            requestAnimationFrame(() => inputRef.current?.select());
+            const input = inputRef.current;
+            requestAnimationFrame(() => {
+              // Chrome's select() can refocus the input after a quick Tab away.
+              if (input && document.activeElement === input) input.select();
+            });
           }}
           onKeyDown={onKeyDown}
           className={`min-h-11 min-w-0 flex-1 bg-transparent px-3 font-[family-name:var(--font-mono)] tracking-wide text-[var(--brass)] outline-none focus-visible:outline-none ${compact ? "text-base" : "text-sm"}`}
