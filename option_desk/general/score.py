@@ -1,0 +1,53 @@
+"""Comparable scores for variants within a family, not for choosing between families."""
+
+from option_desk.chain import quality
+from option_desk.general.eligibility import family_of
+from option_desk.schemas import DeskMode, LegSide, OptionRight, StrategyCandidate, StrategyScore, ViewDirection
+from option_desk.strategy.engine import expiration_pnl
+
+
+def score_strategy(
+    candidate: StrategyCandidate, *, spot: float, direction: ViewDirection,
+    iv_hv_ratio: float | None, closes: list[float],
+) -> StrategyScore:
+    family = family_of(candidate.kind)
+    legs = candidate.legs
+    dte = legs[0].quote.dte
+    em = quality.expected_move_pct(sum(leg.quote.iv for leg in legs) / len(legs), dte)
+    sign = 1 if direction is ViewDirection.BULLISH else -1
+    loss = candidate.max_loss
+    reward = candidate.max_profit
+    if reward is None and spot > 0 and em > 0:
+        reward = expiration_pnl(legs, candidate.net_premium, max(0.0, spot * (1 + sign * em)),
+                                contracts=candidate.contracts, multiplier=candidate.multiplier, stock=candidate.stock)
+    rr = reward / loss if reward is not None and loss is not None and loss > 0 else None
+    rr_score = None
+    if rr is not None:
+        base, width = (0.15, 0.35) if family == "credit" else (0.5, 1.5)
+        rr_score = quality.clamp((rr - base) / width * 100)
+
+    move_ratio = move_score = None
+    if spot > 0 and em > 0 and candidate.breakevens:
+        gap = min(candidate.breakevens, key=lambda root: abs(root - spot)) - spot
+        if family == "credit":
+            move_ratio = abs(gap) / (spot * em)
+            move_score = quality.clamp((move_ratio - 0.5) * 100)
+        else:
+            move_ratio = sign * gap / (spot * em)
+            move_score = quality.clamp(100 - max(0.0, move_ratio) * 50)
+
+    hist_rate, samples = None, 0
+    if family == "credit":
+        short = next(leg for leg in legs if leg.side is LegSide.SHORT)
+        mode = DeskMode.PUT if short.right is OptionRight.PUT else DeskMode.CALL
+        hist_rate, samples = quality.historical_breach_rate(
+            closes, quality.cushion_pct(spot, short.quote.strike, mode), quality.trading_days(dte), mode,
+        )
+    pop = quality.clamp(candidate.pop * 100) if candidate.pop is not None else None
+    iv_fit = None if iv_hv_ratio is None else quality.clamp(50 + (iv_hv_ratio - 1) * {"credit": 100, "long": -100, "debit": -50}[family])
+    liquidity = min(quality.clamp((quality._spread_score(leg.quote) + quality._liq_score(leg.quote)) / 2) for leg in legs)
+    available = [(value, w) for value, w in ((pop, 25), (rr_score, 25), (move_score, 20), (iv_fit, 15), (liquidity, 15)) if value is not None]
+    total = quality.clamp(sum(value * w for value, w in available) / sum(w for _, w in available))
+    return StrategyScore(total=total, pop=pop, reward_risk=rr_score, move=move_score, iv_fit=iv_fit,
+                         liquidity=liquidity, reward_risk_ratio=rr, move_ratio=move_ratio,
+                         hist_breach_rate=hist_rate, hist_breach_samples=samples)

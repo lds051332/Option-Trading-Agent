@@ -916,7 +916,7 @@ if settings.desk_mode == "general":
 | S3 | 拉链与合成期权链 | 完成 | `feat(general): S3` | 319 项测试；Wheel、TS 通过 |
 | S4 | 策略模板 | 完成 | `feat(general): S4` | 358 项测试；Wheel、TS 通过 |
 | S5 | 盈亏图通用化 | 完成 | `feat(general): S5` | 361 项测试；Wheel、TS 通过 |
-| S6 | 策略评分 | 未开始 | | |
+| S6 | 策略评分 | 完成 | `feat(general): S6` | 364 项测试；Wheel、TS 通过 |
 | S7 | 组装 general 快照 | 未开始 | | |
 | S8 | 启发式、规则层、盈亏挂载 | 未开始 | | |
 | S9 | 模型终审 | 未开始 | | |
