@@ -54,6 +54,22 @@ def test_leaps_only_and_missing_data_are_explicit():
     assert not empty.candidates and any('no available expiry' in s for s in empty.notes)
 
 
+@pytest.mark.parametrize('lang,quote_term', [('en', 'quote'), ('zh', '报价')])
+def test_no_executable_legs_explains_quotes_and_delta_not_budget(lang, quote_term):
+    chains = synthetic_chain()
+    for quotes in chains.values():
+        for q in quotes:
+            q.delta = 0.01  # Nonempty chains, but no primary leg in any selected delta band.
+    snap = screen.assemble_general_snapshot(
+        ticker='XYZ', spot=100, as_of=DAY, view=VIEW, quotes_by_expiry=chains,
+        closes=[100, 104]*70, calendar=calendar(), settings=SETTINGS.model_copy(update={'output_language': lang}),
+        n_tickers=1,
+    )
+    assert not snap.candidates
+    assert any(quote_term in n and 'Delta' in n for n in snap.notes)
+    assert not any('budget' in n.lower() or '预算' in n for n in snap.notes)
+
+
 def test_network_boundary_loads_each_needed_expiry_once_and_tolerates_bad_chain(monkeypatch):
     chains = synthetic_chain(dtes=(35, 400)); calls = Counter(); ends = []
     monkeypatch.setattr(screen, 'fetch_spot', lambda _: 100)

@@ -13,6 +13,7 @@ from option_desk.general.eligibility import candidate_gate, eligible_kinds
 from option_desk.general.profiles import MAX_CANDIDATES_PER_TICKER, PROFILES
 from option_desk.general.score import score_strategy
 from option_desk.general.templates import build_template_candidates
+from option_desk.i18n import t
 from option_desk.schemas import CalendarGate, ContractQuote, DeskMode, IvRegime, StrategyKind, TickerSnapshot, TradeView
 
 
@@ -54,6 +55,8 @@ def assemble_general_snapshot(
                                    iv_hv_ratio=iv.iv_hv_ratio if iv else None, closes=closes)
             candidates.append(candidate.model_copy(update={"blocked_reasons": blocked, "warnings": warnings,
                                                           "strategy_score": score}))
+    if not candidates and not notes:
+        notes.append(t(lang, "note_general_no_legs"))
     return TickerSnapshot(
         ticker=ticker, spot=spot, as_of=as_of, fetched_at=datetime.combine(as_of, time.min, timezone.utc),
         mode=DeskMode.GENERAL, buckets={}, candidates=candidates[:MAX_CANDIDATES_PER_TICKER],

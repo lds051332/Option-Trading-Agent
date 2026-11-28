@@ -110,6 +110,62 @@ def test_empty_and_failed_screens_do_not_call_scout_or_model(offline, monkeypatc
     assert run["desk"]["decisions"][0]["action"] == "SKIP" and not run["desk"]["used_llm"]
 
 
+@pytest.mark.parametrize("lang,reason", [("en", "market data"), ("zh", "行情")])
+def test_all_failed_screens_finish_with_one_safe_skip_each(offline, monkeypatch, lang, reason):
+    def fail(*_):
+        raise RuntimeError("provider-secret-123")
+
+    monkeypatch.setattr(pipeline, "screen_general", fail)
+    monkeypatch.setattr(pipeline, "make_llm", lambda *_: object())
+    monkeypatch.setattr(pipeline, "search_web", lambda *_a, **_kw: pytest.fail("unexpected search"))
+    stream = list(iter_desk(["BAD", "MISS"], AS_OF, _settings(lang)))
+    assert [e.ticker for e in stream if e.type == "screen_error"] == ["BAD", "MISS"]
+    assert all("provider-secret-123" not in e.to_sse() for e in stream)
+    desk = next(e.data for e in stream if e.type == "desk_done")
+    run = stream[-1].data["run"]
+    assert stream[-1].type == "run_finished" and run["snapshots"] == []
+    assert run["desk"] == desk["desk"] and not run["desk"]["used_llm"]
+    assert desk["proposal"]["decisions"] == [] and desk["call"]["method"] == "heuristic"
+    assert [(d["ticker"], d["action"]) for d in run["desk"]["decisions"]] == [("BAD", "SKIP"), ("MISS", "SKIP")]
+    for d in run["desk"]["decisions"]:
+        assert d["candidate_id"] is None and d["payoff"] is None
+        assert reason in d["why"] and d["why"] in run["warnings"]
+
+
+def test_missing_data_overrules_model_open_without_overwriting_valid_decision(offline, monkeypatch):
+    from option_desk.general import desk
+
+    def screen(ticker, *_):
+        if ticker == "BAD":
+            raise RuntimeError("provider-secret-123")
+        return offline
+
+    def propose(_llm, schema, *_a, **_kw):
+        return schema.model_validate({"decisions": [
+            {"ticker": "BAD", "action": "OPEN", "candidate_id": "invented", "why": "model proposed it"},
+            {"ticker": "AMD", "action": "OPEN", "candidate_id": offline.candidates[0].candidate_id, "why": "valid"},
+        ]}), ModelCall(method="json_mode")
+
+    monkeypatch.setattr(pipeline, "screen_general", screen)
+    monkeypatch.setattr(pipeline, "make_llm", lambda *_: object())
+    monkeypatch.setattr(desk, "invoke_structured_traced", propose)
+    stream = list(iter_desk(["BAD", "AMD"], AS_OF, _settings()))
+    assert all("provider-secret-123" not in e.to_sse() for e in stream)
+    err, = [e for e in stream if e.type == "screen_error"]
+    result = next(e.data for e in stream if e.type == "desk_done")
+    run = stream[-1].data["run"]
+    assert [s["ticker"] for s in run["snapshots"]] == ["AMD"]
+    assert result["desk"] == run["desk"] and run["desk"]["used_llm"]
+    decisions = run["desk"]["decisions"]
+    assert sorted((d["ticker"], d["action"]) for d in decisions) == [("AMD", "OPEN"), ("BAD", "SKIP")]
+    valid = next(d for d in decisions if d["ticker"] == "AMD")
+    assert valid["candidate_id"] == offline.candidates[0].candidate_id and valid["payoff"] is not None
+    skip = next(d for d in decisions if d["ticker"] == "BAD")
+    assert skip["why"] == err.message and skip["candidate_id"] is None and skip["payoff"] is None
+    assert any(c["ticker"] == "BAD" and c["field"] == "action" and c["before"] == "OPEN" and c["after"] == "SKIP"
+               for c in result["changes"])
+
+
 def test_missing_view_and_fatal_error_are_localized(monkeypatch):
     def fail(*_):
         raise RuntimeError("secret provider response")

@@ -13,7 +13,7 @@ from option_desk.general.desk import trace_general_desk
 from option_desk.general.screen import screen_general
 from option_desk.i18n import market_label, t
 from option_desk.rewrite import decision_changes
-from option_desk.schemas import DeskMode, DeskRun, TickerSnapshot
+from option_desk.schemas import DeskAction, DeskMode, DeskRun, TickerDecision, TickerSnapshot
 from option_desk.stream import StreamEvent, stream_event
 
 
@@ -69,6 +69,7 @@ def iter_general_desk(tickers: list[str], as_of: date, settings: Settings) -> It
         )
 
     snapshots: list[TickerSnapshot] = []
+    missing_data: dict[str, TickerDecision] = {}
     for ticker in tickers:
         yield stream_event("screen_started", ticker=ticker, message=t(lang, "pipe_general_screen", ticker=ticker))
         try:
@@ -76,6 +77,7 @@ def iter_general_desk(tickers: list[str], as_of: date, settings: Settings) -> It
         except Exception:
             msg = t(lang, "pipe_general_screen_failed", ticker=ticker)
             warnings.append(msg)
+            missing_data[ticker] = TickerDecision(ticker=ticker, action=DeskAction.SKIP, why=msg)
             yield stream_event("screen_error", ticker=ticker, message=msg)
             continue
         snapshots.append(snap)
@@ -118,14 +120,21 @@ def iter_general_desk(tickers: list[str], as_of: date, settings: Settings) -> It
 
     yield stream_event("desk_started", message=t(lang, "pipe_general_desk_started" if names else "pipe_general_empty"))
     traced = trace_general_desk(snapshots, events, view, settings, llm if names else None, market)
+    desk = traced.output
+    if missing_data:
+        # Only genuine snapshots enter the model and allocation rules. Complete
+        # the stamped result, not the proposal, so the trace reports rejected OPENs.
+        decisions = {d.ticker: d for d in desk.decisions}
+        decisions.update(missing_data)
+        desk = desk.model_copy(update={"decisions": list(decisions.values())})
     yield stream_event(
-        "desk_done", message=t(lang, "pipe_desk_done"), desk=traced.output.model_dump(mode="json"),
+        "desk_done", message=t(lang, "pipe_desk_done"), desk=desk.model_dump(mode="json"),
         proposal=traced.proposal.model_dump(mode="json"), call=_public_call(traced.call, lang),
-        changes=decision_changes(traced.proposal, traced.output, fields=("action", "candidate_id")),
+        changes=decision_changes(traced.proposal, desk, fields=("action", "candidate_id")),
     )
     run = DeskRun(
         as_of=as_of, fetched_at=snapshots[0].fetched_at if snapshots else datetime.now(timezone.utc),
-        cash=view.cash, snapshots=snapshots, events=events, desk=traced.output, warnings=warnings,
+        cash=view.cash, snapshots=snapshots, events=events, desk=desk, warnings=warnings,
         llm_label=llm_label, language=lang, mode=DeskMode.GENERAL, view=view, shares=None, cost_basis=None,
         market=market,
     )
