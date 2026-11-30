@@ -1,15 +1,19 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from option_desk.finch.parse import DeskRequest
 from option_desk.finch.text import ft
 from option_desk.i18n import iv_regime_label, localize_hard_reason, market_label, normalize_lang, t
 from option_desk.report import history_summary, trend_summary
 from option_desk.schemas import (
     BucketCandidate,
+    ContractQuote,
     DeltaBucket,
     DeskAction,
     DeskMode,
     DeskRun,
+    QuoteSource,
     TickerDecision,
     TickerSnapshot,
 )
@@ -103,29 +107,64 @@ def _decision_lines(decision: TickerDecision, lang: str, *, cost_known: bool = T
     return lines
 
 
-def _bucket_line(bucket: DeltaBucket, cand: BucketCandidate | None, snap: TickerSnapshot, lang: str) -> str:
+def _quote_time(lang: str, value: datetime | None) -> str:
+    if value is None:
+        return ft(lang, "quote_time_unknown")
+    return value.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+
+def _quote_price(quote: ContractQuote, lang: str) -> str:
+    if quote.quote_source is QuoteSource.LAST:
+        price = f"{quote.last:.2f}" if quote.last is not None else "—"
+        return ft(lang, "quote_last_price", price=price)
+    return f"{t(lang, 'bid_ask')} {quote.bid:.2f}/{quote.ask:.2f}"
+
+
+def _quote_attribution(quote: ContractQuote, lang: str) -> str:
+    meta = quote.provenance
+    unrecorded = ft(lang, "quote_unrecorded")
+    provider = meta.provider if meta else unrecorded
+    received = _quote_time(lang, meta.snapshot_received_at) if meta else unrecorded
+    if quote.quote_source is QuoteSource.LAST:
+        time_label = ft(lang, "quote_trade_time")
+        event_time = _quote_time(lang, meta.last_trade_at) if meta else unrecorded
+        basis = ft(lang, "quote_last_basis")
+    else:
+        time_label = ft(lang, "quote_market_time")
+        event_time = _quote_time(lang, meta.market_quote_at) if meta else unrecorded
+        basis = ft(lang, "quote_mid_basis")
+    return " · ".join([
+        _kv(lang, ft(lang, "quote_provider"), provider),
+        _kv(lang, ft(lang, "quote_received"), received),
+        _kv(lang, time_label, event_time),
+        basis,
+    ])
+
+
+def _bucket_lines(bucket: DeltaBucket, cand: BucketCandidate | None, snap: TickerSnapshot, lang: str) -> list[str]:
     if cand is None:
-        return f"- {bucket.value}: {t(lang, 'no_contract')}"
+        return [f"- {bucket.value}: {t(lang, 'no_contract')}"]
     quote = cand.csp
     parts = [
         f"{t(lang, 'strike')} {quote.strike:g}",
         f"Δ {quote.delta:.3f}",
         f"{t(lang, 'dte')} {quote.dte}",
-        f"{t(lang, 'bid_ask')} {quote.bid:.2f}/{quote.ask:.2f}",
+        _quote_price(quote, lang),
         f"{t(lang, 'premium')} ${cand.premium_per_contract:.0f}{ft(lang, 'per_ct')}",
     ]
+    spread = None if snap.mode is DeskMode.CALL else cand.spread
     if snap.mode is DeskMode.CALL:
         parts.append(ft(lang, "qty_call", n=cand.csp_contracts))
     else:
         parts.append(ft(lang, "qty_put", n=cand.csp_contracts, cash=_money(cand.assignment_cash)))
-        if cand.spread:
+        if spread:
             parts.append(
                 ft(
                     lang,
                     "spread",
-                    strike=f"{cand.spread.long.strike:g}",
-                    loss=f"{cand.spread.max_loss_per_contract:.0f}",
-                    n=cand.spread.contracts,
+                    strike=f"{spread.long.strike:g}",
+                    loss=f"{spread.max_loss_per_contract:.0f}",
+                    n=spread.contracts,
                 )
             )
     if cand.score:
@@ -134,14 +173,23 @@ def _bucket_line(bucket: DeltaBucket, cand: BucketCandidate | None, snap: Ticker
         history = history_summary(cand, lang)
         if history:
             parts.append(history)
-    last = ft(lang, "last_print") if quote.quote_source.value == "last" else ""
-    return f"- {bucket.value} `{quote.contract_id}` · {' · '.join(parts)}{last}"
+    attribution = _quote_attribution(quote, lang)
+    if spread:
+        attribution = f"{ft(lang, 'spread_short_quote')} · {attribution}"
+    lines = [f"- {bucket.value} `{quote.contract_id}` · {' · '.join(parts)}", f"  - {attribution}"]
+    if spread:
+        long = spread.long
+        lines.append(
+            f"  - {ft(lang, 'spread_long_quote')} `{long.contract_id}` · "
+            f"{_quote_price(long, lang)} · {_quote_attribution(long, lang)}"
+        )
+    return lines
 
 
 def _snapshot_lines(snap: TickerSnapshot, lang: str) -> list[str]:
     lines = [f"**{snap.ticker} @ {snap.spot:.2f}**"]
     for bucket in (DeltaBucket.CONSERVATIVE, DeltaBucket.STANDARD):
-        lines.append(_bucket_line(bucket, snap.buckets.get(bucket), snap, lang))
+        lines.extend(_bucket_lines(bucket, snap.buckets.get(bucket), snap, lang))
     ctx = snap.iv_context
     if ctx is not None:
         iv = f"ATM {_pct(ctx.atm_iv)} · HV20 {_pct(ctx.hv_20)} · HV60 {_pct(ctx.hv_60)} · {iv_regime_label(ctx.regime, lang)}"
@@ -225,8 +273,8 @@ def render_run(run: DeskRun, request: DeskRequest) -> str:
         lines.extend(f"- {warning}" for warning in run.warnings)
         lines.append("")
 
-    footer = [t(lang, "md_chain"), ft(lang, "fetched", ts=run.fetched_at.strftime("%Y-%m-%d %H:%M"))]
+    footer = [ft(lang, "delta_note")]
     if cost_known and any(decision.payoff for decision in run.desk.decisions):
-        footer.append(t(lang, "md_payoff_note"))
+        footer.append(ft(lang, "payoff_note"))
     lines += ["---", f"_{' '.join(footer)}_", "", f"**{t(lang, 'md_disclaimer')}**"]
     return "\n".join(lines).strip() + "\n"

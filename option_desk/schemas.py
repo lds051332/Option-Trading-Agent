@@ -4,7 +4,7 @@ from datetime import date, datetime
 from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 
 
 class DeltaBucket(str, Enum):
@@ -75,6 +75,13 @@ class EventMechanism(str, Enum):
     NOISE = "noise"
 
 
+class QuoteProvenance(BaseModel):
+    provider: str
+    snapshot_received_at: AwareDatetime
+    market_quote_at: AwareDatetime | None = None
+    last_trade_at: AwareDatetime | None = None
+
+
 class ContractQuote(BaseModel):
     contract_id: str
     ticker: str
@@ -92,6 +99,7 @@ class ContractQuote(BaseModel):
     spread_pct: float
     quote_source: QuoteSource = QuoteSource.NBBO
     iv_source: IvSource = IvSource.CHAIN
+    provenance: QuoteProvenance | None = None
 
 
 class SpreadQuote(BaseModel):

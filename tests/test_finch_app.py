@@ -12,7 +12,7 @@ from option_desk.finch.runner import Runner
 from option_desk.finch.signing import sign
 from option_desk.finch.store import Store
 from option_desk.replay import iter_replay
-from option_desk.schemas import DeskOutput, DeskRun
+from option_desk.schemas import DeltaBucket, DeskOutput, DeskRun, QuoteProvenance
 from option_desk.stream import stream_event
 
 KEY_ID = "finch.agenton.00000000-0000-4000-8000-000000000000"
@@ -215,6 +215,36 @@ def test_input_required_then_answer_runs_the_desk(make_desk):
     settings = desk.calls[0]["settings"]
     assert desk.calls[0]["tickers"] == ["NVDA"]
     assert (settings.cash, settings.desk_mode, settings.output_language) == (50_000, "put", "zh")
+
+
+def test_quote_provenance_reaches_signed_poll_result(make_desk):
+    def pipeline(tickers, as_of=None, settings=None):
+        for event in iter_replay("reduce-risk", settings.output_language):
+            if event.type != "run_finished":
+                yield event
+                continue
+            run = DeskRun.model_validate(event.data["run"])
+            quote = run.snapshots[0].buckets[DeltaBucket.STANDARD].csp
+            quote.provenance = QuoteProvenance(
+                provider="Yahoo Finance (yfinance)",
+                snapshot_received_at=datetime(2026, 9, 2, 14, 32, 7, tzinfo=timezone.utc),
+            )
+            yield stream_event("run_finished", run=run.model_dump(mode="json"))
+
+    desk = make_desk(pipeline=pipeline)
+    receipt = desk.invoke("Sell puts on NVDA, cash 55000")
+    assert receipt.status_code == 202
+    task_id = receipt.json()["merchant_task_id"]
+    desk.runner.process(task_id)
+    response = desk.poll(task_id)
+    assert response.status_code == 200
+    result = response.json()
+    assert result["status"] == "completed"
+    text = result["message"]["content"][0]["text"]
+    assert (
+        "Source: Yahoo Finance (yfinance) · Snapshot received: 2026-09-02 14:32:07 UTC"
+        " · Market bid/ask time: not provided by the source"
+    ) in text
 
 
 def test_covered_call_request_reaches_the_pipeline_as_call_mode(make_desk):

@@ -1,7 +1,12 @@
+from datetime import datetime, timezone
+
+import pytest
+
 from option_desk.finch.parse import DeskRequest
 from option_desk.finch.render import render_capabilities, render_run
 from option_desk.replay import iter_replay
-from option_desk.schemas import DeskRun
+from option_desk.schemas import DeltaBucket, DeskRun, QuoteProvenance, QuoteSource
+from tests.test_payoff import _spread_snap
 
 
 def _run(scenario: str, lang: str) -> DeskRun:
@@ -44,6 +49,77 @@ def test_ticker_without_a_chain_still_gets_a_skip_line():
     text = render_run(run, request)
     assert "**TSLA — SKIP**" in text
     assert "没拿到这只标的的期权链" in text
+
+
+@pytest.mark.parametrize("lang", ["en", "zh"])
+def test_quote_provenance_for_both_spread_legs(lang):
+    run = _run("reduce-risk", lang)
+    snap = _spread_snap()
+    bucket = DeltaBucket.STANDARD
+    cand = snap.buckets[bucket]
+    received = datetime(2026, 9, 2, 14, 32, 7, tzinfo=timezone.utc)
+    traded = datetime(2026, 9, 2, 14, 29, 12, tzinfo=timezone.utc)
+    short_meta = QuoteProvenance(
+        provider="Yahoo Finance (yfinance)",
+        snapshot_received_at=received,
+        last_trade_at=datetime(2026, 9, 2, 14, 28, 11, tzinfo=timezone.utc),
+    )
+    short = cand.csp.model_copy(update={"provenance": short_meta})
+    long = cand.spread.long.model_copy(update={
+        "provenance": short_meta.model_copy(update={"last_trade_at": traded}),
+        "quote_source": QuoteSource.LAST, "bid": 0.0, "ask": 0.0, "last": 0.25,
+    })
+    spread = cand.spread.model_copy(update={"short": short, "long": long})
+    snap.buckets[bucket] = cand.model_copy(update={"csp": short, "spread": spread})
+    run = run.model_copy(update={"snapshots": [snap]})
+    text = render_run(run, DeskRequest(tickers=["NVDA"], cash=55_000, language=lang))
+
+    short_label, long_label = ("空头腿", "多头腿") if lang == "zh" else ("Short leg", "Long leg")
+    short_line = next(line for line in text.splitlines() if line.startswith(f"  - {short_label}"))
+    long_line = next(line for line in text.splitlines() if line.startswith(f"  - {long_label}"))
+    assert f"`{long.contract_id}`" in long_line
+    for line in (short_line, long_line):
+        assert "Yahoo Finance (yfinance)" in line
+        assert "2026-09-02 14:32:07 UTC" in line
+    if lang == "zh":
+        assert "买/卖价 1.00/1.10" in text
+        assert "市场买卖报价时间：数据源未提供" in short_line
+        assert "估算口径：买卖报价中间价" in short_line
+        assert "末笔成交价 0.25" in long_line
+        assert "末笔成交时间：2026-09-02 14:29:12 UTC" in long_line
+    else:
+        assert "Bid/Ask 1.00/1.10" in text
+        assert "Market bid/ask time: not provided by the source" in short_line
+        assert "Pricing basis: bid/ask midpoint" in short_line
+        assert "Last trade 0.25" in long_line
+        assert "Last trade time: 2026-09-02 14:29:12 UTC" in long_line
+    assert "14:28:11" not in text  # the short leg's last trade cannot time-stamp bid/ask
+    assert "14:29:12" not in short_line
+    assert "0.00/0.00" not in text
+
+
+def test_last_price_without_trade_time_does_not_reuse_snapshot_time():
+    run = _run("reduce-risk", "en")
+    quote = run.snapshots[0].buckets[DeltaBucket.STANDARD].csp
+    quote.quote_source = QuoteSource.LAST
+    quote.bid = quote.ask = 0.0
+    quote.last = quote.mid
+    quote.provenance = QuoteProvenance(
+        provider="Yahoo Finance (yfinance)",
+        snapshot_received_at=datetime(2026, 9, 2, 14, 32, 7, tzinfo=timezone.utc),
+    )
+    text = render_run(run, DeskRequest(tickers=["NVDA"], cash=55_000, language="en"))
+    assert f"Last trade {quote.last:.2f}" in text
+    assert "0.00/0.00" not in text
+    assert "Snapshot received: 2026-09-02 14:32:07 UTC · Last trade time: not provided by the source" in text
+
+
+def test_legacy_quote_does_not_infer_metadata_from_run_timestamp():
+    run = _run("reduce-risk", "en")
+    text = render_run(run, DeskRequest(tickers=["NVDA"], cash=55_000, language="en"))
+    assert "Source: not recorded · Snapshot received: not recorded · Market bid/ask time: not recorded" in text
+    assert "Chain fetched" not in text
+    assert run.fetched_at.strftime("%Y-%m-%d %H:%M") not in text
 
 
 def test_capabilities_mention_both_books_and_limit():

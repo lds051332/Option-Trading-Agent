@@ -19,6 +19,7 @@ from option_desk.schemas import (
     DeltaBucket,
     DeskMode,
     IvSource,
+    QuoteProvenance,
     QuoteSource,
     SpreadQuote,
     TickerSnapshot,
@@ -303,6 +304,14 @@ def _row_quote(
     )
 
 
+def _last_trade_at(value: object) -> datetime | None:
+    # yfinance supplies a timezone-aware Timestamp (or NaT). Don't invent a
+    # time or timezone for missing, date-only or naive values.
+    if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
+        return None
+    return value.astimezone(timezone.utc)
+
+
 def load_option_quotes(
     ticker: str,
     spot: float,
@@ -323,6 +332,7 @@ def load_option_quotes(
             chain = _with_retry(lambda exp=expiry_str: instrument.option_chain(exp), attempts=2)
         except Exception:
             continue
+        received_at = datetime.now(timezone.utc).replace(microsecond=0)
         frame = chain.calls if flag == "C" else chain.puts
         if frame is None or frame.empty:
             continue
@@ -331,6 +341,12 @@ def load_option_quotes(
                 ticker, expiry, dte, row, spot, settings, right=flag, as_of=as_of
             )
             if quote is not None:
+                quote.provenance = QuoteProvenance(
+                    provider="Yahoo Finance (yfinance)",
+                    snapshot_received_at=received_at,
+                    # yfinance supplies lastTradeDate, not a timestamp for bid/ask.
+                    last_trade_at=_last_trade_at(row.get("lastTradeDate")),
+                )
                 quotes.append(quote)
     return quotes
 
