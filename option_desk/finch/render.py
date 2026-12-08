@@ -200,6 +200,16 @@ def _snapshot_lines(snap: TickerSnapshot, lang: str) -> list[str]:
     trend = trend_summary(snap, lang)
     if trend:
         lines.append(f"- {_kv(lang, t(lang, 'md_trend'), trend)}")
+    coverage = snap.daily_close_coverage
+    if coverage is not None:
+        expected = coverage.expected_session.isoformat()
+        if coverage.last_session is None:
+            history = ft(lang, "daily_closes_unavailable", expected=expected)
+        else:
+            history = ft(lang, "daily_closes_through", day=coverage.last_session.isoformat())
+            if coverage.last_session < coverage.expected_session:
+                history += ft(lang, "daily_closes_stale", expected=expected)
+        lines.append(f"- {_kv(lang, ft(lang, 'daily_closes_label'), history)}")
     cal = snap.calendar
     calendar = ft(lang, "calendar", start=cal.holding_start.isoformat(), end=cal.holding_end.isoformat())
     if cal.hard_skip:

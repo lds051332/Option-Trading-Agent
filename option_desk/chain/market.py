@@ -5,15 +5,19 @@ Fails open: a missing Yahoo series never aborts the desk run.
 
 from __future__ import annotations
 
+import math
 import time
 from collections.abc import Callable
+from datetime import date, datetime
 from typing import TypeVar
 
+import pandas as pd
 import yfinance as yf
 
+from option_desk.calendar.sessions import NEW_YORK, EquityCloseCutoff, completed_equity_sessions
 from option_desk.chain.quality import classify_market_regime, realized_vol, sma
 from option_desk.i18n import t
-from option_desk.schemas import MarketLabel, MarketRegime
+from option_desk.schemas import DailyCloseCoverage, MarketLabel, MarketRegime
 
 T = TypeVar("T")
 
@@ -50,6 +54,52 @@ def fetch_closes(ticker: str, period: str = "8mo") -> list[float]:
         return _with_retry(_once)
     except Exception:
         return []
+
+
+def _session_closes(hist: pd.DataFrame | None, cutoff: EquityCloseCutoff) -> dict[date, float]:
+    if hist is None or hist.empty or "Close" not in hist or not isinstance(hist.index, pd.DatetimeIndex):
+        return {}
+    closes: dict[date, float] = {}
+    for stamp, value in hist["Close"].items():
+        if pd.isna(stamp):
+            continue
+        # Yahoo daily indices are exchange-local. A naive daily index is already a date label.
+        day = stamp.tz_convert(NEW_YORK).date() if stamp.tzinfo is not None else stamp.date()
+        if not cutoff.includes(day):
+            continue
+        try:
+            price = float(value)
+        except (TypeError, ValueError):
+            continue
+        if price > 0 and math.isfinite(price):
+            closes[day] = price
+    return closes
+
+
+def fetch_completed_closes(ticker: str, *, now: datetime) -> tuple[list[float], DailyCloseCoverage]:
+    """Use only completed US equity sessions; retry once if Yahoo's latest close is missing."""
+    cutoff = completed_equity_sessions(now)
+
+    def load(**window) -> dict[date, float]:
+        try:
+            hist = yf.Ticker(ticker).history(interval="1d", auto_adjust=True, prepost=False, **window)
+        except Exception:
+            return {}
+        return _session_closes(hist, cutoff)
+
+    closes = load(period="8mo")
+    last = max(closes, default=None)
+    if last != cutoff.latest_session:
+        time.sleep(0.7)
+        # Same provider, distinct request window. Keep the original cutoff even across a retry.
+        start = (pd.Timestamp(now.astimezone(NEW_YORK).date()) - pd.DateOffset(months=8)).date()
+        refreshed = load(start=start.isoformat(), end=now)
+        refreshed_last = max(refreshed, default=None)
+        if refreshed_last is not None and (last is None or refreshed_last > last):
+            closes, last = refreshed, refreshed_last
+    return [closes[day] for day in sorted(closes)], DailyCloseCoverage(
+        expected_session=cutoff.latest_session, last_session=last,
+    )
 
 
 def _last(closes: list[float]) -> float | None:

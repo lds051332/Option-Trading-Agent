@@ -202,6 +202,13 @@ class CalendarGate(BaseModel):
     holding_end: date
 
 
+class DailyCloseCoverage(BaseModel):
+    """US exchange session dates for the daily closes applied to ticker metrics."""
+
+    expected_session: date
+    last_session: date | None = None
+
+
 class TickerSnapshot(BaseModel):
     ticker: str
     spot: float
@@ -215,6 +222,7 @@ class TickerSnapshot(BaseModel):
     cost_basis: float | None = None
     iv_context: IvContext | None = None
     trend_context: TrendContext | None = None
+    daily_close_coverage: DailyCloseCoverage | None = None
 
 
 class ScoutedEvent(BaseModel):

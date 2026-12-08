@@ -1,11 +1,11 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import pytest
 
 from option_desk.finch.parse import DeskRequest
 from option_desk.finch.render import render_capabilities, render_run
 from option_desk.replay import iter_replay
-from option_desk.schemas import DeltaBucket, DeskRun, QuoteProvenance, QuoteSource
+from option_desk.schemas import DailyCloseCoverage, DeltaBucket, DeskRun, QuoteProvenance, QuoteSource
 from tests.test_payoff import _spread_snap
 
 
@@ -120,6 +120,23 @@ def test_legacy_quote_does_not_infer_metadata_from_run_timestamp():
     assert "Source: not recorded · Snapshot received: not recorded · Market bid/ask time: not recorded" in text
     assert "Chain fetched" not in text
     assert run.fetched_at.strftime("%Y-%m-%d %H:%M") not in text
+
+
+@pytest.mark.parametrize(
+    ("day", "detail"),
+    [
+        (7, "截至 2026-12-07（美东时间）"),
+        (4, "截至 2026-12-04（美东时间）；数据滞后，最近已收盘交易日为 2026-12-07（美东时间）"),
+        (None, "无可用数据；最近已收盘交易日为 2026-12-07（美东时间）"),
+    ],
+)
+def test_daily_close_coverage_renders_in_chinese(day, detail):
+    run = _run("reduce-risk", "zh")
+    run.snapshots[0].daily_close_coverage = DailyCloseCoverage(
+        expected_session=date(2026, 12, 7), last_session=date(2026, 12, day) if day is not None else None,
+    )
+    text = render_run(run, DeskRequest(tickers=["NVDA"], cash=55_000, language="zh"))
+    assert f"- 趋势及历史波动率（HV）的日收盘数据：{detail}" in text.splitlines()
 
 
 def test_capabilities_mention_both_books_and_limit():
