@@ -8,7 +8,7 @@ import pandas as pd
 import yfinance as yf
 
 from option_desk.chain.greeks import abs_put_delta, call_delta, implied_vol, years_from_dte
-from option_desk.chain.market import fetch_closes
+from option_desk.chain.market import fetch_completed_closes
 from option_desk.chain.quality import build_iv_context, build_trend_context, score_contract
 from option_desk.config import Settings
 from option_desk.i18n import t
@@ -20,6 +20,7 @@ from option_desk.schemas import (
     DeskMode,
     IvSource,
     OptionRight,
+    QuoteProvenance,
     QuoteSource,
     SpreadQuote,
     TickerSnapshot,
@@ -305,6 +306,14 @@ def _row_quote(
     )
 
 
+def _last_trade_at(value: object) -> datetime | None:
+    # yfinance supplies a timezone-aware Timestamp (or NaT). Don't invent a
+    # time or timezone for missing, date-only or naive values.
+    if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
+        return None
+    return value.astimezone(timezone.utc)
+
+
 def load_option_quotes(
     ticker: str,
     spot: float,
@@ -325,6 +334,7 @@ def load_option_quotes(
             chain = _with_retry(lambda exp=expiry_str: instrument.option_chain(exp), attempts=2)
         except Exception:
             continue
+        received_at = datetime.now(timezone.utc).replace(microsecond=0)
         frame = chain.calls if flag == "C" else chain.puts
         if frame is None or frame.empty:
             continue
@@ -333,6 +343,12 @@ def load_option_quotes(
                 ticker, expiry, dte, row, spot, settings, right=flag, as_of=as_of
             )
             if quote is not None:
+                quote.provenance = QuoteProvenance(
+                    provider="Yahoo Finance (yfinance)",
+                    snapshot_received_at=received_at,
+                    # yfinance supplies lastTradeDate, not a timestamp for bid/ask.
+                    last_trade_at=_last_trade_at(row.get("lastTradeDate")),
+                )
                 quotes.append(quote)
     return quotes
 
@@ -512,8 +528,10 @@ def _score_buckets(
     return scored
 
 
-def screen_ticker(ticker: str, as_of: date, settings: Settings) -> TickerSnapshot:
-    fetched_at = datetime.now(timezone.utc)
+def screen_ticker(
+    ticker: str, as_of: date, settings: Settings, *, now: datetime | None = None,
+) -> TickerSnapshot:
+    fetched_at = now if now is not None else datetime.now(timezone.utc)
     notes: list[str] = []
     spot = fetch_spot(ticker)
     mode = DeskMode.CALL if str(settings.desk_mode).lower() == "call" else DeskMode.PUT
@@ -539,7 +557,7 @@ def screen_ticker(ticker: str, as_of: date, settings: Settings) -> TickerSnapsho
     else:
         holding_end = as_of + timedelta(days=settings.max_dte)
 
-    closes = fetch_closes(ticker) if quotes else []
+    closes, coverage = fetch_completed_closes(ticker, now=fetched_at) if quotes else ([], None)
     iv_context = build_iv_context(quotes, spot, closes) if quotes else None
     trend_context = build_trend_context(spot, closes) if closes else None
     if buckets:
@@ -564,4 +582,5 @@ def screen_ticker(ticker: str, as_of: date, settings: Settings) -> TickerSnapsho
         cost_basis=settings.cost_basis if mode is DeskMode.CALL else None,
         iv_context=iv_context,
         trend_context=trend_context,
+        daily_close_coverage=coverage,
     )

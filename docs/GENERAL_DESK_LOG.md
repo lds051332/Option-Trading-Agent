@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | 0 | 多腿内核重构，行为不变 | ✅ 完成（2026-11-22） | `git log --grep "general desk phase 0"` |
 | 1 | 方向性有限风险策略（含 LEAPS Call）+ 观点输入 + 网站 beta | S1–S13 完成；S14 功能通过，11/28 的完整验收组 8/8 符合新标准 ≤30 秒。可提合并评审；11/30 盘前未形成新一组可比样本，未合并 | `general-phase1` |
-| 2 | 中性与波动率策略；Finch 接入 | 未开始 | |
+| 2 | 中性与波动率策略；Finch 接入 | P00 通过，P01–P19 待做 | `general-phase2-base2`（本地标签） |
 | 3 | 多到期日策略和持股保护 | 未开始 | |
 | 4 | 持仓管理多腿化 | 未开始 | |
 
@@ -26,6 +26,44 @@ cd web; npx tsc --noEmit -p .                  # 前端类型检查
 - 比对规则：基线里的每个字段都必须逐值相等；新输出只允许多出 `tests/wheel_baseline.py` 里 `ALLOWED_NEW_KEYS` 白名单中的键（仅允许规格列出的增量字段）。
 - **只有在有意改变 Wheel 行为时才能重录**：`.venv\Scripts\python.exe -m tests.wheel_baseline --write`，并在本日志里写明改了什么、为什么。
 - 新增对外字段时，先把键名加进白名单，不要重录基线。
+
+---
+
+## 阶段 2 · P2-P00 隔离与集成基线（2026-12-12）
+
+- **范围**：隔离工作树 `D:\Work\OptionTradingAgent-phase2`，分支 `general-phase2`。先确认 `origin/main` 为 `61ac04e36ac6dfa496545b9eb25668a5682374b1`，再将该提交合到 `ef0615462ea688169268206087c402e62429327b`，保留双亲。只在隔离目录提交；原工作区 HEAD、暂存区和 16 个文件（12 个已修改、4 个未跟踪，含手册）的 SHA256 复核一致。
+- **合并处理**：[screener.py](../option_desk/chain/screener.py) 同时保留 `OptionRight`、`QuoteProvenance`；[schemas.py](../option_desk/schemas.py) 同时保留 `right` / `provenance` 和 `daily_close_coverage` / `candidates`。保留闭市日线、锁文件、上游回归和 [Call right 断言](../tests/test_screener.py#L219-L228)。General 自身接入上游日线及报价来源留待 P03，未在此关扩大范围。
+- **Wheel 校准**：只给 [比较器](../tests/wheel_baseline.py#L37-L43) 加 `provenance`、`daily_close_coverage` 两个可增键；解析 [冻结 JSON](../tests/golden/wheel_baseline.json) 逐值比对，只移入下表 14 个字符串。复核合并代码生成的结果与移入值一致；未用 `--write`，也未修改结构化腿、价格、盈亏、策略、决策、提示词或网站输出。
+
+下表逐项列出字符串路径及文本差异。旧版均无独立报价来源行；`报价行` 指新增「来源 / 快照接收时间 / 市场报价时间」均未记录，以及中点估算口径。旧脚注为 YFinance/BS 泛称和表中的统一拉取时点；新脚注改为「Delta 为估算，不是交易所 Greek」，旧有损益说明的报告再改为「按各腿所示口径估算」，仍保留持有至到期、不含手续费和提前指派。此差异只来自 `8fe6d36`，并不改动任何结构化时点或价格。
+
+| JSON 路径 | 旧脚注 UTC（2026-09-02） | 新增报价行 | 新脚注含损益说明 |
+| --- | --- | ---: | --- |
+| `render.call_cc_en.finch` | 00:00 | 1 | 是 |
+| `render.call_cc_zh.finch` | 00:00 | 1 | 是 |
+| `render.put_csp_en.finch` | 00:00 | 1 | 是 |
+| `render.put_csp_zh.finch` | 00:00 | 1 | 是 |
+| `render.put_spread_en.finch` | 00:00 | 2，空头和多头 | 是 |
+| `render.put_spread_zh.finch` | 00:00 | 2，空头和多头 | 是 |
+| `render.put_two_bucket_en.finch` | 00:00 | 2，各档一行 | 是 |
+| `render.put_two_bucket_zh.finch` | 00:00 | 2，各档一行 | 是 |
+| `replay.hard-gate_en.finch` | 14:30 | 2 | 否 |
+| `replay.hard-gate_zh.finch` | 14:30 | 2 | 否 |
+| `replay.invented-contract_en.finch` | 14:30 | 2 | 否 |
+| `replay.invented-contract_zh.finch` | 14:30 | 2 | 否 |
+| `replay.reduce-risk_en.finch` | 14:30 | 2 | 是 |
+| `replay.reduce-risk_zh.finch` | 14:30 | 2 | 是 |
+
+价差的新增多头报价为已有结构化合约 `NVDA-2026-09-11-P-150` 的 `0.20/0.30`，不是更改旧值。
+
+| 冻结文件 | 工作树 SHA256 | Git blob |
+| --- | --- | --- |
+| [比较器](../tests/wheel_baseline.py) | `b8615554c6767d2991c156f419befc0d0f25cce78cf6501d5b349b50ec325d2f` | `f87db99badda75441382ac0945177a6dfd8db6a0` |
+| [基线 JSON](../tests/golden/wheel_baseline.json) | `25908d9c1e4260b5f1581d9d96063da8cb52ad06a63ad4ac05a3e1de6a6cd17f` | `320dd3612c6f576a297ff723300af4dc924f2a68` |
+
+- **环境**：独立锁文件安装（CPython 3.14.3）；隔离模式导入路径也指向新工作树。临时 SQLite，关闭共享新闻缓存，无业务 `.env`。
+- **验收**：目标回归 91 项通过；G0 全量 537 项通过（Starlette 依赖弃用警告 1 条）、Wheel `baseline matches`、`npx --no-install tsc --noEmit -p .` 通过。首次全量运行的 `--basetemp` 缺父目录，创建隔离父目录后重跑通过，未改测试。`npm ci` 成功并提示现有依赖树有 2 项高危审计报告；本关保留锁文件，发布前需审查。未跑 G1、未启动服务、未推送或部署。
+- **交接**：`git rev-parse general-phase2-base2` 定位 P2-P00 的 `BASE2` 双亲提交。下一步 P01 冻结离线行情和独立手算反例，并补录 P00 的确切提交哈希。
 
 ---
 

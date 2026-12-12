@@ -1,7 +1,10 @@
 from datetime import date, datetime, timezone
+from types import SimpleNamespace
 
 import pandas as pd
+import pytest
 
+from option_desk.chain import screener
 from option_desk.chain.greeks import call_price
 from option_desk.chain.screener import (
     _quality_notes,
@@ -166,6 +169,43 @@ def _last_row(**overrides):
     }
     row.update(overrides)
     return pd.Series(row)
+
+
+@pytest.mark.parametrize("right", ["P", "C"])
+def test_load_option_quotes_preserves_source_and_separate_times(monkeypatch, right):
+    trade = pd.Timestamp("2026-09-11T09:30:12-04:00")
+    side = "puts" if right == "P" else "calls"
+    received_after = {}
+
+    class Instrument:
+        options = ("2026-09-16", "2026-09-18")
+
+        def option_chain(self, expiry):
+            frame = pd.DataFrame([
+                _last_row(bid=0.95, ask=1.05, impliedVolatility=0.4, lastTradeDate=trade),
+                _last_row(strike=102.0, bid=0.95, ask=1.05, impliedVolatility=0.4, lastTradeDate=pd.NaT),
+            ])
+            received_after[date.fromisoformat(expiry)] = datetime.now(timezone.utc).replace(microsecond=0)
+            return SimpleNamespace(**{side: frame})
+
+    monkeypatch.setattr(screener.yf, "Ticker", lambda _: Instrument())
+    quotes = screener.load_option_quotes("NVDA", 100.0, date(2026, 9, 11), Settings(), right=right)
+    finished_at = datetime.now(timezone.utc)
+
+    assert len(quotes) == 4
+    for quote in quotes:
+        meta = quote.provenance
+        assert meta is not None
+        assert meta.provider == "Yahoo Finance (yfinance)"
+        assert meta.snapshot_received_at.tzinfo is timezone.utc
+        assert received_after[quote.expiry] <= meta.snapshot_received_at <= finished_at
+        assert meta.snapshot_received_at.microsecond == 0
+        assert meta.market_quote_at is None
+        expected_trade = datetime(2026, 9, 11, 13, 30, 12, tzinfo=timezone.utc) if quote.strike == 103 else None
+        assert meta.last_trade_at == expected_trade
+        assert ContractQuote.model_validate_json(quote.model_dump_json()) == quote
+    for expiry in received_after:
+        assert len({q.provenance.snapshot_received_at for q in quotes if q.expiry == expiry}) == 1
 
 
 def test_row_quote_accepts_last_print_when_nbbo_missing():

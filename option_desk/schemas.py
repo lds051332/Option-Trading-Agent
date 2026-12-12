@@ -4,7 +4,7 @@ from datetime import date, datetime
 from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 
 
 class DeltaBucket(str, Enum):
@@ -127,6 +127,13 @@ class EventMechanism(str, Enum):
     NOISE = "noise"
 
 
+class QuoteProvenance(BaseModel):
+    provider: str
+    snapshot_received_at: AwareDatetime
+    market_quote_at: AwareDatetime | None = None
+    last_trade_at: AwareDatetime | None = None
+
+
 class ContractQuote(BaseModel):
     contract_id: str
     ticker: str
@@ -146,6 +153,7 @@ class ContractQuote(BaseModel):
     iv_source: IvSource = IvSource.CHAIN
     # None on quotes recorded before the field existed; the desk mode then implies it.
     right: OptionRight | None = None
+    provenance: QuoteProvenance | None = None
 
 
 class SpreadQuote(BaseModel):
@@ -311,6 +319,13 @@ class CalendarGate(BaseModel):
     holding_end: date
 
 
+class DailyCloseCoverage(BaseModel):
+    """US exchange session dates for the daily closes applied to ticker metrics."""
+
+    expected_session: date
+    last_session: date | None = None
+
+
 class TickerSnapshot(BaseModel):
     ticker: str
     spot: float
@@ -324,6 +339,7 @@ class TickerSnapshot(BaseModel):
     cost_basis: float | None = None
     iv_context: IvContext | None = None
     trend_context: TrendContext | None = None
+    daily_close_coverage: DailyCloseCoverage | None = None
     candidates: list[StrategyCandidate] = Field(default_factory=list)
 
 
