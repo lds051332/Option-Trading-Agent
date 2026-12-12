@@ -63,7 +63,16 @@ cd web; npx tsc --noEmit -p .                  # 前端类型检查
 
 - **环境**：独立锁文件安装（CPython 3.14.3）；隔离模式导入路径也指向新工作树。临时 SQLite，关闭共享新闻缓存，无业务 `.env`。
 - **验收**：目标回归 91 项通过；G0 全量 537 项通过（Starlette 依赖弃用警告 1 条）、Wheel `baseline matches`、`npx --no-install tsc --noEmit -p .` 通过。首次全量运行的 `--basetemp` 缺父目录，创建隔离父目录后重跑通过，未改测试。`npm ci` 成功并提示现有依赖树有 2 项高危审计报告；本关保留锁文件，发布前需审查。未跑 G1、未启动服务、未推送或部署。
-- **交接**：`git rev-parse general-phase2-base2` 定位 P2-P00 的 `BASE2` 双亲提交。下一步 P01 冻结离线行情和独立手算反例，并补录 P00 的确切提交哈希。
+- **交接**：P2-P00 的 `BASE2` 双亲提交为 `fe2b3dc1f2957da9a39f53d4f3f96e02221005bd`，本地标签 `general-phase2-base2`。下一步为 P01。
+
+## 阶段 2 · P2-P01 离线测试向量与兼容性（2026-12-12）
+
+- **结果 / 提交**：P01 通过；提交标题 `test(general): P2-P01 freeze offline vectors and legacy contracts`，父提交为 `BASE2`。只新增测试数据、自动化回归及交接记录；不修改业务代码、锁文件或 Wheel 两份冻结文件。确切哈希由 P02 日志补录。
+- **固定输入及反例**：[测试向量](../tests/phase2_general_vectors.py) 固定纽约交易日、跨 UTC 日期的接收时点、双侧价格/IV、五档历史、两个财报来源、新闻及假模型回复。列出 11 种策略 × 四观点 × 五档 IV 的有序准入预期，以及低 IV 不卖、高 IV 不买、点名不得替换的预期原因；同日财报到期、错腿、缺翼、报价质量、恰够一组或差一分和封顶等反例留给对应步骤。
+- **独立验算**：[引擎用例](../tests/test_phase2_general_vectors.py) 用 5 组手算值比较既有通用引擎的到期折点、两根及邻域、零价与右尾、净额、最大盈亏、POP 和两组 Greeks；不等翼铁鹰单组最大亏损 `$560`，买跨式的上涨盈利无上限、整组最大亏损 `$620`。不把引擎可计算当作策略已可开仓；原七种继续执行既有模板、期限、四次重建和准入回归。
+- **原行为**：[Finch 旧解析](../tests/test_phase2_legacy_contract.py) 新增 7 项，包括裸标的、弱提示、CSP 优先、备兑和补参；旧 Finch 输出继续逐值匹配 Wheel 基线。[历史 v2 缓存](../web/tests/runCache.test.cjs) 验证三模式、双语隔离、旧字段、已完成快照、坏记录和残留目标价，不用当前版本先写再读。运行方式：在 `web` 执行 `node --test tests/runCache.test.cjs`。
+- **验收**：158 项 Python 针对性回归、5 项 Node 缓存测试；G0 全量 **564** 项通过（既有 Starlette 弃用警告 1 条），Wheel `baseline matches`，`npx --no-install tsc --noEmit -p .` 通过。外部 Python socket 审计未发现外连；首次把 loopback 一并拦截导致 Windows asyncio 的本地 `socketpair()` 检查失败，仅修正验收命令重跑，未改测试。Wheel 两个 SHA256 同 P00；原工作区与 P00 指纹一致。
+- **限制 / 下一步**：未做浏览器交互或真实行情验收。新策略的准入、阻断、选期、定张和端到端行为还未实现；对应步骤才启用新反例测试，不留下失败或 xfail 来假装完成。下一步 [P02 公共校验与可往返的数据模型](GENERAL_DESK_PHASE2.md#p02公共校验与可往返的数据模型)。
 
 ---
 

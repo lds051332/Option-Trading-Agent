@@ -1,0 +1,114 @@
+// Run from web: node --test tests/runCache.test.cjs (uses the installed TypeScript, no browser or network).
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const { mkdtempSync, realpathSync, rmSync } = require('node:fs');
+const { tmpdir } = require('node:os');
+const { basename, dirname, join, resolve } = require('node:path');
+const { test, before, beforeEach, after } = require('node:test');
+
+const root = resolve(__dirname, '..');
+const temp = realpathSync(tmpdir());
+let out, cache, storage;
+
+before(() => {
+  out = mkdtempSync(join(temp, 'option-desk-cache-'));
+  execFileSync(process.execPath, [require.resolve('typescript/bin/tsc'),
+    '--module', 'commonjs', '--target', 'es2022', '--skipLibCheck', '--strict',
+    '--outDir', out, 'src/runCache.ts'], { cwd: root, stdio: 'inherit' });
+  cache = require(join(out, 'runCache.js'));
+});
+
+beforeEach(() => {
+  storage = new Map();
+  globalThis.window = {
+    localStorage: {
+      getItem: key => storage.get(key) ?? null,
+      setItem: (key, value) => storage.set(key, value),
+      removeItem: key => storage.delete(key),
+    },
+  };
+});
+
+after(() => {
+  delete globalThis.window;
+  if (out && dirname(out) === temp && basename(out).startsWith('option-desk-cache-') && realpathSync(out) === out) {
+    rmSync(out, { recursive: true, force: true });
+  }
+});
+
+const running = { id: 'news', type: 'news', status: 'running', message: 'Waiting' };
+const savedAt = '2026-12-01T20:00:00.000Z';
+const completed = (ticker, mode) => [
+  { id: `screen:${ticker}`, ticker, type: 'screen', status: 'done', message: 'Screened',
+    snapshot: { ticker, mode, spot: 100, as_of: '2026-12-01', fetched_at: savedAt, buckets: {},
+      candidates: [], notes: [], calendar: { ticker, hard_skip: false, hard_reasons: [],
+        earnings_dates: [], fomc_dates: [], soft_macros: [], holding_start: '2026-12-01', holding_end: '2027-01-05' } } },
+  { id: 'desk', type: 'desk', status: 'done', message: 'Decision ready', warnings: [],
+    desk: { decisions: [{ ticker, action: 'SKIP', structure: null, delta_bucket: null, contract_id: null,
+      candidate_id: null, assignment_ok: true, why: 'No eligible option quotes.', premium_tradeoff: null, payoff: null }],
+      portfolio_note: '', used_llm: false } },
+];
+const oldSteps = (ticker, mode) => [running, ...completed(ticker, mode)];
+const generalKey = 'option-desk:last-run:v2:general:en';
+const putKey = 'option-desk:last-run:v2:put:en';
+const callKey = 'option-desk:last-run:v2:call:zh';
+const oldGeneral = {
+  v: 2, mode: 'general', language: 'en', tickers: ['NVDA'], direction: 'bullish',
+  cash: 50_000, riskBudget: 2000, targetPrice: 150, userPrompt: null, error: null,
+  steps: oldSteps('NVDA', 'general'), savedAt,
+};
+const oldPut = {
+  v: 2, mode: 'put', language: 'en', ticker: 'AMD', delta: .2, cash: 20_000,
+  shares: 0, costBasis: 0, userPrompt: null, error: null, steps: oldSteps('AMD', 'put'), savedAt,
+};
+const oldCall = { ...oldPut, mode: 'call', language: 'zh', ticker: 'AAPL', shares: 100, costBasis: 175,
+  steps: oldSteps('AAPL', 'call') };
+const seed = (key, record) => storage.set(key, JSON.stringify(record));
+
+test('pre-P2 General v2 input and completed timeline survive restore', () => {
+  seed(generalKey, oldGeneral);
+  const restored = cache.loadGeneralCachedRun('en');
+  assert.ok(restored);
+  // Future optional fields may be defaulted on a valid legacy record; compare the old fields only.
+  for (const [key, value] of Object.entries(oldGeneral)) {
+    assert.deepEqual(restored[key], key === 'steps' ? completed('NVDA', 'general') : value);
+  }
+  assert.equal(cache.loadGeneralCachedRun('zh'), null);
+  assert.equal(cache.loadCachedRun('put', 'en'), null);
+});
+
+test('legacy Wheel v2 Put and Call restore separately and keep their inputs', () => {
+  seed(putKey, oldPut);
+  seed(callKey, oldCall);
+  assert.deepEqual(cache.loadCachedRun('put', 'en'), { ...oldPut, steps: completed('AMD', 'put') });
+  assert.deepEqual(cache.loadCachedRun('call', 'zh'), { ...oldCall, steps: completed('AAPL', 'call') });
+  assert.equal(cache.loadCachedRun('call', 'en'), null);
+  assert.equal(cache.loadCachedRun('put', 'zh'), null);
+  assert.equal(cache.loadGeneralCachedRun('en'), null);
+});
+
+test('a payload in the wrong v2 mode or language slot is not restored', () => {
+  seed(putKey, oldCall);
+  seed(generalKey, { ...oldGeneral, language: 'zh' });
+  assert.equal(cache.loadCachedRun('put', 'en'), null);
+  assert.equal(cache.loadGeneralCachedRun('en'), null);
+  seed(generalKey, oldPut);
+  assert.equal(cache.loadGeneralCachedRun('en'), null);
+});
+
+test('an inconsistent General target discards only that General record', () => {
+  seed(generalKey, { ...oldGeneral, tickers: ['NVDA', 'AMD'] });
+  seed(putKey, oldPut);
+  seed(callKey, oldCall);
+  assert.equal(cache.loadGeneralCachedRun('en'), null);
+  assert.equal(storage.has(generalKey), false);
+  assert.deepEqual(cache.loadCachedRun('put', 'en'), { ...oldPut, steps: completed('AMD', 'put') });
+  assert.deepEqual(cache.loadCachedRun('call', 'zh'), { ...oldCall, steps: completed('AAPL', 'call') });
+});
+
+test('corrupt or entirely unfinished old cache is not displayed', () => {
+  storage.set(generalKey, '{unparseable');
+  seed(putKey, { ...oldPut, steps: [running] });
+  assert.equal(cache.loadGeneralCachedRun('en'), null);
+  assert.equal(cache.loadCachedRun('put', 'en'), null);
+});
