@@ -1,11 +1,11 @@
-"""Phase 1 strategy parameters. Delta targets use absolute delta for both rights."""
+"""General strategy parameters. Delta targets use absolute delta for both rights."""
 
 from dataclasses import dataclass
 from typing import Literal
 
 from option_desk.schemas import OptionRight, StrategyKind, Variant, ViewDirection
 
-Family = Literal["credit", "debit", "long"]
+Family = Literal["credit", "debit", "long", "iron", "long_vol"]
 
 
 @dataclass(frozen=True)
@@ -55,3 +55,40 @@ MAX_WING_SPREAD_PCT = 0.35
 MAX_CONTRACTS = 50
 MAX_CANDIDATES_PER_TICKER = 6
 MAX_GENERAL_TICKERS = 3
+
+
+@dataclass(frozen=True)
+class TwoSidedProfile:
+    kind: StrategyKind
+    family: Literal["iron", "long_vol"]
+    direction: ViewDirection
+    min_dte: int = 21
+    max_dte: int = 60
+    target_dte: int = 35
+    primary: LegTarget | None = None  # None means a common ATM strike.
+
+
+TWO_SIDED = {
+    profile.kind: profile for profile in (
+        TwoSidedProfile(_K.IRON_CONDOR, "iron", ViewDirection.NEUTRAL, primary=LegTarget(.20, .06)),
+        TwoSidedProfile(_K.IRON_BUTTERFLY, "iron", ViewDirection.NEUTRAL),
+        TwoSidedProfile(_K.LONG_STRADDLE, "long_vol", ViewDirection.VOLATILE),
+        TwoSidedProfile(_K.LONG_STRANGLE, "long_vol", ViewDirection.VOLATILE, primary=LegTarget(.25, .08)),
+    )
+}
+
+
+def is_two_sided(direction: ViewDirection) -> bool:
+    return direction in (ViewDirection.NEUTRAL, ViewDirection.VOLATILE)
+
+
+def family_of(kind: StrategyKind) -> Family:
+    return (TWO_SIDED.get(kind) or PROFILES[kind]).family
+
+
+def is_short_premium(kind: StrategyKind) -> bool:
+    return family_of(kind) in ("credit", "iron")
+
+
+def is_spread(kind: StrategyKind) -> bool:
+    return family_of(kind) in ("credit", "debit", "iron")

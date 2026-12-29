@@ -4,7 +4,7 @@ import pytest
 
 from option_desk.calendar.gates import load_macro_dates
 from option_desk.general.eligibility import candidate_gate, eligible_kinds, family_of
-from option_desk.general.profiles import PROFILES
+from option_desk.general.profiles import PROFILES, TWO_SIDED
 from option_desk.schemas import CalendarGate, IvRegime, SoftMacroEvent, StrategyKind as K, ViewDirection
 
 
@@ -29,7 +29,7 @@ def test_only_limited_risk_kinds_are_enabled():
                              K.BULL_PUT_SPREAD, K.BEAR_CALL_SPREAD}
     for direction in ViewDirection:
         for regime in IvRegime:
-            assert set(eligible_kinds(direction, regime)) <= PROFILES.keys()
+            assert set(eligible_kinds(direction, regime)) <= (PROFILES.keys() | TWO_SIDED.keys())
 
 
 def gate(kind, start, end, **events):

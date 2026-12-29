@@ -5,6 +5,7 @@ from math import isclose, isfinite
 
 from option_desk.chain.screener import select_bucket
 from option_desk.config import Settings
+from option_desk.general.books import _positive, _tradable
 from option_desk.general.profiles import (
     CREDIT_WING_PCT, MAX_CONTRACTS, MAX_LEG_SPREAD_PCT, MAX_WING_SPREAD_PCT,
     PROFILES, TemplateProfile,
@@ -15,22 +16,6 @@ from option_desk.schemas import (
     StrategyCandidate, StrategyKind, TradeView, Variant,
 )
 from option_desk.strategy import engine
-
-
-def _positive(x: float | None) -> bool:
-    return x is not None and isfinite(x) and x > 0
-
-
-def _tradable(q: ContractQuote, spread_limit: float) -> bool:
-    if q.quote_source != QuoteSource.NBBO or not all(_positive(v) for v in (q.bid, q.ask, q.mid, q.strike, q.iv)):
-        return False
-    if q.ask < q.bid or not 0 <= q.delta <= 1 or not 0 <= q.spread_pct <= spread_limit:
-        return False
-    # _row_quote stores the midpoint and relative spread rounded to four decimals.
-    # Recheck the unrounded book: a crossed or wide market isn't fixed by its metadata.
-    midpoint = q.bid + (q.ask - q.bid) / 2
-    return (isclose(q.mid, midpoint, rel_tol=1e-12, abs_tol=0.0000500001)
-            and (q.ask - q.bid) / midpoint <= spread_limit + 1e-12)
 
 
 def _legs_for_variant(

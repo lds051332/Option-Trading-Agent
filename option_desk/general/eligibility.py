@@ -2,9 +2,9 @@
 
 from datetime import date
 
-from option_desk.general.profiles import PROFILES, Family
+from option_desk.general.profiles import family_of, is_two_sided
 from option_desk.i18n import normalize_lang
-from option_desk.schemas import CalendarGate, IvRegime, StrategyKind, ViewDirection
+from option_desk.schemas import CalendarGate, IvRegime, TradeView, StrategyKind, ViewDirection
 
 _K = StrategyKind
 _PREFERENCES = {
@@ -18,16 +18,37 @@ _PREFERENCES = {
         IvRegime.NORMAL: (_K.BEAR_PUT_SPREAD, _K.BEAR_CALL_SPREAD),
         IvRegime.HIGH: (_K.BEAR_CALL_SPREAD, _K.BEAR_PUT_SPREAD),
     },
+    ViewDirection.NEUTRAL: {
+        IvRegime.NORMAL: (_K.IRON_CONDOR,),
+        IvRegime.HIGH: (_K.IRON_CONDOR, _K.IRON_BUTTERFLY),
+        IvRegime.UNKNOWN: (_K.IRON_CONDOR,),
+    },
+    ViewDirection.VOLATILE: {
+        IvRegime.LOW: (_K.LONG_STRADDLE, _K.LONG_STRANGLE),
+        IvRegime.NORMAL: (_K.LONG_STRANGLE,),
+        IvRegime.UNKNOWN: (_K.LONG_STRANGLE,),
+    },
 }
 
 
-def family_of(kind: StrategyKind) -> Family:
-    return PROFILES[kind].family
+def eligible_kinds(direction: ViewDirection, regime: IvRegime,
+                   requested_kind: StrategyKind | None = None) -> tuple[StrategyKind, ...]:
+    bucket = IvRegime.HIGH if regime == IvRegime.RICH else regime
+    if bucket == IvRegime.UNKNOWN and not is_two_sided(direction):
+        bucket = IvRegime.NORMAL
+    kinds = _PREFERENCES.get(direction, {}).get(bucket, ())
+    return tuple(k for k in kinds if requested_kind is None or requested_kind == k)
 
 
-def eligible_kinds(direction: ViewDirection, regime: IvRegime) -> tuple[StrategyKind, ...]:
-    bucket = {IvRegime.UNKNOWN: IvRegime.NORMAL, IvRegime.RICH: IvRegime.HIGH}.get(regime, regime)
-    return _PREFERENCES.get(direction, {}).get(bucket, ())
+def exclusion_reason(view: TradeView, regime: IvRegime, lang: str) -> str:
+    if not eligible_kinds(view.direction, regime):
+        if view.direction == ViewDirection.NEUTRAL:
+            return _L(lang, "Low IV does not support selling volatility.", "低 IV 不卖波动，暂不支持日历价差。")
+        return _L(lang, "High IV makes buying volatility too expensive.", "IV 偏高，买波动成本过高。")
+    if view.requested_kind and not eligible_kinds(view.direction, regime, view.requested_kind):
+        name = view.requested_kind.value
+        return _L(lang, f"{name} excluded by IV. No substitution.", f"当前 IV 不允许 {name}，不替换策略。")
+    return ""
 
 
 def _L(lang: str, en: str, zh: str) -> str:

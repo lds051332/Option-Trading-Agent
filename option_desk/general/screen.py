@@ -9,7 +9,7 @@ from option_desk.chain.quality import build_iv_context, build_trend_context
 from option_desk.chain.screener import fetch_spot
 from option_desk.config import Settings
 from option_desk.general.chain import chain_session, list_expiries, load_both_sides, pick_expiry
-from option_desk.general.eligibility import candidate_gate, eligible_kinds
+from option_desk.general.eligibility import candidate_gate, eligible_kinds, exclusion_reason
 from option_desk.general.profiles import MAX_CANDIDATES_PER_TICKER, PROFILES
 from option_desk.general.score import score_strategy
 from option_desk.general.templates import build_template_candidates
@@ -38,7 +38,10 @@ def assemble_general_snapshot(
     if iv is None or iv.regime is IvRegime.UNKNOWN:
         notes.append("近月 IV/HV 数据不足，采用正常 IV 的策略顺序。" if lang == "zh" else
                      "Near-term IV/HV unavailable; using normal-IV strategy order.")
-    for kind in eligible_kinds(view.direction, iv.regime if iv else IvRegime.UNKNOWN):
+    regime = iv.regime if iv else IvRegime.UNKNOWN
+    for kind in eligible_kinds(view.direction, regime, view.requested_kind):
+        if kind not in PROFILES:
+            continue
         exp = pick_expiry(dates, as_of, PROFILES[kind])
         if exp is None or not quotes_by_expiry[exp]:
             notes.append(f"{kind.value}：窗口内无可用到期日或报价。" if lang == "zh" else
@@ -55,6 +58,8 @@ def assemble_general_snapshot(
                                    iv_hv_ratio=iv.iv_hv_ratio if iv else None, closes=closes)
             candidates.append(candidate.model_copy(update={"blocked_reasons": blocked, "warnings": warnings,
                                                           "strategy_score": score}))
+    if reason := exclusion_reason(view, regime, lang):
+        notes.append(reason)
     if not candidates and not notes:
         notes.append(t(lang, "note_general_no_legs"))
     return TickerSnapshot(
@@ -89,7 +94,10 @@ def screen_general(ticker: str, as_of: date, settings: Settings, view: TradeView
     anchor = _anchor(dates, as_of)
     load(anchor)
     iv = build_iv_context(cache[anchor] if anchor else [], spot, closes)
-    for kind in eligible_kinds(view.direction, iv.regime if iv else IvRegime.UNKNOWN):
+    regime = iv.regime if iv else IvRegime.UNKNOWN
+    for kind in eligible_kinds(view.direction, regime, view.requested_kind):
+        if kind not in PROFILES:
+            continue
         load(pick_expiry(dates, as_of, PROFILES[kind]))
     holding_end = max(cache, default=as_of)
     if cache and any(cache.values()):

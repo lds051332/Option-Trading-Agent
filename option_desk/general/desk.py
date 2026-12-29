@@ -157,7 +157,7 @@ def _pick(
     if veto:
         return _skip(snap.ticker, _news_error(veto, lang))
     spread_only = next((e for e in relevant if e.action == EventAction.SPREAD_ONLY), None)
-    kinds = list(eligible_kinds(view.direction, _regime(snap)))
+    kinds = list(eligible_kinds(view.direction, _regime(snap), view.requested_kind))
     candidates = [c for c in snap.candidates if c.kind in kinds]
     if not candidates:
         why = _L(lang, "No eligible candidates.", "没有符合条件的候选。")
@@ -237,7 +237,7 @@ def _open_error(
 ) -> str | None:
     if candidate.blocked_reasons:
         return "; ".join(candidate.blocked_reasons)
-    if candidate.kind not in eligible_kinds(view.direction, _regime(snap)):
+    if candidate.kind not in eligible_kinds(view.direction, _regime(snap), view.requested_kind):
         return _L(lang, "Open rejected: strategy is not eligible for this direction and IV regime.",
                   "已拒绝开仓：策略不符合这个方向和 IV 水平。")
     relevant = _events_for(snap.ticker, events)
