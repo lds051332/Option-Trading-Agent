@@ -143,7 +143,7 @@ def iter_general_desk(tickers: list[str], as_of: date | None, settings: Settings
     events = []
     windows = {}
     for snap in snapshots:
-        expiries = eligible_expiries(snap, view)
+        expiries = eligible_expiries(snap, view, len(tickers))
         if expiries:
             windows[snap.ticker] = expiries
     names = list(windows)
@@ -171,7 +171,8 @@ def iter_general_desk(tickers: list[str], as_of: date | None, settings: Settings
         )
 
     yield stream_event("desk_started", message=t(lang, "pipe_general_desk_started" if names else "pipe_general_empty"))
-    traced = trace_general_desk(snapshots, events, view, settings, llm if names else None, market)
+    traced = trace_general_desk(snapshots, events, view, settings, llm if names else None, market,
+                                n_tickers=len(tickers))
     desk = traced.output
     decisions = {d.ticker: d for d in desk.decisions}
     decisions.update(missing_data)

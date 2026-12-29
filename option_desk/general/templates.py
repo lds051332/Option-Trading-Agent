@@ -59,7 +59,7 @@ def _legs_for_variant(
 
 def build_template_candidates(
     *, ticker: str, spot: float, view: TradeView, kind: StrategyKind,
-    quotes: list[ContractQuote], per_ticker_budget: float, settings: Settings,
+    quotes: list[ContractQuote], per_ticker_budget: Decimal | float, settings: Settings,
     as_of: date | None = None, expiry: date | None = None,
 ) -> tuple[list[StrategyCandidate], list[str]]:
     profile = PROFILES[kind]
@@ -120,7 +120,7 @@ def build_template_candidates(
                              f"1 {kind.value} contract (max loss ${one.max_loss:,.2f}; capital ${unit_capital:,.2f}).")
             continue
         sized = engine.build_candidate(**build_args, contracts=contracts, capital_required=unit_capital * contracts)
-        if not _positive(sized.max_loss) or sized.max_loss > per_ticker_budget:
+        if not _positive(sized.max_loss) or Decimal(str(sized.max_loss)) > Decimal(str(per_ticker_budget)):
             continue
         if profile.family == "credit":
             sized.capital_required = sized.max_loss

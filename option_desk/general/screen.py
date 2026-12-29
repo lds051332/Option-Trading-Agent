@@ -1,6 +1,7 @@
 """Assemble a deterministic candidate snapshot; the network boundary is screen_general."""
 
 from datetime import date, datetime, time, timezone
+from decimal import Decimal
 from math import isfinite
 
 from option_desk.calendar.gates import evaluate_calendar
@@ -75,7 +76,8 @@ def assemble_general_snapshot(
             continue
         variants, skipped = build_template_candidates(
             ticker=ticker, spot=spot, view=view, kind=kind, quotes=quotes_by_expiry[exp],
-            per_ticker_budget=view.risk_budget/n_tickers, settings=settings, as_of=as_of, expiry=exp,
+            per_ticker_budget=Decimal(str(view.risk_budget)) / n_tickers,
+            settings=settings, as_of=as_of, expiry=exp,
         )
         notes.extend(skipped)
         for candidate in variants:

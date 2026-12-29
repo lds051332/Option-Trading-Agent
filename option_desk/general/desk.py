@@ -118,13 +118,17 @@ def _sizing_error(candidate: StrategyCandidate, lang: str) -> str | None:
 class _Allocation:
     """Accumulate only accepted positions; compare exact dollar totals at the cap."""
 
-    def __init__(self, view: TradeView):
+    def __init__(self, view: TradeView, n_tickers: int = 1):
         # A deserialized or model_copy(update=...) view must not turn an invalid cap into unlimited cash.
         self.cash = Decimal(str(view.cash)) if _positive(view.cash) else Decimal(0)
         self.budget = Decimal(str(view.risk_budget)) if _positive(view.risk_budget) else Decimal(0)
 
+        # Keep the original slice even if another ticker failed before screening completed.
+        self.per_ticker = self.budget / max(1, n_tickers)
+
     def fits(self, c: StrategyCandidate) -> bool:
-        return Decimal(str(c.capital_required)) <= self.cash and Decimal(str(c.max_loss)) <= self.budget
+        return (Decimal(str(c.capital_required)) <= self.cash
+                and Decimal(str(c.max_loss)) <= min(self.per_ticker, self.budget))
 
     def spend(self, c: StrategyCandidate) -> None:
         self.cash -= Decimal(str(c.capital_required))
@@ -234,9 +238,9 @@ def _pick(
 
 def heuristic_general_desk(
     snapshots: list[TickerSnapshot], events: list[ScoutedEvent], view: TradeView,
-    lang: str = "en", market: MarketRegime | None = None,
+    lang: str = "en", market: MarketRegime | None = None, *, n_tickers: int = 0,
 ) -> DeskOutput:
-    remaining = _Allocation(view)
+    remaining = _Allocation(view, max(n_tickers, len(snapshots)))
     return DeskOutput(
         decisions=[_pick(snap, events, view, lang, market, remaining) for snap in snapshots],
         portfolio_note=_L(lang, "Rule-based decision (no model call).", "启发式规则决策（未调用模型）。"),
@@ -302,20 +306,21 @@ def _open_error(
     return None if remaining is None or remaining.fits(candidate) else _budget_error(lang)
 
 
-def eligible_expiries(snap: TickerSnapshot, view: TradeView) -> list:
+def eligible_expiries(snap: TickerSnapshot, view: TradeView, n_tickers: int = 1) -> list:
     """Only independently verified, fundable candidates need scouting."""
-    remaining = _Allocation(view)
+    remaining = _Allocation(view, n_tickers)
     return sorted({c.legs[0].quote.expiry for c in snap.candidates
                    if not _open_error(snap, c, [], view, remaining, "en")})
 
 
 def enforce_general_rules(
     output: DeskOutput, snapshots: list[TickerSnapshot], events: list[ScoutedEvent], view: TradeView,
-    lang: str = "en", market: MarketRegime | None = None,
+    lang: str = "en", market: MarketRegime | None = None, *, n_tickers: int = 0,
 ) -> DeskOutput:
     """Stamp candidate facts, never model-proposed economics. Allocation follows proposal order."""
     by_ticker = {s.ticker: s for s in snapshots}
-    remaining = _Allocation(view)
+    n_tickers = max(n_tickers, len(snapshots))
+    remaining = _Allocation(view, n_tickers)
     seen: set[str] = set()
     cleaned = []
     for d in output.decisions:
@@ -329,7 +334,7 @@ def enforce_general_rules(
         if d.action == DeskAction.SKIP:
             why = d.why
             if output.used_llm:
-                fallback = _pick(snap, events, view, lang, market, _Allocation(view))
+                fallback = _pick(snap, events, view, lang, market, _Allocation(view, n_tickers))
                 why = fallback.why if fallback.action == DeskAction.SKIP else _L(
                     lang, "Model did not select a trade. ", "模型未选择交易。") + ("" if is_two_sided(view.direction) else d.why)
             cleaned.append(_skip(d.ticker, why))
@@ -493,11 +498,11 @@ def general_prompt(
 
 def trace_general_desk(
     snapshots: list[TickerSnapshot], events: list[ScoutedEvent], view: TradeView, settings: Settings,
-    llm, market: MarketRegime | None = None,
+    llm, market: MarketRegime | None = None, *, n_tickers: int = 0,
 ) -> DeskTrace:
     lang = settings.output_language
     if llm is None:
-        proposal = heuristic_general_desk(snapshots, events, view, lang, market)
+        proposal = heuristic_general_desk(snapshots, events, view, lang, market, n_tickers=n_tickers)
         call = ModelCall(method="heuristic")
     else:
         started = time.perf_counter()
@@ -517,12 +522,12 @@ def trace_general_desk(
             # Provider diagnostics may contain request bodies. Never put them in the public trace or saved decision.
             elapsed_ms = (exc.call.elapsed_ms if isinstance(exc, StructuredOutputError)
                           else round((time.perf_counter() - started) * 1000))
-            proposal = heuristic_general_desk(snapshots, events, view, lang, market)
+            proposal = heuristic_general_desk(snapshots, events, view, lang, market, n_tickers=n_tickers)
             proposal.portfolio_note = _L(lang, "Model decision failed; fell back to rule-based logic.", "模型决策失败，已改用启发式规则。")
             call = ModelCall(method="heuristic", elapsed_ms=elapsed_ms, error=proposal.portfolio_note)
         else:
             if call.error:  # Successful structured fallback may still have an earlier provider diagnostic.
                 recovered = _L(lang, "An earlier model attempt failed; the retry succeeded.", "此前模型调用失败，重试已成功。")
                 call = call.model_copy(update={"error": recovered})
-    stamped = enforce_general_rules(proposal, snapshots, events, view, lang, market)
+    stamped = enforce_general_rules(proposal, snapshots, events, view, lang, market, n_tickers=n_tickers)
     return DeskTrace(output=attach_general_payoffs(stamped, snapshots), proposal=proposal, call=call)

@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 
 from option_desk.general.desk import (
-    attach_general_payoffs, enforce_general_rules, general_reduce, heuristic_general_desk,
+    _Allocation, attach_general_payoffs, enforce_general_rules, general_reduce, heuristic_general_desk,
 )
 from option_desk.schemas import (
     CalendarGate, ContractQuote, DeskAction, DeskOutput, EventAction, IvContext, IvRegime,
@@ -162,6 +162,19 @@ def test_respects_both_totals_in_proposal_order_and_does_not_charge_refusals(lim
     snaps = [make_snap(c, ticker=c.ticker, regime=IvRegime.LOW) for c in candidates]
     view = VIEW.model_copy(update={limit: .30})
     expected = [DeskAction.OPEN, DeskAction.SKIP, DeskAction.OPEN, DeskAction.SKIP]
+    # Exercise the original aggregate penny boundary independently of the per-symbol limit.
+    ledger = _Allocation(view)
+    accepted = []
+    for c in candidates:
+        if ledger.fits(c):
+            ledger.spend(c)
+            accepted.append(DeskAction.OPEN)
+        else:
+            accepted.append(DeskAction.SKIP)
+    assert accepted == expected
+    if limit == "risk_budget":
+        # At $0.075 each, only the last $0.01 candidate also fits its own slice.
+        expected = [DeskAction.SKIP, DeskAction.SKIP, DeskAction.SKIP, DeskAction.OPEN]
     ruled = stamp([proposal(c) for c in candidates], snaps[::-1], view=view)
     heuristic = heuristic_general_desk(snaps, [], view)
     for out in (ruled, heuristic):

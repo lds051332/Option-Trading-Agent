@@ -2,7 +2,7 @@
 from decimal import Decimal
 
 from option_desk.finch.render import _quote_attribution
-from option_desk.general.desk import _KIND_ZH, _open_error
+from option_desk.general.desk import _Allocation, _KIND_ZH, _open_error
 from option_desk.schemas import DeskAction, DeskRun, LegSide
 
 
@@ -30,6 +30,7 @@ def render_general_run(run: DeskRun) -> str:
     if view.target_price:
         lines.append(tr("Target ", "目标价 ") + _usd(view.target_price))
     loss = capital = Decimal(0)
+    remaining = _Allocation(view, len(run.desk.decisions))
     for d in run.desk.decisions:
         lines.append("")
         if d.action != DeskAction.OPEN:
@@ -38,10 +39,11 @@ def render_general_run(run: DeskRun) -> str:
         snaps = [s for s in run.snapshots if s.ticker == d.ticker]
         matches = [c for s in snaps for c in s.candidates if c.candidate_id == d.candidate_id and c.ticker == d.ticker]
         if len(snaps) != 1 or len(matches) != 1 or _open_error(
-                snaps[0], matches[0], run.events, view, None, run.language):
+                snaps[0], matches[0], run.events, view, remaining, run.language):
             lines.append(f"{d.ticker} · SKIP · " + tr("Unverified combination.", "无法核实组合。"))
             continue
         c = matches[0]
+        remaining.spend(c)
         loss += Decimal(str(c.max_loss))
         capital += Decimal(str(c.capital_required))
         lines.extend([f"{d.ticker} · OPEN · {d.why}",
