@@ -100,3 +100,17 @@ def test_invalid_cash_correction_must_not_reuse_old_cash(change):
 
 def test_explicit_negative_target_cannot_disappear():
     assert parse_turn("NVDA 看涨 现金5万 预算1000 目标价是-100").errors == ["target_price"]
+
+
+@pytest.mark.parametrize("reply", ["现金为HKD 5000", "现金5000 EUR", "现金JPY 5000", "现金5000 cny"])
+def test_currency_in_supplement_never_replaces_confirmed_ticker(reply):
+    prior = parse_turn("NVDA 看涨 目标价150 风险1000")
+    draft = parse_turn(reply, prior)
+    assert draft.errors == ["cash"]
+    final = parse_turn("5000", draft).request()
+    assert final["tickers"] == ["NVDA"] and final["view"]["target_price"] == 150
+
+
+def test_dollar_tag_distinguishes_explicit_symbol_from_ambiguous_words():
+    assert parse_turn("$BE bullish cash 5000 risk 200").request()["tickers"] == ["BE"]
+    assert parse_turn("BE bullish cash 5000 risk 200").errors == ["tickers"]

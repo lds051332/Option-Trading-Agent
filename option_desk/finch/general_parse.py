@@ -109,7 +109,11 @@ def parse_turn(text: str, previous: Draft | None = None, *, limit=3, extract=Non
             fields["require_earnings"] = True
         draft.pending_earnings = False
 
-    symbols = [s for s in parse._tickers(rest, draft.language) if s not in RESERVED]
+    tagged = {match[1].upper() for match in parse._CASHTAG.finditer(rest)}
+    # Currency codes in a rejected correction must not replace the confirmed
+    # ticker or clear its target. An explicit cashtag can resolve a word collision.
+    symbols = [s for s in parse._tickers(rest, draft.language)
+               if s in tagged or (s not in RESERVED and not re.fullmatch(FOREIGN, s, re.I))]
     if symbols:
         if fields.get("tickers") != symbols:
             forget("target_price")
