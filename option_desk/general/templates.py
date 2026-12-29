@@ -1,7 +1,7 @@
 """Generate executable, finite-risk variants from one ticker's selected expiry."""
 
 from decimal import Decimal
-from math import isclose, isfinite
+from math import isfinite
 
 from option_desk.chain.screener import select_bucket
 from option_desk.config import Settings
@@ -12,7 +12,7 @@ from option_desk.general.profiles import (
 )
 from option_desk.i18n import normalize_lang
 from option_desk.schemas import (
-    ContractQuote, LegSide, OptionLeg, OptionRight, QuoteSource,
+    ContractQuote, LegSide, OptionLeg, OptionRight,
     StrategyCandidate, StrategyKind, TradeView, Variant,
 )
 from option_desk.strategy import engine

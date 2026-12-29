@@ -1,18 +1,17 @@
 """Expiry selection and two-sided option chain access for the general desk."""
 
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import date, datetime, timezone
-import re
 
 import pandas as pd
-
 import yfinance as yf
 
 from option_desk.chain.screener import _last_trade_at, _row_quote, _with_retry
 from option_desk.config import Settings
-from option_desk.general.profiles import MAX_WING_SPREAD_PCT, TemplateProfile
+from option_desk.general.profiles import MAX_WING_SPREAD_PCT, TemplateProfile, TwoSidedProfile
 from option_desk.schemas import ContractQuote, QuoteProvenance
 
 
@@ -48,7 +47,7 @@ def list_expiries(ticker: str) -> list[date]:
     return _with_retry(fetch)
 
 
-def pick_expiry(expiries: list[date], as_of: date, profile: TemplateProfile) -> date | None:
+def pick_expiry(expiries: list[date], as_of: date, profile: TemplateProfile | TwoSidedProfile) -> date | None:
     eligible = (exp for exp in expiries if profile.min_dte <= (exp - as_of).days <= profile.max_dte)
     return min(eligible, key=lambda exp: (abs((exp - as_of).days - profile.target_dte), exp), default=None)
 

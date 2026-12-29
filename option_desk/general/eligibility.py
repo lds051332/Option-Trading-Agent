@@ -2,7 +2,8 @@
 
 from datetime import date
 
-from option_desk.general.profiles import family_of, is_two_sided
+from option_desk.general.earnings import covers_event, known_window
+from option_desk.general.profiles import family_of, is_short_premium, is_two_sided
 from option_desk.i18n import normalize_lang
 from option_desk.schemas import CalendarGate, IvRegime, TradeView, StrategyKind, ViewDirection
 
@@ -57,6 +58,7 @@ def _L(lang: str, en: str, zh: str) -> str:
 
 def candidate_gate(
     kind: StrategyKind, as_of: date, expiry: date, calendar: CalendarGate, lang: str,
+    require_earnings: bool = False,
 ) -> tuple[list[str], list[str], bool]:
     family = family_of(kind)
     blocked, warnings = [], []
@@ -69,9 +71,28 @@ def candidate_gate(
                                f"持有期覆盖 {n} 个已知财报日，后续可能公布更多。"))
         return blocked, warnings, False
 
+    if family in ("iron", "long_vol"):
+        window = known_window(calendar, as_of)
+        if require_earnings and not covers_event(calendar, as_of, expiry):
+            blocked.append(_L(lang, "Expiry does not cover verified earnings.", "到期日未覆盖可信财报日期。"))
+        if window and window[0] <= expiry:
+            earnings = sorted(set(earnings + list(window)))
+        if not window:
+            missing = getattr(calendar, "earnings_status", None) == "not_reported"
+            if missing:
+                warnings.append(_L(lang, "No reported date. Earnings may still occur.", "未查到财报日期，并非确认没有。"))
+            else:
+                target = blocked if family == "iron" else warnings
+                target.append(_L(lang, "Earnings calendar unavailable or ambiguous.", "财报日历不可用或日期不确定。"))
     if earnings:
         days = ", ".join(map(str, earnings))
-        if family == "credit":
+        if family == "iron":
+            blocked.append(_L(lang, f"Iron strategy blocked by earnings ({days}).", f"财报阻止铁系开仓（{days}）。"))
+        elif family == "long_vol":
+            warnings.append(_L(lang, f"Earnings ({days}): IV may drop quickly afterwards. Even a move can lose "
+                               "money, including the entire premium.",
+                               f"财报（{days}）后 IV 可能快速回落；有波动也可能亏损；可损失全部权利金。"))
+        elif family == "credit":
             blocked.append(_L(lang, f"Credit spread blocked: earnings before or at expiry ({days}).",
                                f"到期前（含到期日）有财报（{days}），不做贷方价差。"))
         else:
@@ -82,11 +103,11 @@ def candidate_gate(
     if fomc:
         days = ", ".join(map(str, fomc))
         warnings.append(_L(lang, f"FOMC decision in holding window: {days}.", f"持有期内有 FOMC 决议：{days}。"))
-        reduce |= family == "credit"
+        reduce |= is_short_premium(kind)
     soft = sorted({(e.event_date, e.kind) for e in calendar.soft_macros if as_of <= e.event_date <= expiry})
     if soft:
         releases = ", ".join(f"{name} {day}" for day, name in soft)
         warnings.append(_L(lang, f"Scheduled data releases in holding window: {releases}.",
                            f"持有期内有数据发布：{releases}。"))
-        reduce |= family == "credit"
+        reduce |= is_short_premium(kind)
     return blocked, warnings, reduce

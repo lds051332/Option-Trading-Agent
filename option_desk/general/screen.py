@@ -8,9 +8,11 @@ from option_desk.chain.market import fetch_completed_closes
 from option_desk.chain.quality import build_iv_context, build_trend_context
 from option_desk.chain.screener import fetch_spot
 from option_desk.config import Settings
+from option_desk.general.books import paired_iv_context
+from option_desk.general.earnings import fetch_evidence, known_window, select_expiry
 from option_desk.general.chain import chain_session, list_expiries, load_both_sides, pick_expiry
 from option_desk.general.eligibility import candidate_gate, eligible_kinds, exclusion_reason
-from option_desk.general.profiles import MAX_CANDIDATES_PER_TICKER, PROFILES
+from option_desk.general.profiles import MAX_CANDIDATES_PER_TICKER, PROFILES, is_two_sided
 from option_desk.general.score import score_strategy
 from option_desk.general.templates import build_template_candidates
 from option_desk.i18n import t
@@ -26,24 +28,43 @@ def _anchor(dates: list[date], as_of: date) -> date | None:
 def assemble_general_snapshot(
     *, ticker: str, spot: float, as_of: date, view: TradeView,
     quotes_by_expiry: dict[date, list[ContractQuote]], closes: list[float],
-    calendar: CalendarGate, settings: Settings, n_tickers: int,
+    calendar: CalendarGate, settings: Settings, n_tickers: int, directory: list[date] | None = None,
 ) -> TickerSnapshot:
     if n_tickers < 1 or not isfinite(spot) or spot <= 0:
         raise ValueError("A positive spot and ticker count are required")
-    dates = list(quotes_by_expiry)
-    anchor = _anchor(dates, as_of)
-    iv = build_iv_context(quotes_by_expiry[anchor] if anchor else [], spot, closes)
+    dates = list(quotes_by_expiry) if directory is None else directory
     lang = settings.output_language
     notes, candidates = [], []
-    if iv is None or iv.regime is IvRegime.UNKNOWN:
+    paired = is_two_sided(view.direction)
+    if paired:
+        anchor = select_expiry(dates, as_of, view, calendar)
+        book = quotes_by_expiry.get(anchor, [])
+        iv = paired_iv_context(book, spot, closes)
+        if view.require_earnings and not known_window(calendar, as_of):
+            notes.append("无法核实下次财报日期。" if lang == "zh" else "No reliable next earnings date.")
+        elif anchor is None:
+            notes.append("没有满足期限及事件要求的到期日。" if lang == "zh" else
+                         "No expiry meets the term and event requirements.")
+        elif not book:
+            notes.append(f"{anchor} 无有效报价。" if lang == "zh" else f"No valid quotes on {anchor}.")
+        else:
+            dte = (anchor - as_of).days
+            notes.append(f"{anchor}（{dte} 天）同价 C/P 平均 IV。" if lang == "zh" else
+                         f"Common-strike C/P mean IV for {anchor} ({dte} DTE).")
+            if not iv or iv.regime == IvRegime.UNKNOWN:
+                notes.append("IV/HV 未知，限制策略范围。" if lang == "zh" else "IV/HV unknown. Limited selection.")
+    else:
+        anchor = _anchor(dates, as_of)
+        iv = build_iv_context(quotes_by_expiry[anchor] if anchor else [], spot, closes)
+    if not paired and (iv is None or iv.regime is IvRegime.UNKNOWN):
         notes.append("近月 IV/HV 数据不足，采用正常 IV 的策略顺序。" if lang == "zh" else
                      "Near-term IV/HV unavailable; using normal-IV strategy order.")
     regime = iv.regime if iv else IvRegime.UNKNOWN
     for kind in eligible_kinds(view.direction, regime, view.requested_kind):
         if kind not in PROFILES:
             continue
-        exp = pick_expiry(dates, as_of, PROFILES[kind])
-        if exp is None or not quotes_by_expiry[exp]:
+        exp = anchor if paired else pick_expiry(dates, as_of, PROFILES[kind])
+        if exp is None or not quotes_by_expiry.get(exp):
             notes.append(f"{kind.value}：窗口内无可用到期日或报价。" if lang == "zh" else
                          f"{kind.value}: no available expiry or quotes in the target window.")
             continue
@@ -53,7 +74,7 @@ def assemble_general_snapshot(
         )
         notes.extend(skipped)
         for candidate in variants:
-            blocked, warnings, _ = candidate_gate(kind, as_of, exp, calendar, lang)
+            blocked, warnings, _ = candidate_gate(kind, as_of, exp, calendar, lang, view.require_earnings)
             score = score_strategy(candidate, spot=spot, direction=view.direction,
                                    iv_hv_ratio=iv.iv_hv_ratio if iv else None, closes=closes)
             candidates.append(candidate.model_copy(update={"blocked_reasons": blocked, "warnings": warnings,
@@ -91,22 +112,24 @@ def screen_general(ticker: str, as_of: date, settings: Settings, view: TradeView
             except Exception:
                 cache[exp] = []  # One bad expiry must not discard other usable families.
 
-    anchor = _anchor(dates, as_of)
-    load(anchor)
-    iv = build_iv_context(cache[anchor] if anchor else [], spot, closes)
-    regime = iv.regime if iv else IvRegime.UNKNOWN
-    for kind in eligible_kinds(view.direction, regime, view.requested_kind):
-        if kind not in PROFILES:
-            continue
-        load(pick_expiry(dates, as_of, PROFILES[kind]))
-    holding_end = max(cache, default=as_of)
-    if cache and any(cache.values()):
-        calendar = evaluate_calendar(ticker, as_of, holding_end, settings)
+    if is_two_sided(view.direction):
+        calendar = fetch_evidence(ticker, as_of)
+        load(select_expiry(dates, as_of, view, calendar))
     else:
-        calendar = CalendarGate(ticker=ticker, holding_start=as_of, holding_end=holding_end, hard_skip=False)
+        anchor = _anchor(dates, as_of)
+        load(anchor)
+        iv = build_iv_context(cache[anchor] if anchor else [], spot, closes)
+        regime = iv.regime if iv else IvRegime.UNKNOWN
+        for kind in eligible_kinds(view.direction, regime, view.requested_kind):
+            load(pick_expiry(dates, as_of, PROFILES[kind]))
+        holding_end = max(cache, default=as_of)
+        if cache and any(cache.values()):
+            calendar = evaluate_calendar(ticker, as_of, holding_end, settings)
+        else:
+            calendar = CalendarGate(ticker=ticker, holding_start=as_of, holding_end=holding_end, hard_skip=False)
     snapshot = assemble_general_snapshot(ticker=ticker, spot=spot, as_of=as_of, view=view,
                                          quotes_by_expiry=cache, closes=closes, calendar=calendar,
-                                         settings=settings, n_tickers=n_tickers)
+                                         settings=settings, n_tickers=n_tickers, directory=dates)
     if coverage and coverage.last_session != coverage.expected_session:
         last = coverage.last_session or "—"
         expected = coverage.expected_session
