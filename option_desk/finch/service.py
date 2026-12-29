@@ -15,6 +15,7 @@ from option_desk.config import MAX_RUN_DELTA, MIN_RUN_DELTA
 from option_desk.finch.config import FinchConfig
 from option_desk.finch.parse import ParseResult, detect_language, guide_topics, is_capability_probe, parse_texts
 from option_desk.finch.render import render_capabilities, render_guide
+from option_desk.finch.routing import notice, route
 from option_desk.finch.runner import Runner, utc_stamp
 from option_desk.finch.store import (
     CANCELED,
@@ -218,6 +219,13 @@ class TaskService:
                 task.message = render_capabilities(language, self._config.max_tickers)
                 task.progress_percent = 100
                 task.completed_at = utc_stamp(now)
+            elif (intent := route(text)) != "wheel":
+                # General admission stays closed until the versioned worker is ready.
+                task.status = COMPLETED
+                task.message = notice(intent, language)
+                task.progress_percent = 100
+                task.completed_at = utc_stamp(now)
+                task.texts = []
             else:
                 result = parse_texts(texts, self._config.max_tickers)
                 if "tickers" in result.missing:

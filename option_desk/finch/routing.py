@@ -1,0 +1,69 @@
+"""Local routing before the legacy put/call parser. Strategy phrases take precedence."""
+import re
+
+from option_desk.general.validation import direction_for
+from option_desk.schemas import StrategyKind
+
+PHRASES = {
+    "BULL_PUT_SPREAD": r"bull[ _-]+put[ _-]+spread|牛市看跌(?:贷方)?价差",
+    "BULL_CALL_SPREAD": r"bull[ _-]+call[ _-]+spread|牛市看涨(?:借方)?价差",
+    "BEAR_PUT_SPREAD": r"bear[ _-]+put[ _-]+spread|熊市看跌(?:借方)?价差",
+    "BEAR_CALL_SPREAD": r"bear[ _-]+call[ _-]+spread|熊市看涨(?:贷方)?价差",
+    "LEAPS_CALL": r"(?:买入?|long |buy )?(?:leaps?[ _-]*calls?|长期看涨期权)",
+    "IRON_CONDOR": r"iron[ _-]+condor|铁鹰",
+    "IRON_BUTTERFLY": r"iron[ _-]+(?:butterfly|fly)|铁蝶",
+    "LONG_STRANGLE": r"(?:(?:buy|long)[ _-]+)?strangle|(?:买入?)?宽跨式?",
+    "LONG_STRADDLE": r"(?:(?:buy|long)[ _-]+)?straddle|(?:买入?)?跨式|买入?跨",
+    "LONG_CALL": r"(?:long|buy)(?: an?)?[ _-]+calls?|买入?\s*(?:call|看涨期权)",
+    "LONG_PUT": r"(?:long|buy)(?: an?)?[ _-]+puts?|买入?\s*(?:put|看跌期权)",
+}
+DIRECTIONS = {
+    "bullish": r"看涨|看多|bullish",
+    "bearish": r"看跌|看空|bearish",
+    "neutral": r"震荡|横盘|中性|neutral|range[ -]?bound",
+    "volatile": r"赌波动|大幅?波动|双向波动|volatile|large move|big move",
+}
+UNSUPPORTED = re.compile(r"卖(?:出)?(?:宽)?跨|(?:short|sell)\s+(?:a\s+)?str(?:addle|angle)|"
+                         r"持股保护|保护性|领口|日历价差?|对角价差?|calendar spread|diagonal|protective put|collar|裸卖", re.I)
+WHEEL = re.compile(r"卖(?:出)?\s*(?:put|call)|备兑|现金担保|(?<![a-z])(?:csp|cc|wheel)(?![a-z])|"
+                   r"covered[ -]?call|cash[ -]?secured|sell(?:ing)?\s+(?:a\s+)?(?:put|call)", re.I)
+NEGATION = re.compile(r"不要|不做|不买|不看|不要做|排除|(?<![a-z])(?:not|no|avoid|don't)(?![a-z])", re.I)
+
+
+def signals(text):
+    kinds, views = set(), set()
+    rest = text
+    for name, pattern in PHRASES.items():
+        rest, count = re.subn(pattern, " ", rest, flags=re.I)
+        if count:
+            kind = StrategyKind(name)
+            kinds.add(kind)
+            views.add(direction_for(kind))
+    for direction, pattern in DIRECTIONS.items():
+        if re.search(pattern, rest, re.I):
+            views.add(direction)
+    return kinds, views, rest
+
+
+def route(text: str) -> str:
+    if UNSUPPORTED.search(text):
+        return "unsupported"
+    kinds, views, rest = signals(text)
+    wheel = bool(WHEEL.search(rest))
+    if not kinds and not views:
+        if not wheel and re.search(r"财报|earnings|通用策略|general desk", text, re.I):
+            return "general"
+        return "wheel"
+    if wheel or NEGATION.search(text) or len(kinds) > 1 or len(views) > 1:
+        return "clarify"
+    return "general"
+
+
+def notice(intent, lang):
+    en, zh = {
+        "unsupported": ("That structure is not supported.", "暂不支持该结构。"),
+        "clarify": ("Please specify one strategy and a single view shared by all tickers.",
+                    "请明确一个策略及所有标的共用的一个观点，再提交分析。"),
+        "general": ("The general options desk is not enabled here.", "Finch 通用期权分析暂未开放。"),
+    }[intent]
+    return zh if lang == "zh" else en

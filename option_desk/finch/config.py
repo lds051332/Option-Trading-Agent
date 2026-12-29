@@ -33,6 +33,12 @@ class FinchConfig:
     max_input_rounds: int = 2
     poll_after_ms: int = 3000
     default_deadline_seconds: int = 600
+    web_general: bool = False
+    finch_general: bool = False
+
+    @property
+    def general_enabled(self) -> bool:
+        return self.web_general and self.finch_general
 
 
 def decode_secret(displayed: str, name: str = "secret") -> bytes:
@@ -80,6 +86,8 @@ def load_config(environ: Mapping[str, str] | None = None) -> FinchConfig:
     db_path = Path(db_raw).expanduser() if db_raw else Path.home() / ".option_desk" / "finch.sqlite3"
     return FinchConfig(
         key_id=key_id,
+        web_general=env.get("OPTION_DESK_GENERAL", "").strip().lower() in {"1", "true", "on", "yes"},
+        finch_general=env.get("FINCH_GENERAL", "").strip().lower() in {"1", "true", "on", "yes"},
         request_secret=decode_secret(env.get("FINCH_REQUEST_SECRET", ""), "FINCH_REQUEST_SECRET"),
         callback_secret=decode_secret(env.get("FINCH_CALLBACK_SECRET", ""), "FINCH_CALLBACK_SECRET"),
         db_path=db_path,
