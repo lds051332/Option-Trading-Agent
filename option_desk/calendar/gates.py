@@ -7,6 +7,7 @@ from importlib.resources import files
 import yaml
 import yfinance as yf
 
+from option_desk.calendar.sessions import NEW_YORK
 from option_desk.config import Settings
 from option_desk.schemas import CalendarGate, SoftMacroEvent
 
@@ -29,7 +30,7 @@ def _coerce_date(value) -> date | None:
     if value is None:
         return None
     if isinstance(value, datetime):
-        return value.date()
+        return value.astimezone(NEW_YORK).date() if value.tzinfo else value.date()
     if isinstance(value, date):
         return value
     if hasattr(value, "to_pydatetime"):
@@ -49,6 +50,23 @@ def _coerce_date(value) -> date | None:
         return None
 
 
+def earnings_calendar(instrument) -> list[date] | None:
+    """Read Yahoo epochs before yfinance.calendar discards the timezone.
+
+    Keep this version-sensitive adapter in one place. Never infer an exchange
+    date by shifting a host-local date or accepting a failed lookup as empty.
+    """
+    try:
+        payload = instrument._quote._fetch(modules=["calendarEvents"])
+        events = payload["quoteSummary"]["result"][0]["calendarEvents"]
+        stamps = events.get("earnings", {}).get("earningsDate", [])
+        if not isinstance(stamps, list) or any(type(t) not in (int, float) or t <= 0 for t in stamps):
+            return None
+        return [datetime.fromtimestamp(t, NEW_YORK).date() for t in stamps]
+    except Exception:
+        return None
+
+
 def parse_earnings_dates(ticker: str, start: date, end: date) -> list[date]:
     instrument = yf.Ticker(ticker)
     found: list[date] = []
@@ -61,15 +79,9 @@ def parse_earnings_dates(ticker: str, start: date, end: date) -> list[date]:
             day = _coerce_date(stamp)
             if day and _in_window(day, start, end):
                 found.append(day)
-    calendar = getattr(instrument, "calendar", None)
-    if isinstance(calendar, dict):
-        earnings = calendar.get("Earnings Date") or calendar.get("earningsDate")
-        if earnings is not None:
-            items = earnings if isinstance(earnings, (list, tuple)) else [earnings]
-            for item in items:
-                day = _coerce_date(item)
-                if day and _in_window(day, start, end):
-                    found.append(day)
+    for day in earnings_calendar(instrument) or []:
+        if _in_window(day, start, end):
+            found.append(day)
     return sorted(set(found))
 
 

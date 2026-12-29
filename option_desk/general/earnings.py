@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta
 
 import yfinance as yf
 
-from option_desk.calendar.gates import load_macro_dates
+from option_desk.calendar.gates import earnings_calendar, load_macro_dates
 from option_desk.calendar.sessions import NEW_YORK
 from option_desk.general.chain import pick_expiry
 from option_desk.general.profiles import TWO_SIDED
@@ -55,14 +55,8 @@ def calendar_evidence(ticker, as_of, calendar, history, macros) -> GeneralCalend
 
 def fetch_evidence(ticker: str, as_of: date) -> GeneralCalendarGate:
     instrument = yf.Ticker(ticker)
-    calendar = history = None
-    try:
-        data = instrument.calendar
-        if isinstance(data, dict):
-            values = data.get("Earnings Date", data.get("earningsDate", []))
-            calendar = values if isinstance(values, (list, tuple)) else [values]
-    except Exception:
-        pass  # A failed provider is not a successful negative result.
+    calendar = earnings_calendar(instrument)
+    history = None
     try:
         frame = instrument.get_earnings_dates(limit=12)
         if frame is not None:
