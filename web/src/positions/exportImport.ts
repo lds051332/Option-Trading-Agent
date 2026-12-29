@@ -1,17 +1,22 @@
+import { isGroup, wheelIssue } from "./groups";
 import { parseBook, payload, replacePositions } from "./repository";
 import type { BookItem } from "./types";
 
 export const buildExportPayload = payload;
-export const parseImportPayload = parseBook;
+export function parseImportPayload(value: unknown) {
+  const items = parseBook(value);
+  if (items.some(p => !isGroup(p) && p.status === "OPEN" && wheelIssue(p))) throw new Error("invalid_position");
+  return items;
+}
 
 export function mergePositions(existing: BookItem[], incoming: BookItem[]): BookItem[] {
   const byId = new Map(existing.map(item => [item.id,item]));
-  for (const item of parseBook(payload(incoming))) byId.set(item.id,item);
+  for (const item of parseImportPayload(payload(incoming))) byId.set(item.id,item);
   return [...byId.values()];
 }
 
 export function applyImport(existing: BookItem[], incoming: BookItem[], mode: "replace" | "merge") {
-  return replacePositions(mode === "replace" ? incoming : mergePositions(existing,incoming));
+  return replacePositions(mode === "replace" ? parseImportPayload(payload(incoming)) : mergePositions(existing,incoming));
 }
 
 export function exportFileName(when = new Date()): string {

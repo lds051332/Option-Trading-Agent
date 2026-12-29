@@ -13,7 +13,7 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, field_validator, model_validator
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from option_desk.config import (
@@ -80,19 +80,35 @@ class RunBody(BaseModel):
         return {k: v for k, v in value.items() if k not in ignore}
 
 
-class PositionEvaluateItem(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-    legs: None = None
-
-    id: str
+class WheelContract(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, allow_inf_nan=False)
+    strategy: Literal["CSP", "COVERED_CALL"] | None = None
     ticker: str
-    strategy: Literal["CSP", "COVERED_CALL"]
     option_type: Literal["PUT", "CALL"] = Field(alias="optionType")
     expiry: date
-    strike: float
-    contracts: int = Field(ge=1)
-    entry_premium: float = Field(alias="entryPremium", ge=0)
-    assignment_ok: bool = Field(default=True, alias="assignmentOk")
+    strike: StrictFloat = Field(gt=0)
+    contracts: int = Field(strict=True, ge=1)
+
+    @field_validator("expiry", mode="before")
+    @classmethod
+    def expiry_date(cls, value):
+        if isinstance(value, date) or isinstance(value, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+            return value
+        raise ValueError("Expected an ISO calendar date")
+
+    @model_validator(mode="after")
+    def wheel_only(self):
+        if self.strategy and (self.strategy == "CSP") != (self.option_type == "PUT"):
+            raise ValueError("Inconsistent Wheel strategy")
+        return self
+
+
+class PositionEvaluateItem(WheelContract):
+    legs: None = None
+    id: str = Field(min_length=1)
+    strategy: Literal["CSP", "COVERED_CALL"]
+    entry_premium: StrictFloat = Field(alias="entryPremium", ge=0)
+    assignment_ok: StrictBool = Field(default=True, alias="assignmentOk")
 
 
 class PositionRuleBody(BaseModel):
@@ -108,23 +124,10 @@ class EvaluateBody(BaseModel):
     settings: PositionRuleBody = Field(default_factory=PositionRuleBody)
 
 
-class RollBody(BaseModel):
-    model_config = ConfigDict(populate_by_name=True, extra="forbid")
-    strategy: Literal["CSP", "COVERED_CALL"] | None = None
-
-    @model_validator(mode="after")
-    def wheel_only(self):
-        if self.strategy and (self.strategy == "CSP") != (self.option_type == "PUT"):
-            raise ValueError("Inconsistent Wheel strategy")
-        return self
-
-    ticker: str
-    option_type: Literal["PUT", "CALL"] = Field(alias="optionType")
-    expiry: date
-    strike: float
-    contracts: int = Field(ge=1)
-    estimated_close_price: float | None = Field(default=None, alias="estimatedClosePrice")
-    target_delta: float | None = Field(default=None, alias="targetDelta")
+class RollBody(WheelContract):
+    model_config = ConfigDict(extra="forbid")
+    estimated_close_price: StrictFloat | None = Field(default=None, alias="estimatedClosePrice", ge=0)
+    target_delta: StrictFloat | None = Field(default=None, alias="targetDelta", ge=0, le=1)
 
 
 def _unknown_demo(lang: str) -> str:

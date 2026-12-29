@@ -1,5 +1,5 @@
 import type { GeneralKind } from "../types";
-import type { BookItem, Fill, GroupDraft, GroupPosition, PositionsExport } from "./types";
+import type { BookItem, Fill, Position, GroupDraft, GroupPosition, PositionsExport } from "./types";
 import { parsePosition } from "./validate";
 
 // Ordered just as the desk quotes them, one of each leg per group.
@@ -26,6 +26,14 @@ function obj(x: unknown): x is Record<string,unknown> {
 export function validDate(x: unknown): x is string {
   return typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x) && !x.startsWith("0000") &&
     Number.isFinite(Date.parse(x)) && new Date(x).toISOString().slice(0,10) === x;
+}
+
+// Keep damaged local rows editable, but exclude them from import, pricing and rolls.
+export function wheelIssue(item: Pick<Position, "ticker"|"strategy"|"shares"|"contracts"|"expiry">) {
+  if (!validDate(item.expiry) || !/^[A-Z][A-Z.]{0,9}$/.test(item.ticker)) return "group.invalid";
+  if (item.strategy === "COVERED_CALL" &&
+      (!Number.isSafeInteger(item.shares) || item.shares! < item.contracts * 100)) return "group.invalidCover";
+  return null;
 }
 
 function price(x: unknown): x is number {

@@ -97,3 +97,19 @@ def test_malformed_groups_and_roll_rejected_before_fetch(monkeypatch):
         legacy = dict(ticker="XYZ", optionType="PUT", expiry="2027-01-05", strike=100, contracts=1)
         for invalid in (dict(strategy="COLLAR"), dict(strategy="COVERED_CALL"), dict(legs=row()["legs"])):
             assert client.post("/api/positions/roll-candidates", json=legacy | invalid).status_code == 422
+
+
+def test_wheel_request_rejects_conflicting_strategy_and_coercion_before_quotes(monkeypatch):
+    calls = []
+    monkeypatch.setattr(app, "evaluate_positions", lambda ps, **_: calls.append(1) or [_eval(p.id) for p in ps])
+    monkeypatch.setattr(app, "collect_roll_candidates", lambda **_: calls.append(1) or ([], None, None))
+    base = dict(ticker="NVDA", optionType="PUT", strategy="CSP", expiry="2027-01-05", strike=100, contracts=1)
+    with TestClient(app.create_app()) as client:
+        for bad in (dict(strategy="COVERED_CALL"), dict(optionType="CALL"), dict(contracts=True),
+                    dict(strike=-1), dict(strike=True), dict(expiry=0), dict(contracts="2")):
+            data = base | bad
+            assert client.post(URL, json={"positions":[dict(data, id="old", entryPremium=1)]}).status_code == 422
+            assert client.post("/api/positions/roll-candidates", json=data).status_code == 422
+        for bad in (dict(targetDelta=2), dict(estimatedClosePrice=-1)):
+            assert client.post("/api/positions/roll-candidates", json=base | bad).status_code == 422
+    assert not calls

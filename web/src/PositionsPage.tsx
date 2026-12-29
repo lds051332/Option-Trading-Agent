@@ -3,7 +3,7 @@ import { evaluatePositions, fetchRollCandidates } from "./api";
 import { BrandLockup } from "./Brand";
 import { GroupCard } from "./GroupCard";
 import { GroupForm, CloseGroupForm } from "./GroupForm";
-import { isGroup } from "./positions/groups";
+import { isGroup, wheelIssue } from "./positions/groups";
 import { PositionForm } from "./PositionForm";
 import { dateLocale, type MsgKey } from "./i18n";
 import { LangSwitch, useI18n } from "./locale";
@@ -161,7 +161,7 @@ export function PositionsPage({general}: {general:boolean}) {
     setEvalLoading(true);
     setEvalError(null);
     try {
-      const result = await evaluatePositions(opens.filter(p => general || !isGroup(p)), settings);
+      const result = await evaluatePositions(opens.filter(p => isGroup(p) ? general : !wheelIssue(p)), settings);
       if (token !== evalRef.current) return;
       setEvaluations(new Map(result.evaluations.map(item => [item.positionId, item])));
       setFetchedAt(result.fetchedAt);
@@ -519,6 +519,7 @@ function PositionCard({
         : action === "HOLD"
           ? t("positions.holdCandidate")
           : t("positions.noQuote");
+  const issue = wheelIssue(position);
   const reasons = evaluation?.management.reasons ?? [];
 
   return (
@@ -556,7 +557,7 @@ function PositionCard({
       {evaluation?.itm != null ? (
         <p className="mt-3 text-xs text-[var(--mute)]">{evaluation.itm ? t("positions.itm") : t("positions.otm")}</p>
       ) : null}
-      {!valued ? (
+      {issue ? <p className="mt-3 text-sm text-[var(--skip)]">{t(issue)}</p> : !valued ? (
         <p className="mt-3 text-sm text-[var(--mute)]">{t("positions.notValuedHint")}</p>
       ) : evaluation && !evaluation.contract ? (
         <p className="mt-3 text-sm text-[var(--skip)]">{t("positions.managementUnavailable")}</p>
@@ -571,7 +572,7 @@ function PositionCard({
         <button type="button" className="min-h-11 rounded-sm bg-[var(--brass)] px-3 text-sm font-semibold text-[var(--night)]" onClick={onClose}>
           {t("positions.closePosition")}
         </button>
-        <button type="button" className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm" onClick={onRoll}>
+        <button type="button" className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm" disabled={!!issue} onClick={onRoll}>
           {t("positions.roll")}
         </button>
         <button type="button" className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm" onClick={onEdit}>

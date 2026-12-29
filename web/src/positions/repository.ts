@@ -1,5 +1,5 @@
 import { realizedOptionPnl } from "./calculations";
-import { decodeBook, encode, isGroup, realizedGroupPnl, validateGroup } from "./groups";
+import { decodeBook, encode, isGroup, realizedGroupPnl, validateGroup, wheelIssue } from "./groups";
 import { LEGACY_KEY, parseJsonOrThrow, POSITIONS_KEY, readStorageRaw, StorageError, writeStorageRaw } from "./storage";
 import type { BookItem, GroupDraft, GroupPosition, Position, PositionDraft, PositionsExport } from "./types";
 import { parsePositionList } from "./validate";
@@ -44,8 +44,7 @@ export function replacePositions(items: BookItem[]) {
 
 function wheel(draft: PositionDraft): Position {
   const covered = draft.strategy === "COVERED_CALL";
-  if (covered && (!Number.isSafeInteger(draft.shares) || draft.shares! < draft.contracts * 100))
-    throw new Error("invalid_cover");
+  if (wheelIssue({...draft, ticker:draft.ticker.trim().toUpperCase()})) throw new Error("invalid_position");
   return {id:newId(), ticker:draft.ticker.trim().toUpperCase(), strategy:draft.strategy,
     optionType:draft.optionType, expiry:draft.expiry, strike:draft.strike, contracts:draft.contracts,
     entryPremium:draft.entryPremium, openedAt:draft.openedAt || new Date().toISOString(), status:"OPEN",
@@ -126,6 +125,7 @@ export function rollPosition(id: string, input: CloseInput & {
 }) {
   const items = loadPositions();
   const old = findWheel(items,id);
+  if (wheelIssue(old)) throw new Error("invalid_position");
   const next = wheel({...old, openedAt:new Date().toISOString(), contracts:input.contracts ?? old.contracts,
     expiry:input.newExpiry, strike:input.newStrike, entryPremium:input.newPremium});
   finish(old,input);

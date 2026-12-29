@@ -105,3 +105,22 @@ test("merge, edit and roll do not lose unrelated records and a roll commits once
   assert.throws(()=>api.rollPosition(cc.id,{closePrice:1,newPremium:3,newExpiry:"2027-02-02",newStrike:98}));
   assert.equal(store.get(newKey),raw);
 });
+
+
+test("Wheel imports require real dates and full open cover, old local data stays repairable",() => {
+  const invalid = {...cc,shares:100};
+  const raw = JSON.stringify([old, invalid]);
+  store.set(oldKey,raw);
+  const positions = api.loadPositions();
+  assert.equal(positions.length,2);
+  for (const item of [invalid,{...cc,shares:200.5},{...old,expiry:"2027-02-30"},{...old,ticker:"!"}]) {
+    assert.throws(()=>api.parseImportPayload({schemaVersion:1,positions:[item]}));
+    assert.throws(()=>api.parseImportPayload(repo.payload([item])));
+    for (const mode of ["merge","replace"]) assert.throws(()=>api.applyImport(positions,[item],mode));
+  }
+  assert.throws(()=>api.rollPosition(cc.id,{closePrice:1,newPremium:3,newExpiry:"2027-02-02",newStrike:98,contracts:1}));
+  assert.equal(store.get(oldKey),raw);
+  assert.equal(writes,0);
+  api.updatePosition(cc.id,cc);
+  assert.equal(api.loadPositions()[1].shares,200);
+});
