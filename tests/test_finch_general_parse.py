@@ -75,3 +75,28 @@ def test_earnings_alone_does_not_imply_direction():
     assert parse_turn("大幅波动", d).request()["view"]["require_earnings"]
     assert parse_turn("看涨", d).request()["view"]["require_earnings"] is False
     assert parse_turn("卖put", d).request() is None
+
+
+@pytest.mark.parametrize("text", [
+    "NVDA bullish cash 1000 with risk 500",
+    "NVDA bullish cash 1000 max loss 500",
+    "NVDA bullish cash 1k risk 500",
+])
+def test_letters_of_following_word_are_not_amount_suffixes(text):
+    result = parse_turn(text).request()
+    assert result and result["view"]["cash"] == 1000 and result["view"]["risk_budget"] == 500
+
+
+@pytest.mark.parametrize("change", ["现金是-5000", "现金是€5000", "港币现金5万", "现金为人民币2万",
+                                    "现金2万到3万", "现金2万 或 3万", "现金20000-30000"])
+def test_invalid_cash_correction_must_not_reuse_old_cash(change):
+    prior = parse_turn("看涨 NVDA 现金5万")
+    corrected = parse_turn(change + " 预算2000", prior)
+    assert corrected.request() is None and corrected.errors == ["cash"]
+    assert "cash" not in corrected.fields and "cash" not in corrected.evidence
+    assert corrected.fields["risk_budget"] == 2000
+    assert parse_turn("30000", corrected).request()["view"]["cash"] == 30000
+
+
+def test_explicit_negative_target_cannot_disappear():
+    assert parse_turn("NVDA 看涨 现金5万 预算1000 目标价是-100").errors == ["target_price"]

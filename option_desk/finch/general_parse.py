@@ -9,15 +9,20 @@ from option_desk.finch import parse
 from option_desk.finch.routing import DIRECTIONS, PHRASES, WHEEL, signals, route
 from option_desk.general.validation import GeneralInputError, validate_general_request
 
-AMOUNT = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\s*(?:百万|[万千kwm])?|[一二两三四五六七八九十]+[万千][一二两三四五六七八九]?千?"
+AMOUNT = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\s*(?:百万|[万千]|[kwm](?![a-z])))?|[一二两三四五六七八九十]+[万千][一二两三四五六七八九]?千?"
 LABEL = {
     "risk_budget": r"最多(?:亏损?|损失)|最大(?:亏损|损失|风险)|风险(?:预算)?|预算|max(?:imum)? loss|risk(?: budget)?|budget",
     "target_price": r"目标价?|target(?: price)?",
     "cash": r"可用现金|资金|本金|现金|cash|buying power|capital",
 }
-MONEY = re.compile(r"(?P<label>" + "|".join(LABEL.values()) +
-                   r")\s*(?:是|有|为|of|is|[:：=])?\s*(?:USD\s*)?\$?\s*(?P<value>" + AMOUNT + r")", re.I)
-EXCLUDE = re.compile(r"[%％]|人民币|港币|港元|欧元|CNY|RMB|HKD|EUR|[¥￥€]|(?:^|[^\d])[-−]\s*\$?\d", re.I)
+CONNECTOR = r"\s*(?:(?:是|有|为|of|is|[:：=])\s*)?(?:USD\s*)?"
+FOREIGN = r"(?:人民币|港币|港元|欧元|英镑|日元|CNY|RMB|HKD|EUR|GBP|JPY|[¥￥€£])"
+MONEY = re.compile(r"(?P<label>" + "|".join(LABEL.values()) + r")" + CONNECTOR +
+                   r"\$?\s*(?P<value>" + AMOUNT + r")", re.I)
+EXCLUDE = re.compile(r"[%％]|" + FOREIGN + r"|(?:^|[^\d])[-−]\s*\$?\d", re.I)
+INVALID_TAIL = re.compile(
+    r"[%％]|股(?!票)|shares?\b|" + FOREIGN +
+    r"|[.,]\d|(?:美元|USD)?\s*(?:[-−–—~至到或]|或者|or\b|to\b)\s*\$?\s*[\d一二两三四五六七八九十]", re.I)
 RESERVED = {"BE", "IRON", "LONG", "SHORT", "MOVE", "LARGE", "BIG", "BUY", "PRICE", "IV", "ATM", "USD",
             "CASH", "ONLY", "FLY", "LEAPS", "RANGE", "LOSS", "BASIS", "EARN", "BOTH", "WANT", "AFTER"}
 RESET = re.compile(r"不限策略|取消指定|解除限制|any strategy|remove restriction", re.I)
@@ -116,12 +121,14 @@ def parse_turn(text: str, previous: Draft | None = None, *, limit=3, extract=Non
     invalid = set()
     # Validate each labeled span separately, preserving unrelated confirmed amounts.
     for key, pattern in LABEL.items():
-        if re.search(r"(?:" + pattern + r")\s*(?:[:：=]\s*)?(?:[-−]\s*\$?|\$?\s*[-−]|[¥￥€])", clean, re.I):
+        label = "(?:" + pattern + ")"
+        if (re.search(label + CONNECTOR + r"(?:\$?\s*[-−]|" + FOREIGN + ")", clean, re.I)
+                or re.search(FOREIGN + r"\s*" + label, clean, re.I)):
             invalid.add(key)
     for m in MONEY.finditer(clean):
         key = next(k for k, pattern in LABEL.items() if re.fullmatch(pattern, m["label"], re.I))
         tail = clean[m.end():].lstrip()
-        if re.match(r"[%％]|股|shares?|人民币|港币|港元|欧元|CNY|RMB|HKD|EUR|[¥￥€]|[.,]\d", tail, re.I):
+        if INVALID_TAIL.match(tail):
             invalid.add(key)
             continue
         found.setdefault(key, []).append((m["value"], m.group()))
