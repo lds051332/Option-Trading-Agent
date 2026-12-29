@@ -14,7 +14,7 @@ from option_desk.agents.structured import ModelCall, StructuredOutputError, invo
 from option_desk.chain.quality import breach_exceeds_delta
 from option_desk.config import Settings
 from option_desk.general.news import event_day
-from option_desk.general.profiles import TWO_SIDED, is_spread
+from option_desk.general.profiles import DIRECTIONAL, TWO_SIDED, is_spread
 from option_desk.general.structures import valid_candidate
 from option_desk.general.eligibility import candidate_gate, eligible_kinds, family_of
 from option_desk.i18n import language_instruction, market_label, normalize_lang
@@ -24,6 +24,7 @@ from option_desk.schemas import (
     ScoutedEvent, StrategyCandidate, StrategyKind, TickerDecision, TickerSnapshot,
     TradeView, TrendLabel, Variant, ViewDirection,
 )
+from option_desk.strategy import engine
 from option_desk.strategy.wheel import structure_for
 
 
@@ -160,6 +161,17 @@ def _open_why(c: StrategyCandidate, snap: TickerSnapshot, reasons: list[str], la
     why = _L(lang, f"Open {c.contracts} × {c.variant.value} {c.kind.value} ({strikes}, expires {expiry}); "
              f"maximum loss ${c.max_loss:,.2f}.",
              f"选择 {c.contracts} 张{variant}{_KIND_ZH[c.kind]}（{strikes}，到期日 {expiry}），最大亏损 ${c.max_loss:,.2f}。")
+    if c.kind in TWO_SIDED:
+        _, warnings, _ = candidate_gate(c.kind, snap.as_of, expiry, snap.calendar, lang)
+        if c.contracts == 1:
+            reasons = [*reasons, _L(lang, "Size limited to one group.", "仅一组。")]
+        if family_of(c.kind) == "iron":
+            warnings.append(_L(lang, "Early assignment and single-leg exercise at expiry remain possible. "
+                               "Wings do not remove execution risk.",
+                               "可能提前指派或到期单腿行权，保护翼无法消除执行风险。"))
+        warnings.append(_L(lang, "Midpoint estimate excludes fees, slippage and broker margin.",
+                           "按中点估算，未计费用、滑点和券商实际保证金。"))
+        reasons = [*warnings, *reasons]
     if c.kind == StrategyKind.LEAPS_CALL:
         why += _L(lang, " This long-dated stock substitute spans several earnings reports.", " 这是替代持股的长期期权，持有期覆盖多次财报。")
     elif family_of(c.kind) == "debit" and _earnings_in_window(snap, c):
@@ -205,18 +217,10 @@ def _pick(
             for c in options:
                 if c.variant != variant:
                     continue
-                veto = next((e for e in _candidate_events(snap, c, relevant)
-                             if e.action == EventAction.SKIP or
-                             (e.action == EventAction.SPREAD_ONLY and not is_spread(kind))), None)
-                if veto:
-                    last_error = _news_error(veto, lang)
-                    continue
-                error = _sizing_error(c, lang)
+                error = _open_error(snap, c, events, view, remaining, lang)
                 if error:
                     last_error = error
-                    continue
-                if not remaining.fits(c):
-                    over_budget = True
+                    over_budget |= error == _budget_error(lang)
                     continue
                 remaining.spend(c)
                 if kind == debit and prefer_debit:
@@ -242,24 +246,51 @@ def heuristic_general_desk(
 def _find_candidate(snap: TickerSnapshot, proposed_id: str | None) -> StrategyCandidate | None:
     if not proposed_id:
         return None
-    exact = next((c for c in snap.candidates if c.candidate_id == proposed_id), None)
-    if exact is not None:
-        return exact
+    exact = [c for c in snap.candidates if c.candidate_id == proposed_id]
     folded = proposed_id.strip().casefold()
-    return next((c for c in snap.candidates if c.candidate_id.strip().casefold() == folded), None)
+    matches = exact or [c for c in snap.candidates if c.candidate_id.strip().casefold() == folded]
+    return matches[0] if len(matches) == 1 else None
+
+
+def _verified(snap, c, view):
+    if (c.ticker != snap.ticker or snap.calendar.ticker != snap.ticker
+            or _find_candidate(snap, c.candidate_id) is not c or not c.legs):
+        return False
+    expiry = c.legs[0].quote.expiry
+    if c.candidate_id != engine.make_candidate_id(snap.ticker, c.kind, c.variant, expiry):
+        return False
+    if c.kind in TWO_SIDED:
+        return (valid_candidate(c, snap.spot, snap.as_of)
+                and (view.require_earnings or c.legs[0].quote.dte >= 21))
+    profile = DIRECTIONAL[c.kind]
+    if (c.stock or c.multiplier != 100 or len(c.legs) != (1 if profile.family == "long" else 2)
+            or any(leg.quote.ticker != snap.ticker or leg.right != profile.right or leg.ratio != 1
+                   or leg.quote.right != leg.right or leg.quote.expiry != expiry
+                   or leg.quote.dte != (expiry - snap.as_of).days for leg in c.legs)):
+        return False
+    net = engine.net_premium(c.legs)
+    profit, loss = engine.payoff_extremes(c.legs, net, contracts=c.contracts)
+    return (c.net_premium == round(net, 4) and c.max_loss == loss == c.capital_required
+            and c.max_profit == profit and (net > 0 if profile.family == "credit" else net < 0))
 
 
 def _open_error(
     snap: TickerSnapshot, candidate: StrategyCandidate, events: list[ScoutedEvent],
-    view: TradeView, remaining: _Allocation, lang: str,
+    view: TradeView, remaining: _Allocation | None, lang: str,
 ) -> str | None:
-    if candidate.kind in TWO_SIDED and not valid_candidate(candidate, snap.spot, snap.as_of):
-        return _L(lang, "Invalid structure or economics.", "组合结构或盈亏数据无效。")
     if candidate.blocked_reasons:
         return "; ".join(candidate.blocked_reasons)
     if candidate.kind not in eligible_kinds(view.direction, _regime(snap), view.requested_kind):
         return _L(lang, "Open rejected: strategy is not eligible for this direction and IV regime.",
                   "已拒绝开仓：策略不符合这个方向和 IV 水平。")
+    if error := _sizing_error(candidate, lang):
+        return error
+    if not _verified(snap, candidate, view):
+        return _L(lang, "Invalid structure or economics.", "组合结构或盈亏数据无效。")
+    blocked, _, _ = candidate_gate(candidate.kind, snap.as_of, candidate.legs[0].quote.expiry,
+                                   snap.calendar, lang, view.require_earnings)
+    if blocked:
+        return " ".join(blocked)
     relevant = _candidate_events(snap, candidate, events)
     veto = next((e for e in relevant if e.action == EventAction.SKIP), None)
     if veto:
@@ -268,14 +299,11 @@ def _open_error(
         spread_only = next((e for e in relevant if e.action == EventAction.SPREAD_ONLY), None)
         if spread_only:
             return _news_error(spread_only, lang)
-    error = _sizing_error(candidate, lang)
-    if error:
-        return error
-    return None if remaining.fits(candidate) else _budget_error(lang)
+    return None if remaining is None or remaining.fits(candidate) else _budget_error(lang)
 
 
 def enforce_general_rules(
-    output: DeskOutput, snapshots: list[TickerSnapshot], events: list[ScoutedEvent], view: TradeView, lang: str = "en",
+    output: DeskOutput, snapshots: list[TickerSnapshot], events: list[ScoutedEvent], view: TradeView, lang: str = "en", market: MarketRegime | None = None,
 ) -> DeskOutput:
     """Stamp candidate facts, never model-proposed economics. Allocation follows proposal order."""
     by_ticker = {s.ticker: s for s in snapshots}
@@ -291,13 +319,33 @@ def enforce_general_rules(
             cleaned.append(_skip(d.ticker, _L(lang, "There is no position data here to close a trade.", "这里没有持仓数据，不能提前平仓。")))
             continue
         if d.action == DeskAction.SKIP:
-            cleaned.append(_skip(d.ticker, d.why))
+            why = d.why
+            if output.used_llm:
+                fallback = _pick(snap, events, view, lang, market, _Allocation(view))
+                why = fallback.why if fallback.action == DeskAction.SKIP else _L(
+                    lang, "Model did not select a trade. ", "模型未选择交易。") + ("" if view.direction in
+                    (ViewDirection.NEUTRAL, ViewDirection.VOLATILE) else d.why)
+            cleaned.append(_skip(d.ticker, why))
             continue
         candidate = _find_candidate(snap, d.candidate_id)
         if candidate is None:
             cleaned.append(_skip(d.ticker, _L(lang, "Open rejected: this candidate does not exist.", "已拒绝开仓：这个候选不存在。")))
             continue
-        error = _open_error(snap, candidate, events, view, remaining, lang)
+        error = _open_error(snap, candidate, events, view, None, lang)
+        if not error and candidate.kind in TWO_SIDED:
+            reasons = general_reduce(snap, candidate, market, view, events, lang=lang)
+            if reasons and candidate.variant == Variant.STANDARD:
+                smaller = next((alt for alt in snap.candidates
+                                if alt.kind == candidate.kind and alt.variant == Variant.CONSERVATIVE
+                                and alt.legs == candidate.legs and alt.contracts == candidate.contracts // 2
+                                and not _open_error(snap, alt, events, view, remaining, lang)), None)
+                if smaller:
+                    candidate = smaller
+                else:
+                    reasons.append(_L(lang, "No smaller variant available.", "没有更小的有效档位。"))
+            d = d.model_copy(update={"why": _open_why(candidate, snap, reasons, lang)})
+        if not error and not remaining.fits(candidate):
+            error = _budget_error(lang)
         if error:
             cleaned.append(_skip(d.ticker, error))
             continue
@@ -309,7 +357,8 @@ def enforce_general_rules(
         if ticker not in seen:
             cleaned.append(_skip(ticker, _L(lang, "The model gave no decision for this ticker; defaulting to SKIP.",
                                             "模型没有给出这个标的的决策，默认跳过。")))
-    return output.model_copy(update={"decisions": cleaned})
+    ordered = {d.ticker: d for d in cleaned}
+    return output.model_copy(update={"decisions": [ordered[t] for t in by_ticker]})
 
 
 def attach_general_payoffs(output: DeskOutput, snapshots: list[TickerSnapshot]) -> DeskOutput:
@@ -335,7 +384,7 @@ class GeneralLLMResult(BaseModel):
     portfolio_note: str = ""
 
 
-GENERAL_SYSTEM = """You are the portfolio manager of a US equity options desk that trades defined-risk directional structures.
+GENERAL_SYSTEM = """You are the portfolio manager of a US equity options desk that trades defined-risk directional, neutral and long-volatility structures.
 
 The user has stated a direction and a total risk budget. Universe is only the tickers in the snapshot.
 You MUST pick candidate_id from the listed candidates, copied exactly. Never invent a strike, expiry, leg, or quantity.
@@ -343,12 +392,12 @@ Every number (premium, max profit, max loss, breakevens, probability) is precomp
 
 Hard rules:
 - A candidate marked blocked=yes cannot be opened. Pick another candidate for that ticker or SKIP.
-- Events labeled skip: SKIP that ticker. Events labeled spread_only: only spreads, never a single long option.
+- Events labeled skip: SKIP that ticker. Events labeled spread_only: only verticals or iron structures, never long straddles, strangles or single options.
 - Total max_loss across OPEN decisions must not exceed the risk budget; total capital must not exceed cash.
 - SKIP is allowed only for: every candidate blocked; an event labeled skip; no candidate fits budget or cash; or a stock-specific reason against the user's direction that you must name. Start why with the rule that forced the SKIP.
 - Reduce signals never justify SKIP, alone or stacked: trend against the view, market CAUTION/RISK_OFF on a bullish view, soft macro, FOMC in a credit spread window, hist_breach_elevated=yes, events labeled reduce, earnings in a long option window. Handle them by choosing the conservative variant, or a debit spread instead of a single long option.
 - iv_regime is this ticker's option IV versus its 20-day realized vol. LOW favors buying premium; HIGH/RICH favors selling premium. The listed candidates already respect this.
-- score is a 0-100 ranking aid within one family (credit, debit, long). Do not compare scores across families.
+- score is a 0-100 ranking aid within one family (credit, debit, long, iron, long_vol). Do not compare scores across families.
 - pop is the probability of finishing with any profit under a driftless lognormal at current IV. It is not a forecast.
 - LEAPS_CALL is a long-dated stock substitute; say so, and mention it holds through several earnings reports.
 - Long options and debit spreads lose value if IV falls after earnings; say so when earnings are in the window.
@@ -384,6 +433,8 @@ def _candidate_brief(c: StrategyCandidate) -> str:
                       ("iv", score.iv_fit), ("liq", score.liquidity))
         terms = ", ".join(f"{name} {value if value is not None else 'n/a'}" for name, value in components)
         score_text = f"{score.total} ({terms})"
+        for leg in score.short_leg_breaches or []:
+            lines.append(f"    short_leg {leg.model_dump_json()}")
     rate, delta = _breach_inputs(c)
     rate_text = f"{rate:.3f}" if rate is not None else "n/a"
     ratio = elevated = "n/a"
@@ -411,6 +462,9 @@ def general_prompt(
             "  candidates:",
             *(_candidate_brief(c) for c in snap.candidates),
         ]
+        if view.direction in (ViewDirection.NEUTRAL, ViewDirection.VOLATILE):
+            lines.append(f"  require_earnings={view.require_earnings} requested={view.requested_kind}"
+                         f" calendar={snap.calendar.model_dump_json()}")
         if not snap.candidates:
             lines.append("    none")
         if snap.notes:
@@ -460,5 +514,5 @@ def trace_general_desk(
             if call.error:  # Successful structured fallback may still have an earlier provider diagnostic.
                 recovered = _L(lang, "An earlier model attempt failed; the retry succeeded.", "此前模型调用失败，重试已成功。")
                 call = call.model_copy(update={"error": recovered})
-    stamped = enforce_general_rules(proposal, snapshots, events, view, lang)
+    stamped = enforce_general_rules(proposal, snapshots, events, view, lang, market)
     return DeskTrace(output=attach_general_payoffs(stamped, snapshots), proposal=proposal, call=call)

@@ -152,18 +152,21 @@ def test_empty_or_invalid_size_refused_before_portfolio_arithmetic(field, value)
 
 @pytest.mark.parametrize("limit", ["cash", "risk_budget"])
 def test_respects_both_totals_in_proposal_order_and_does_not_charge_refusals(limit):
-    candidates = [make_candidate(ticker=t) for t in ("NVDA", "AMD", "MSFT", "TSLA")]
-    snaps = [make_snap(c, ticker=c.ticker) for c in candidates]
-    costs = [0.10, 1., 0.20, 0.01]
-    for c, cost in zip(candidates, costs):
-        c.capital_required = cost if limit == "cash" else 5.
-        c.max_loss = cost if limit == "risk_budget" else 5.
+    candidates = []
+    # Use real leg economics for the same penny-boundary allocation test.
+    for ticker, cost in zip(("NVDA", "AMD", "MSFT", "TSLA"), (.10, 1., .20, .01)):
+        legs = make_candidate(K.LONG_CALL, ticker=ticker).legs
+        legs[0].quote.bid = legs[0].quote.ask = legs[0].quote.mid = cost / 100
+        candidates.append(build_candidate(ticker=ticker, kind=K.LONG_CALL, variant=Variant.STANDARD,
+                                          legs=legs, contracts=1, spot=125.53, capital_required=cost))
+    snaps = [make_snap(c, ticker=c.ticker, regime=IvRegime.LOW) for c in candidates]
     view = VIEW.model_copy(update={limit: .30})
     expected = [DeskAction.OPEN, DeskAction.SKIP, DeskAction.OPEN, DeskAction.SKIP]
     ruled = stamp([proposal(c) for c in candidates], snaps[::-1], view=view)
     heuristic = heuristic_general_desk(snaps, [], view)
     for out in (ruled, heuristic):
-        assert [d.action for d in out.decisions] == expected
+        assert {d.ticker: d.action for d in out.decisions} == dict(zip([c.ticker for c in candidates], expected))
+        assert [d.ticker for d in out.decisions] == [s.ticker for s in (snaps[::-1] if out is ruled else snaps)]
         assert all("budget" in d.why for d in out.decisions if d.action == DeskAction.SKIP)
 
 
