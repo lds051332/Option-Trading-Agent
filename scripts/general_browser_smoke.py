@@ -38,7 +38,7 @@ def sse(body):
                  delta=.5,  # ContractQuote uses absolute delta for both rights.
                  open_interest=500, volume=100, spread_pct=.1,
                  quote_source='nbbo', iv_source='chain', right=right)
-        cid = f'{ticker}:{kind}:standard:{q["contract_id"]}'
+        cid = f"{ticker}-{kind}-standard-{EXP.replace('-', '')}"
         cand = dict(candidate_id=cid, ticker=ticker, kind=kind, variant='standard',
                     legs=[dict(side='long', right=right, quote=q, ratio=1)], contracts=1,
                     multiplier=100, net_premium=-premium, max_profit=None if call else (100-premium)*100,
@@ -48,13 +48,13 @@ def sse(body):
                     candidates=[cand], buckets={}, notes=[], calendar=dict(ticker=ticker, hard_skip=False,
                     hard_reasons=[], earnings_dates=[], fomc_dates=[], soft_macros=[], holding_start=DAY, holding_end=EXP))
         payoff = dict(structure=None, kind=kind, spot=100, expiry=EXP, dte=35, short_strike=100,
-                      long_strike=None, breakeven=be, breakevens=[be], credit_per_share=-2,
+                      long_strike=100, breakeven=be, breakevens=[be], credit_per_share=-2,
                       contracts=1, max_profit_unbounded=call, max_profit=cand['max_profit'],
                       max_loss=200, loss_limited=True, assignment_cash=None, pnl_at_spot=-200,
                       x_min=90, x_max=110, points=[dict(spot=s, pnl=100*(max(s-100 if call else 100-s, 0)-2))
                                                    for s in sorted([90, be, 100, 110])])
         decisions.append(dict(ticker=ticker, action='SKIP' if i else 'OPEN', structure=None,
-                              delta_bucket=None, contract_id=None, assignment_ok=False,
+                              delta_bucket=None, contract_id=None if i else q["contract_id"], assignment_ok=False,
                               why=reason if i else marker, premium_tradeoff=None,
                               candidate_id=None if i else cid, payoff=None if i else payoff))
         snapshots.append(snap)
