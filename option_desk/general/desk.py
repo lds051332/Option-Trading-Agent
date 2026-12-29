@@ -130,6 +130,8 @@ def _news_error(event: ScoutedEvent, lang: str) -> str:
 
 
 _KIND_ZH = {
+    StrategyKind.IRON_CONDOR: "铁鹰", StrategyKind.IRON_BUTTERFLY: "铁蝶",
+    StrategyKind.LONG_STRADDLE: "买跨式", StrategyKind.LONG_STRANGLE: "买宽跨式",
     StrategyKind.BULL_PUT_SPREAD: "牛市看跌价差", StrategyKind.BEAR_CALL_SPREAD: "熊市看涨价差",
     StrategyKind.BULL_CALL_SPREAD: "牛市看涨价差", StrategyKind.BEAR_PUT_SPREAD: "熊市看跌价差",
     StrategyKind.LONG_CALL: "买入看涨期权", StrategyKind.LONG_PUT: "买入看跌期权", StrategyKind.LEAPS_CALL: "长期看涨期权",

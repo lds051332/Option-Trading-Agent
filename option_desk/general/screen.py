@@ -70,12 +70,12 @@ def assemble_general_snapshot(
             continue
         variants, skipped = build_template_candidates(
             ticker=ticker, spot=spot, view=view, kind=kind, quotes=quotes_by_expiry[exp],
-            per_ticker_budget=view.risk_budget/n_tickers, settings=settings,
+            per_ticker_budget=view.risk_budget/n_tickers, settings=settings, as_of=as_of, expiry=exp,
         )
         notes.extend(skipped)
         for candidate in variants:
             blocked, warnings, _ = candidate_gate(kind, as_of, exp, calendar, lang, view.require_earnings)
-            score = score_strategy(candidate, spot=spot, direction=view.direction,
+            score = None if paired else score_strategy(candidate, spot=spot, direction=view.direction,
                                    iv_hv_ratio=iv.iv_hv_ratio if iv else None, closes=closes)
             candidates.append(candidate.model_copy(update={"blocked_reasons": blocked, "warnings": warnings,
                                                           "strategy_score": score}))

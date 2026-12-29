@@ -1,5 +1,6 @@
 """Generate executable, finite-risk variants from one ticker's selected expiry."""
 
+from datetime import date
 from decimal import Decimal
 from math import isfinite
 
@@ -10,6 +11,7 @@ from option_desk.general.profiles import (
     CREDIT_WING_PCT, MAX_CONTRACTS, MAX_LEG_SPREAD_PCT, MAX_WING_SPREAD_PCT,
     PROFILES, TemplateProfile, TwoSidedProfile,
 )
+from option_desk.general.structures import select_legs, valid_candidate
 from option_desk.i18n import normalize_lang
 from option_desk.schemas import (
     ContractQuote, LegSide, OptionLeg, OptionRight,
@@ -58,6 +60,7 @@ def _legs_for_variant(
 def build_template_candidates(
     *, ticker: str, spot: float, view: TradeView, kind: StrategyKind,
     quotes: list[ContractQuote], per_ticker_budget: float, settings: Settings,
+    as_of: date | None = None, expiry: date | None = None,
 ) -> tuple[list[StrategyCandidate], list[str]]:
     profile = PROFILES[kind]
     if (profile.direction != view.direction or not _positive(spot) or not isfinite(per_ticker_budget)
@@ -65,7 +68,11 @@ def build_template_candidates(
         return [], []
 
     if isinstance(profile, TwoSidedProfile):
-        return [], []  # Requires explicit expiry and sizing context.
+        if as_of is None or expiry is None or (view.requested_kind and view.requested_kind != kind):
+            return [], []
+        if not (7 if view.require_earnings else profile.min_dte) <= (expiry - as_of).days <= profile.max_dte:
+            return [], []
+        return _size_two_sided(ticker, spot, kind, quotes, per_ticker_budget, view.cash, settings, as_of, expiry)
 
     # If a caller accidentally supplies multiple expiries, never mix legs across them.
     pool = [q for q in quotes if q.ticker == ticker and q.right == profile.right
@@ -120,3 +127,42 @@ def build_template_candidates(
         if _positive(sized.capital_required) and sized.capital_required <= view.cash:
             candidates.append(sized)
     return candidates, notes
+
+
+def _size_two_sided(ticker, spot, kind, quotes, budget, cash, settings, as_of, expiry):
+    zh = normalize_lang(settings.output_language) == "zh"
+    legs, reason = select_legs(kind, quotes, ticker, spot, as_of, expiry)
+    if not legs:
+        if reason == "executable":
+            note = "按卖腿买价和买腿卖价计算，净收入不为正。" if zh else "Nonpositive credit at executable bid/ask."
+        else:
+            note = "没有满足报价、腿形和盈亏要求的组合。" if zh else "No legs meet book, structure and payoff rules."
+        return [], [f"{kind.value} {note}"]
+
+    def price(n, variant):
+        c = engine.build_candidate(
+            ticker=ticker, kind=kind, legs=legs, contracts=n, variant=variant,
+            spot=spot, r=settings.risk_free_rate, q=settings.dividend_yield, capital_required=0,
+        )
+        if not _positive(c.max_loss):
+            return None
+        c.capital_required = c.max_loss
+        return c if valid_candidate(c, spot, as_of) else None
+
+    one = price(1, Variant.STANDARD)
+    if one is None:
+        return [], ["无法核实单组风险。" if zh else "Invalid unit risk."]
+    limit = min(Decimal(str(budget)), Decimal(str(cash)))
+    units = min(MAX_CONTRACTS, int(limit // Decimal(str(one.max_loss))))
+    while units > 0:
+        standard = one if units == 1 else price(units, Variant.STANDARD)
+        if standard and Decimal(str(standard.max_loss)) <= limit:
+            result = [standard]
+            if units >= 2:
+                small = price(units // 2, Variant.CONSERVATIVE)
+                if small and small.max_loss < standard.max_loss:
+                    result.append(small)
+            return result, []
+        units -= 1
+    return [], [f"{kind.value} 预算或现金不足，单组需要 ${one.max_loss:,.2f}。" if zh else
+                f"{kind.value} needs ${one.max_loss:,.2f} of cash and risk budget for one group."]
