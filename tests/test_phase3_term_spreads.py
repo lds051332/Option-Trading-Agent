@@ -66,3 +66,15 @@ def test_no_expiry_or_unavailable_calendar():
     assert not candidates(gate=calendar_evidence("XYZ", AS_OF, None, None, {}))[0]
     days = [AS_OF + timedelta(days=n) for n in (20, 61, 40, 30, 100, 80)]
     assert term_expiries(days, AS_OF) == (days[3], days[5])
+
+
+def test_calendar_fractional_strike_at_inclusive_limit():
+    from option_desk.general.term_spreads import _price
+    from option_desk.schemas import StrategyKind, Variant
+
+    legs = candidates()[0][0].legs
+    for strike, expected in [(5.74, True), (5.74001, False)]:
+        for leg in legs:
+            leg.quote.strike = strike
+        priced = _price(legs, StrategyKind.CALENDAR, "XYZ", 5.60, AS_OF, 1, Variant.STANDARD, 1)
+        assert bool(priced) == expected

@@ -3,7 +3,7 @@ from datetime import date
 from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
 from math import isfinite
 
-from option_desk.general.books import ExpiryBooks, liquidity_key, usable_quote
+from option_desk.general.books import ExpiryBooks, liquidity_key, strike_in_band, usable_quote
 from option_desk.general.earnings import known_window
 from option_desk.general.profiles import MAX_CONTRACTS
 from option_desk.schemas import (
@@ -63,12 +63,13 @@ def _price(legs, kind, ticker, spot, as_of, count, variant, ratio, *, rate=.04, 
         return None
     # The far exercise strike must cover a near assignment without a strike deficit.
     sign = 1 if short.right == C else -1
-    if abs(far.strike - spot) > .025 * spot:
+    if not strike_in_band(far.strike, spot, 97.5, 102.5):
         return None
     if kind == K.CALENDAR:
         if near.strike != far.strike:
             return None
-    elif sign * (near.strike - far.strike) <= 0 or not 0 < sign * (near.strike - spot) <= .10 * spot:
+    elif (sign * (near.strike - far.strike) <= 0 or sign * (near.strike - spot) <= 0
+          or not strike_in_band(near.strike, spot, 90, 110)):
         return None
     reserve, natural, mid = _unit_costs(near, far)
     if mid <= 0:
@@ -121,8 +122,8 @@ def term_candidates(books: ExpiryBooks, dates, spot, view, gate, n_tickers, lang
     for right in rights:
         target = spot if kind == K.CALENDAR else spot * (1.05 if right == C else .95)
         for long in options(far, right, spot):
-            if abs(long.strike - spot) > .025 * spot:
-                break
+            if not strike_in_band(long.strike, spot, 97.5, 102.5):
+                continue
             for short in options(near, right, target):
                 legs = [OptionLeg(side=side, right=right, quote=q)
                         for side, q in ((LegSide.SHORT, short), (LegSide.LONG, long))]

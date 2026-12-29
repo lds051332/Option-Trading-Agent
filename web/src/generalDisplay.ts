@@ -33,6 +33,11 @@ function validBudgetRisk(c: StrategyCandidate, atBook: number): boolean {
   return Number.isFinite(c.risk_required) && c.risk_required === charge;
 }
 
+function inStrikeBand(strike: number, spot: number, low: number, high: number): boolean {
+  const pct = strike * 100 / spot;
+  return pct >= low - 1e-12 && pct <= high + 1e-12;
+}
+
 function validTerm(c: StrategyCandidate, d: TickerDecision, snap: TickerSnapshot): boolean {
   const curves = d.term_curves;
   if (d.payoff || !curves || curves.candidate_id !== c.candidate_id || curves.kind !== c.kind ||
@@ -42,7 +47,7 @@ function validTerm(c: StrategyCandidate, d: TickerDecision, snap: TickerSnapshot
       !(c.term_iv_ratio! > 0) || !(c.net_premium < 0)) return false;
   const [near, far] = c.legs.map(l => l.quote);
   if (c.candidate_id !== [c.ticker,c.kind,c.variant,near.contract_id,far.contract_id].join("-") ||
-      Math.abs(far.strike - snap.spot) > .025 * snap.spot ||
+      !inStrikeBand(far.strike, snap.spot, 97.5, 102.5) || !inStrikeBand(near.strike, snap.spot, 90, 110) ||
       (c.kind === "DIAGONAL" && (near.right === "C" ? near.strike <= snap.spot : near.strike >= snap.spot))) return false;
   const size = c.contracts * 100;
   const reserve = (near.right === "C" ? far.strike : near.strike) * size;
@@ -71,7 +76,8 @@ function validHedge(c: StrategyCandidate, snap: TickerSnapshot): boolean {
   const natural = Math.max(0, put.ask - (call?.bid ?? 0));
   const expected = (strike: number, basis: number) => (strike - basis + c.net_premium) * shares;
   return validBudgetRisk(c, (snap.spot - put.strike + put.ask - (call?.bid ?? 0)) * shares) &&
-    put.strike <= snap.spot && (!call || call.strike > snap.spot) &&
+    inStrikeBand(put.strike, snap.spot, 90, 100) &&
+    (!call || (call.strike > snap.spot && inStrikeBand(call.strike, snap.spot, 100, 115))) &&
     Math.abs(c.net_premium - ((call?.mid ?? 0) - put.mid)) < 1e-6 &&
     Math.abs(c.capital_required - Math.ceil(natural * shares * 100 - 1e-7) / 100) < 1e-6 &&
     Math.abs(c.max_loss! + expected(put.strike, snap.spot)) <= .005001 &&

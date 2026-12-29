@@ -2,7 +2,7 @@
 from decimal import Decimal, ROUND_CEILING
 from math import isfinite
 
-from option_desk.general.books import liquidity_key, usable_quote
+from option_desk.general.books import liquidity_key, strike_in_band, usable_quote
 from option_desk.schemas import HedgeSummary, Holding, LegSide, OptionLeg, OptionRight, StockLeg, StrategyKind as K, Variant
 from option_desk.strategy.engine import build_candidate
 
@@ -30,10 +30,10 @@ def _hedge_price(kind, legs, ticker, holding, spot, as_of, variant, *, rate=.04,
                 or q.expiry != put.expiry or not 21 <= q.dte <= 60 or q.dte != (q.expiry - as_of).days
                 or not usable_quote(q)):
             return None
-    if not .90 * spot <= put.strike <= spot:
+    if not strike_in_band(put.strike, spot, 90, 100):
         return None
     call = legs[1].quote if kind == K.COLLAR else None
-    if call and (call.contract_id == put.contract_id or not spot < call.strike <= 1.15 * spot):
+    if call and (call.contract_id == put.contract_id or call.strike <= spot or not strike_in_band(call.strike, spot, 100, 115)):
         return None
     debit = Decimal(str(put.ask)) - (Decimal(str(call.bid)) if call else 0)
     capital = max(Decimal(0), debit * holding.shares).quantize(Decimal(".01"), rounding=ROUND_CEILING)
@@ -69,8 +69,8 @@ def hedge_candidates(kind, ticker, spot, as_of, expiry, quotes, view, n_tickers,
     if not holding:
         return [], ["缺少持股信息。" if zh else "Missing stock holding."]
     book = [q for q in quotes if q.ticker == ticker and q.expiry == expiry and usable_quote(q)]
-    puts = [q for q in book if q.right == PUT and .90 * spot <= q.strike <= spot]
-    calls = sorted((q for q in book if q.right == CALL and spot < q.strike <= 1.15 * spot),
+    puts = [q for q in book if q.right == PUT and strike_in_band(q.strike, spot, 90, 100)]
+    calls = sorted((q for q in book if q.right == CALL and q.strike > spot and strike_in_band(q.strike, spot, 100, 115)),
                    key=lambda q: (abs(q.strike - 1.05 * spot), liquidity_key(q)))
     budget = Decimal(str(view.risk_budget)) / n_tickers
     result = []

@@ -2,6 +2,7 @@
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal
 from math import isclose, isfinite
 
 from option_desk.chain.quality import build_iv_context
@@ -27,6 +28,14 @@ def _tradable(q: ContractQuote, spread_limit: float) -> bool:
 
 def usable_quote(q: ContractQuote, limit: float = MAX_LEG_SPREAD_PCT) -> bool:
     return q.iv_source in (IvSource.CHAIN, IvSource.IMPLIED) and _tradable(q, limit)
+
+
+def strike_in_band(strike: float, spot: float, low_pct: float, high_pct: float) -> bool:
+    """Compare decimal quote prices at inclusive percentage boundaries."""
+    if not isfinite(strike) or not _positive(spot):
+        return False
+    base = Decimal(str(spot))
+    return base * Decimal(str(low_pct)) <= Decimal(str(strike)) * 100 <= base * Decimal(str(high_pct))
 
 
 def liquidity_key(q: ContractQuote):

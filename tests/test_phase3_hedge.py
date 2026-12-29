@@ -80,3 +80,28 @@ def test_cash_and_coverage_no_silent_downsizing():
     c = candidates(K.COLLAR, hedge())[0]
     c.legs[1].quote.contract_id = c.legs[0].quote.contract_id
     assert not valid_hedge(c, hedge(), 100, AS_OF)
+
+
+@pytest.mark.parametrize("shares,basis", [(100, 87.1234), (5000, 120.3456)])
+def test_collar_inclusive_strike_limits_and_full_position_payoff(shares, basis):
+    from option_desk.payoff import expiration_payoff
+
+    view = hedge(holdings={"XYZ": {"shares": shares, "cost_basis": basis}}, cash=200000, risk_budget=150000)
+    quotes = [q for q in synthetic_chain(dtes=(35,))[EXPIRY] if q.strike in (90, 115)]
+    c, = candidates(K.COLLAR, view, quotes=quotes)
+    assert valid_hedge(c, view, 100, AS_OF)
+    put, call = [l.quote for l in c.legs]
+    premium = call.mid - put.mid
+
+    def total(price, start):
+        return (min(115, max(price, 90)) - start + premium) * shares
+
+    assert c.hedge.floor_pnl == pytest.approx(total(0, basis), abs=.00501)
+    assert c.hedge.cap_pnl == pytest.approx(total(500, basis), abs=.00501)
+    assert c.max_loss == pytest.approx(-total(0, 100), abs=.00501)
+    assert c.max_profit == pytest.approx(total(500, 100), abs=.00501)
+    payoff = expiration_payoff(c, 100)
+    for p in payoff.points:
+        assert p.pnl == pytest.approx(total(p.spot, 100), abs=.00501)
+    call.strike = 115.00001
+    assert not candidates(K.COLLAR, view, quotes=quotes)
