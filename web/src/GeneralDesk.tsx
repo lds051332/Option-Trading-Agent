@@ -65,7 +65,7 @@ export function GeneralDesk({ defaults }: { defaults: Defaults }) {
 
   const verdict = steps.find(s => s.id === 'desk' && s.status === 'done')?.desk;
   return <main className="general-page mx-auto flex min-h-dvh max-w-5xl flex-col gap-4 px-4 pb-8 pt-4">
-    <header className="flex flex-wrap items-center justify-between gap-3"><BrandLockup title={t('general.title')} /><div className="flex items-center gap-3"><LangSwitch /><Link to="/" className="py-3 text-sm">{t('common.back')}</Link></div></header>
+    <header className="flex flex-wrap items-center justify-between gap-3"><BrandLockup title={t('general.title')} /><div className="flex items-center gap-3"><LangSwitch /><Link to="/positions" className="py-3 text-sm">{t("desk.positionsNav")}</Link><Link to="/" className="py-3 text-sm">{t('common.back')}</Link></div></header>
     <div><p className="quality-kicker">{t('general.beta')}</p><p className="text-sm text-[var(--mute)]">{t('general.intro')}</p></div>
     {edit && !running && <GeneralForm initial={params ?? { tickers: [defaults.tickers[0] ?? ''], cash: defaults.cash }}
       submit={input => void analyze(input)} clearStaleTarget={() => { if (cachedAt && params?.targetPrice != null) { clearGeneralCache(lang); setCachedAt(undefined); } }} />}
@@ -75,6 +75,6 @@ export function GeneralDesk({ defaults }: { defaults: Defaults }) {
         <button className="min-h-11 text-sm text-[var(--brass)]" onClick={() => setEdit(true)}>{t('desk.editParams')}</button>}</section>}
     {params && steps.map(step => <StepCard key={step.id} step={step} mode="general" direction={params.direction} />)}
     {error && <p role="alert" className="text-sm text-[var(--skip)]">{error}</p>}
-    {verdict && !error && <GeneralVerdict desk={verdict} snapshots={steps.flatMap(s => s.snapshot ? [s.snapshot] : [])} />}
+    {verdict && !running && !error && <GeneralVerdict desk={verdict} snapshots={steps.flatMap(s => s.snapshot ? [s.snapshot] : [])} />}
   </main>;
 }

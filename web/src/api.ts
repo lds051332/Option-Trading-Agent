@@ -1,6 +1,7 @@
 import type { AdvancedKind, Defaults, GeneralDirection, Holdings, StreamEvent } from "./types";
 import { getLang, tx } from "./i18n";
 import type {
+  BookItem,
   EvaluateResponse,
   Position,
   PositionSettings,
@@ -144,7 +145,7 @@ export async function* startRun(
 }
 
 export async function evaluatePositions(
-  positions: Position[],
+  positions: BookItem[],
   settings: PositionSettings,
   options?: { signal?: AbortSignal },
 ): Promise<EvaluateResponse> {
@@ -159,7 +160,10 @@ export async function evaluatePositions(
         nearExpiryDte: settings.nearExpiryDte,
         nearExpiryProfitTarget: settings.nearExpiryProfitTarget,
       },
-      positions: positions.map((item) => ({
+      positions: positions.map((item) => "legs" in item ? {
+        id:item.id, ticker:item.ticker, strategy:item.strategy, contracts:item.contracts,
+        legs:item.legs, shares:item.shares, costBasis:item.costBasis,
+      } : ({
         id: item.id,
         ticker: item.ticker,
         strategy: item.strategy,
@@ -188,6 +192,7 @@ export async function fetchRollCandidates(
     signal: options?.signal,
     body: JSON.stringify({
       ticker: position.ticker,
+      strategy: position.strategy,
       optionType: position.optionType,
       expiry: position.expiry,
       strike: position.strike,

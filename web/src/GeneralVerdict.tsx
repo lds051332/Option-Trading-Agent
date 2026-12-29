@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { GroupForm, candidateDraft } from "./GroupForm";
+import { Link } from "./router";
 import { LegTable } from "./CandidateTable";
 import { generalKind, netPerShare, probability, selectedCandidate, usd } from "./generalDisplay";
 import { useI18n } from "./locale";
@@ -31,6 +34,19 @@ function Metrics({ c }: { c: StrategyCandidate }) {
   </>;
 }
 
+function RecordButton({candidate}: {candidate:StrategyCandidate}) {
+  const {t} = useI18n();
+  const [record,setRecord]=useState(false);
+  const [saved,setSaved]=useState(false);
+  if (saved) return <p role="status" className="mt-4 text-sm">{t("positions.saved")} · <Link to="/positions"
+    className="text-[var(--brass)]">{t("positions.viewPositions")} →</Link></p>;
+  return <div className="group-actions">
+    <button type="button" onClick={()=>setRecord(true)}>{t("desk.addToPositions")}</button>
+    {record && <GroupForm initial={candidateDraft(candidate)} suggested cancel={()=>setRecord(false)}
+      saved={()=>{setRecord(false);setSaved(true);}}/>}
+  </div>;
+}
+
 export function GeneralVerdict({ desk, snapshots }: { desk: DeskOutput; snapshots: TickerSnapshot[] }) {
   const { t } = useI18n();
   return <section className="ticket min-w-0 px-4 py-5 pl-7">
@@ -43,6 +59,7 @@ export function GeneralVerdict({ desk, snapshots }: { desk: DeskOutput; snapshot
         {(c || d.action === "SKIP") && <p className="mt-2 text-sm">{d.why}</p>}
         {c ? <><p className="mt-2 break-all text-xs text-[var(--mute)]">{t("general.ruleId")}: {c.candidate_id} · {t(`general.${c.variant}`)}</p>
           <LegTable candidate={c} /><Metrics c={c} />
+          <RecordButton key={c.candidate_id} candidate={c}/>
           {d.term_curves && <TermChart curves={d.term_curves} key={c.candidate_id} />}
           {d.payoff?.kind === c.kind && <PayoffChart ticker={d.ticker} payoff={d.payoff} strikes={c.legs.map(l => l.quote.strike)} />}
         </> : d.action === 'OPEN' && <p className="mt-2 text-sm text-[var(--skip)]">{t("general.unmatched")}</p>}

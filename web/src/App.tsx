@@ -107,7 +107,7 @@ export function App() {
     ) : path === "/general" && defaults.general === true ? (
       <GeneralDesk key={`general-${lang}`} defaults={defaults} />
     ) : path === "/positions" ? (
-      <PositionsPage key={`positions-${lang}`} />
+      <PositionsPage general={defaults.general === true} key={`positions-${lang}`} />
     ) : path === "/replay" ? (
       <ReplayIndex key={`replay-${lang}`} />
     ) : replayScenario ? (

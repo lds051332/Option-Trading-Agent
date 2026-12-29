@@ -98,6 +98,7 @@ def evaluate_positions(
     settings: Settings | None = None,
     rules: RuleSettings | None = None,
     now: datetime | None = None,
+    spot_lookup=None, quote_lookup=None,
 ) -> list[PositionEvaluation]:
     if not positions:
         return []
@@ -116,7 +117,7 @@ def evaluate_positions(
         if symbol in spots or symbol in ticker_errors:
             continue
         try:
-            spots[symbol] = fetch_spot(symbol)
+            spots[symbol] = (spot_lookup or fetch_spot)(symbol)
         except Exception as exc:
             ticker_errors[symbol] = str(exc)
             spots[symbol] = None
@@ -141,7 +142,7 @@ def evaluate_positions(
         cache_key = (symbol, item.expiry, right)
         if cache_key not in quote_cache:
             try:
-                quote_cache[cache_key] = load_expiry_quotes(
+                quote_cache[cache_key] = (quote_lookup or load_expiry_quotes)(
                     symbol, item.expiry, float(spot or 0), as_of, settings, right
                 )
             except Exception:

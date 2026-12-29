@@ -44,20 +44,20 @@ def events(tickers, view, lang):
     yield stream_event("run_finished", run=run.model_dump(mode="json")).to_sse()
 
 
-def create_preview():
+def create_preview(*, phase=3, register=None):
     dist = Path(__file__).resolve().parents[1] / "web" / "dist"
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
     app.mount("/assets", StaticFiles(directory=dist / "assets"))
     html = re.sub(r'<link\b[^>]*https://fonts\.[^>]*>', '', (dist / "index.html").read_text(encoding="utf-8"))
-    notice = "Phase 3 · 本地模拟数据 · Offline preview · Spot $100"
-    html = html.replace("<body>", '<body><aside style="background:#1b2b43;color:#d9b773;text-align:center;'
+    notice = f"Phase {phase} · 本地模拟数据 · Offline preview · Spot $100"
+    html = html.replace("<body>", '<body data-offline-preview><aside style="background:#1b2b43;color:#d9b773;text-align:center;'
                         'padding:6px;font:13px/1.5 system-ui">' + notice + '</aside>')
 
     @app.get("/api/me")
     def me():
         return dict(ok=True, tickers=["NVDA"], cash=50000, delta=.15, shares=100, cost_basis=75,
-                    language="zh", suggested_language="zh", ads=None, general=True, preview="phase3-offline")
+                    language="zh", suggested_language="zh", ads=None, general=True, preview=f"phase{phase}-offline")
 
     @app.post("/api/runs")
     def run(body: dict):
@@ -72,11 +72,14 @@ def create_preview():
         return StreamingResponse(events(tickers, view, "en" if body.get("language") == "en" else "zh"),
                                  media_type="text/event-stream", headers={"Cache-Control": "no-store"})
 
+    if register:
+        register(app)
+
     @app.get("/{path:path}")
     def ui(path: str):
         if path in ("favicon.png", "apple-touch-icon.png"):
             return FileResponse(dist / path)
-        if path not in ("", "general"):
+        if path not in ("", "general") and not (phase == 4 and path in ("positions", "replay")):
             raise HTTPException(404)
         return HTMLResponse(html, headers={
             "Cache-Control": "no-store",

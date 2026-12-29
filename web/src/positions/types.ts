@@ -45,10 +45,16 @@ export type PositionDraft = {
   fromRecommendation?: boolean;
 };
 
-export type PositionManagementAction = "HOLD" | "CLOSE" | "ROLL";
+export type PositionManagementAction = "HOLD" | "CLOSE" | "ROLL" | "REVIEW";
 
 export type PositionEvaluation = {
   positionId: string;
+  legMarks?: { contractId:string; mid:number; exitPrice:number }[];
+  stockPnl?: number | null;
+  combinedPnl?: number | null;
+  entryCash?: number;
+  optionExitCash?: number | null;
+  dte?: number;
   fetchedAt: string;
   marketOpen: boolean;
   underlyingSpot: number | null;

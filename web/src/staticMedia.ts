@@ -16,6 +16,7 @@ export const REMOTE_MEDIA = {
 };
 
 function pick(remote: string, local: () => string | undefined): string | undefined {
+  if (typeof document !== "undefined" && document.body?.hasAttribute("data-offline-preview")) return local();
   const url = remote.trim();
   if (url) return url;
   return local();

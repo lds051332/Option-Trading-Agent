@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { evaluatePositions, fetchRollCandidates } from "./api";
 import { BrandLockup } from "./Brand";
+import { GroupCard } from "./GroupCard";
+import { GroupForm, CloseGroupForm } from "./GroupForm";
+import { isGroup } from "./positions/groups";
 import { PositionForm } from "./PositionForm";
 import { dateLocale, type MsgKey } from "./i18n";
 import { LangSwitch, useI18n } from "./locale";
@@ -19,6 +22,8 @@ import {
   savePositionSettings,
   StorageError,
   updatePosition,
+  type BookItem,
+  type GroupPosition,
   type Position,
   type PositionDraft,
   type PositionEvaluation,
@@ -54,10 +59,12 @@ function formatExpiry(expiry: string, locale: string): string {
   return date.toLocaleDateString(locale, { month: "short", day: "numeric" });
 }
 
-export function PositionsPage() {
+export function PositionsPage({general}: {general:boolean}) {
   const { lang, t } = useI18n();
   const locale = dateLocale(lang);
-  const [positions, setPositions] = useState<Position[]>([]);
+  const [positions, setPositions] = useState<BookItem[]>([]);
+  const [groupForm,setGroupForm] = useState<GroupPosition | "new" | null>(null);
+  const [groupClose,setGroupClose] = useState<GroupPosition | null>(null);
   const [storageError, setStorageError] = useState(false);
   const [settings, setSettings] = useState<PositionSettings>(() => {
     try {
@@ -70,7 +77,7 @@ export function PositionsPage() {
   const [form, setForm] = useState<{ mode: "add" | "edit"; initial?: Position | PositionDraft; confirm?: boolean } | null>(
     null,
   );
-  const [evaluations, setEvaluations] = useState<Record<string, PositionEvaluation>>({});
+  const [evaluations, setEvaluations] = useState(() => new Map<string, PositionEvaluation>());
   const [evalError, setEvalError] = useState<string | null>(null);
   const [evalLoading, setEvalLoading] = useState(false);
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
@@ -83,15 +90,23 @@ export function PositionsPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const evalRef = useRef(0);
 
+  const resetQuotes = useCallback(() => {
+    evalRef.current += 1;
+    setEvaluations(new Map());
+    setFetchedAt(null);
+    setMarketOpen(null);
+    setEvalLoading(false);
+    setEvalError(null);
+  }, []);
   const reload = useCallback(() => {
+    resetQuotes();
     try {
       setStorageError(false);
-      setPositions(loadPositions().filter((item): item is Position => !("legs" in item)));
-    } catch (err) {
-      if (err instanceof StorageError) setStorageError(true);
-      else setStorageError(true);
+      setPositions(loadPositions());
+    } catch {
+      setStorageError(true);
     }
-  }, []);
+  }, [resetQuotes]);
 
   useEffect(() => {
     reload();
@@ -99,20 +114,24 @@ export function PositionsPage() {
 
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
-      if (!event.key || event.key.startsWith("option-desk:positions:")) reload();
+      if (!event.key || event.key.startsWith("option-desk:positions:")) {
+        setGroupForm(null); setGroupClose(null); setForm(null); setClosing(null); setRolling(null);
+        setNotice(t("group.change"));
+        reload();
+      }
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [reload]);
+  }, [reload,t]);
 
   const opens = useMemo(() => openPositions(positions), [positions]);
   const sortedOpens = useMemo(() => {
-    const rank = { CLOSE: 0, ROLL: 1, HOLD: 2 } as const;
+    const rank = { CLOSE: 0, REVIEW: 1, ROLL: 2, HOLD: 3 } as const;
     return opens.slice().sort((a, b) => {
-      const left = evaluations[a.id]?.management.action;
-      const right = evaluations[b.id]?.management.action;
-      const leftRank = left == null ? 3 : rank[left];
-      const rightRank = right == null ? 3 : rank[right];
+      const left = evaluations.get(a.id)?.management.action;
+      const right = evaluations.get(b.id)?.management.action;
+      const leftRank = left == null ? 4 : rank[left];
+      const rightRank = right == null ? 4 : rank[right];
       return leftRank - rightRank;
     });
   }, [opens, evaluations]);
@@ -120,20 +139,19 @@ export function PositionsPage() {
 
   const refreshQuotes = useCallback(async () => {
     if (opens.length === 0) {
-      setEvaluations({});
+      setEvaluations(new Map());
       setFetchedAt(null);
       setEvalError(null);
       return;
     }
+    resetQuotes();
     const token = ++evalRef.current;
     setEvalLoading(true);
     setEvalError(null);
     try {
-      const result = await evaluatePositions(opens, settings);
+      const result = await evaluatePositions(opens.filter(p => general || !isGroup(p)), settings);
       if (token !== evalRef.current) return;
-      const next: Record<string, PositionEvaluation> = {};
-      for (const item of result.evaluations) next[item.positionId] = item;
-      setEvaluations(next);
+      setEvaluations(new Map(result.evaluations.map(item => [item.positionId, item])));
       setFetchedAt(result.fetchedAt);
       setMarketOpen(result.marketOpen);
       setEvalError(null);
@@ -143,32 +161,24 @@ export function PositionsPage() {
     } finally {
       if (token === evalRef.current) setEvalLoading(false);
     }
-  }, [opens, settings, t]);
+  }, [opens, settings, t, general, resetQuotes]);
 
-  useEffect(() => {
-    if (opens.length > 0) return;
-    evalRef.current += 1;
-    setEvaluations({});
-    setFetchedAt(null);
-    setEvalError(null);
-    setEvalLoading(false);
-  }, [opens.length]);
-
-  const closeCount = opens.filter((item) => evaluations[item.id]?.management.action === "CLOSE").length;
-  const rollCount = opens.filter((item) => evaluations[item.id]?.management.action === "ROLL").length;
+  const closeCount = opens.filter((item) => evaluations.get(item.id)?.management.action === "CLOSE").length;
+  const rollCount = opens.filter((item) => evaluations.get(item.id)?.management.action === "ROLL").length;
   const estimatedPnl = opens.reduce((sum, item) => {
-    const pnl = evaluations[item.id]?.markPnl;
+    const pnl = evaluations.get(item.id)?.markPnl;
     return pnl == null ? sum : sum + pnl;
   }, 0);
 
-  function dropEvaluation(id: string) {
-    setEvaluations((prev) => {
-      if (!(id in prev)) return prev;
-      const next = { ...prev };
-      delete next[id];
-      return next;
-    });
+  function groupSaved() {
+    setGroupForm(null);
+    setGroupClose(null);
+    setNotice(t("positions.saved"));
+    reload();
   }
+
+  const addGroup = general && <button type="button" className="min-h-11 rounded-sm border border-[var(--brass)] px-3 text-sm text-[var(--brass)]"
+    onClick={()=>setGroupForm("new")}>+ {t("group.add")}</button>;
 
   function saveDraft(draft: PositionDraft) {
     if (form?.mode === "edit" && form.initial && "id" in form.initial) {
@@ -177,7 +187,6 @@ export function PositionsPage() {
         ...draft,
         ticker: draft.ticker,
       });
-      dropEvaluation(id);
     } else {
       addPosition(draft);
     }
@@ -192,6 +201,7 @@ export function PositionsPage() {
         <BrandLockup title={t("positions.title")} />
         <div className="flex shrink-0 items-center gap-2">
           <LangSwitch />
+          {general && <Link to="/general" className="py-3 text-sm text-[var(--brass)]">{t("group.backToDesk")}</Link>}
           <Link to="/" className="inline-flex min-h-11 items-center px-2 text-sm text-[var(--mute)]">
             {t("common.back")}
           </Link>
@@ -205,7 +215,7 @@ export function PositionsPage() {
           <button
             type="button"
             className="mt-5 min-h-11 rounded-sm bg-[var(--brass)] px-4 font-semibold text-[var(--night)]"
-            onClick={() => setImportOpen(true)}
+            onClick={() => {setImportMode("replace");setImportOpen(true);}}
           >
             {t("positions.import")}
           </button>
@@ -225,6 +235,7 @@ export function PositionsPage() {
             >
               + {t("positions.add")}
             </button>
+            {addGroup}
             <button
               type="button"
               className="inline-flex min-h-11 items-center justify-center rounded-sm border border-[var(--hairline)] px-4"
@@ -260,7 +271,7 @@ export function PositionsPage() {
             </p>
             <p className="mt-3 font-[family-name:var(--font-mono)] text-sm">
               {t("positions.estimatedOptionPnl")}{" "}
-              {opens.some((item) => evaluations[item.id]?.markPnl != null) ? (
+              {opens.some((item) => evaluations.get(item.id)?.markPnl != null) ? (
                 <>
                   <span className={estimatedPnl >= 0 ? "text-[var(--open)]" : "text-[var(--skip)]"}>{money(estimatedPnl)}</span>
                   <span className="ml-2 text-xs text-[var(--mute)]">{t("positions.estimated")}</span>
@@ -269,6 +280,9 @@ export function PositionsPage() {
                 <span className="text-[var(--mute)]">—</span>
               )}
             </p>
+            {fetchedAt && <p className="mt-1 text-xs text-[var(--mute)]">{t("group.priced",{
+              n:opens.filter(p=>evaluations.get(p.id)?.markPnl != null).length,total:opens.length})}</p>}
+            {!general && opens.some(isGroup) && <p className="mt-2 text-sm">{t("group.disabled")}</p>}
             {marketOpen === false ? <p className="mt-2 text-xs text-[var(--skip)]">{t("positions.marketClosed")}</p> : null}
             {fetchedAt ? (
               <p className="mt-1 font-[family-name:var(--font-mono)] text-[11px] text-[var(--mute)]">
@@ -282,7 +296,7 @@ export function PositionsPage() {
               type="button"
               className={`revalue-btn mt-4 ${opens.length > 0 && !fetchedAt && !evalLoading ? "revalue-btn-pending" : ""}`}
               onClick={() => void refreshQuotes()}
-              disabled={opens.length === 0 || evalLoading}
+              disabled={!opens.some(p=>general || !isGroup(p)) || evalLoading}
             >
               {evalLoading ? (
                 <>
@@ -297,6 +311,7 @@ export function PositionsPage() {
               <button type="button" className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm" onClick={() => setForm({ mode: "add" })}>
                 + {t("positions.add")}
               </button>
+              {addGroup}
               <button type="button" className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm" onClick={() => setImportOpen(true)}>
                 {t("positions.import")}
               </button>
@@ -307,15 +322,14 @@ export function PositionsPage() {
                 {t("positions.settings")}
               </button>
             </div>
+            {general && settingsOpen && <p className="mt-3 text-xs text-[var(--mute)]">{t("group.ruleHint")}</p>}
             {settingsOpen ? (
               <SettingsPanel
                 settings={settings}
                 onSave={(next) => {
                   const saved = savePositionSettings(next);
                   setSettings(saved);
-                  setEvaluations({});
-                  setFetchedAt(null);
-                  setMarketOpen(null);
+                  resetQuotes();
                   setNotice(t("positions.settingsSaved"));
                 }}
               />
@@ -323,17 +337,26 @@ export function PositionsPage() {
           </section>
 
           <div className="flex flex-col gap-4">
-            {sortedOpens.map((position) => (
+            {sortedOpens.map((position) => isGroup(position) ? (
+              <GroupCard key={position.id} item={position} evaluation={evaluations.get(position.id)}>
+                <div className="group-actions">
+                  <button type="button" onClick={()=>setGroupClose(position)}>{t("group.close")}</button>
+                  {general && <button type="button" onClick={()=>setGroupForm(position)}>{t("positions.edit")}</button>}
+                  <button type="button" className="text-[var(--skip)]" onClick={()=>{
+                    if (window.confirm(t("positions.confirmDelete"))) { deletePosition(position.id); reload(); }
+                  }}>{t("positions.delete")}</button>
+                </div>
+              </GroupCard>
+            ) : (
               <PositionCard
                 key={position.id}
                 position={position}
-                evaluation={evaluations[position.id]}
+                evaluation={evaluations.get(position.id)}
                 locale={locale}
                 onEdit={() => setForm({ mode: "edit", initial: position })}
                 onDelete={() => {
                   if (window.confirm(t("positions.confirmDelete"))) {
                     deletePosition(position.id);
-                    dropEvaluation(position.id);
                     reload();
                   }
                 }}
@@ -349,7 +372,7 @@ export function PositionsPage() {
                 {t("positions.history")}
               </p>
               <div className="flex flex-col gap-3">
-                {history.map((position) => (
+                {history.map((position) => isGroup(position) ? <GroupCard key={position.id} item={position}/> : (
                   <HistoryCard key={position.id} position={position} locale={locale} />
                 ))}
               </div>
@@ -361,6 +384,10 @@ export function PositionsPage() {
       {notice ? <p className="mt-4 text-sm text-[var(--open)]">{notice}</p> : null}
       {importMessage ? <p className="mt-2 text-sm text-[var(--open)]">{importMessage}</p> : null}
 
+      {groupForm && <GroupForm initial={groupForm==="new" ? undefined : groupForm}
+        saved={groupSaved} cancel={()=>setGroupForm(null)} />}
+      {groupClose && <CloseGroupForm item={groupClose} evaluation={evaluations.get(groupClose.id)}
+        saved={groupSaved} cancel={()=>setGroupClose(null)}/>}
       {form ? (
         <PositionForm
           title={form.mode === "edit" ? t("positions.editTitle") : t("positions.addTitle")}
@@ -374,11 +401,10 @@ export function PositionsPage() {
       {closing ? (
         <CloseDialog
           position={closing}
-          evaluation={evaluations[closing.id]}
+          evaluation={evaluations.get(closing.id)}
           onCancel={() => setClosing(null)}
           onConfirm={(closePrice, fees) => {
             closePosition(closing.id, { closePrice, fees });
-            dropEvaluation(closing.id);
             setClosing(null);
             reload();
           }}
@@ -388,11 +414,10 @@ export function PositionsPage() {
       {rolling ? (
         <RollDialog
           position={rolling}
-          evaluation={evaluations[rolling.id]}
+          evaluation={evaluations.get(rolling.id)}
           onCancel={() => setRolling(null)}
           onConfirm={(payload) => {
             rollPosition(rolling.id, payload);
-            dropEvaluation(rolling.id);
             setRolling(null);
             reload();
           }}
@@ -408,12 +433,11 @@ export function PositionsPage() {
             try {
               const text = await file.text();
               const incoming = parseImportPayload(JSON.parse(text) as unknown);
+              if (storageError && importMode === "merge") throw new StorageError();
+              if (importMode === "replace" && !window.confirm(t("positions.importReplace")+"?")) return;
               const existing = storageError ? [] : loadPositions();
               applyImport(existing, incoming, importMode);
               setStorageError(false);
-              setEvaluations({});
-              setFetchedAt(null);
-              setMarketOpen(null);
               setImportOpen(false);
               setImportMessage(t("positions.importOk", { n: incoming.length }));
               reload();

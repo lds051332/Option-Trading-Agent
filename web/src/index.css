@@ -1688,3 +1688,39 @@ a:focus-visible {
 .general-table thead, .general-blocked { color: var(--mute); }
 .general-table .general-reasons { white-space: normal; color: var(--brass); }
 .general-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(8rem,1fr)); gap: .75rem; margin-top: .8rem; }
+
+
+.group-dialog {
+  margin: auto;
+  width: min(34rem, calc(100vw - 1rem));
+  max-width: none;
+  max-height: calc(100dvh - 1rem);
+  background: transparent;
+  color: var(--chalk);
+  padding: 0;
+  border: 0;
+}
+.group-dialog::backdrop { background: rgb(0 0 0 / .68); }
+.group-dialog .fill-sheet { max-width: 100%; max-height: calc(100dvh - 1rem); }
+.group-dialog .fill-sheet-body { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.group-dialog select {
+  background: var(--night);
+  border: 1px solid var(--hairline);
+  border-radius: 3px;
+  padding: .5rem;
+  min-height: 44px;
+  width: 100%;
+}
+.group-leg {
+  border-top: 1px solid var(--hairline);
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: .65rem;
+  padding: .3rem 0;
+  min-width: 0;
+}
+.group-leg legend { padding: 0 .6rem 0 0; font-size: .8rem; font-weight: 600; }
+.group-actions { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:1rem; }
+.group-actions button { padding: .5rem .8rem; min-height:44px; border:1px solid var(--hairline); border-radius:3px; font-size:.875rem; }
+.group-actions button:first-child { font-weight:600; background:var(--brass); color:var(--night); }
+.position-group { overflow-wrap:anywhere; }

@@ -1,0 +1,128 @@
+"""Offline regression against scripts.phase4_preview. Uses disposable Chrome contexts."""
+import json
+import re
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+BASE = "http://127.0.0.1:5175"
+OUT = Path(__file__).resolve().parents[1] / "reports"
+
+
+def check(browser, lang, width):
+    zh = lang == "zh"
+    ctx = browser.new_context(viewport={"width":width, "height":860}, service_workers="block")
+    ctx.route("**/*", lambda r: r.continue_() if r.request.url.startswith(BASE + "/") else r.abort())
+    p = ctx.new_page()
+    p.set_default_timeout(6000)
+    errors, pricing = [], []
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    p.on("request", lambda r: pricing.append(r.post_data_json) if r.url.endswith("/evaluate") else None)
+
+    def button(en, cn):
+        return p.get_by_role("button", name=cn if zh else en, exact=True)
+
+    def fits():
+        assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert not errors, errors
+
+    p.goto(BASE + "/general?lang=" + lang)
+    # URL language is per page. Use the switch to keep it across navigation and reload.
+    p.locator(".lang-switch").get_by_role("button", name="中文" if zh else "EN", exact=True).first.click()
+    form = p.locator(".general-form")
+    form.locator('input[min="100"][step="any"]').fill("4000")
+    form.locator("input[value=neutral]").check()
+    form.locator("select").select_option("CALENDAR")
+    form.locator("[type=submit]").click()
+    button("Add to my positions","加入我的持仓").click()
+    sheet = p.locator(".group-dialog")
+    expect(sheet).to_be_visible()
+    sheet.locator("[name=opened]").fill("2026-12-01")
+    sheet.locator("[name=count]").fill("2")
+    sheet.locator("[name=price0]").fill("3")
+    sheet.locator("[name=price1]").fill("5")
+    sheet.locator("button[type=submit]").click()
+    expect(sheet).to_be_visible()
+    sheet.locator("[type=checkbox]").check()
+    sheet.locator("button[type=submit]").click()
+    p.locator("article a[href='/positions']").click()
+    cards = p.locator("article.position-group")
+    expect(cards).to_have_count(1)
+    expect(cards.first).to_contain_text("-$400")
+    assert not pricing
+    button("+ Add strategy position", "+ 记录策略组合").click()
+    sheet.locator("select").first.select_option("COLLAR")
+    for name, value in dict(ticker="AMD", count=2, opened="2026-12-01", expiry="2027-01-05", shares=100,
+                            cost=118, strike0=95, strike1=105, price0=2, price1=3).items():
+        sheet.locator(f"[name={name}]").fill(str(value))
+    sheet.locator("[type=submit]").click()
+    expect(sheet.get_by_role("alert")).to_be_visible()
+    sheet.locator("[name=shares]").fill("200")
+    assert sheet.evaluate("e=>e.scrollWidth<=e.clientWidth")
+    sheet.locator("[type=submit]").click()
+    expect(cards).to_have_count(2)
+    p.reload()
+    expect(cards).to_have_count(2)
+    assert not pricing
+    collar = cards.filter(has_text="AMD")
+    collar.get_by_role("button", name="编辑" if zh else "Edit").click()
+    sheet.locator("[name=note]").fill("local note")
+    sheet.locator("[type=submit]").click()
+    button("Revalue","重新计算").click()
+    expect(collar).to_contain_text("-$3,600")
+    assert len(pricing) == 1 and "local note" not in str(pricing)
+    expect(button("Roll","滚仓")).to_have_count(0)
+    fits()
+    expect(p.locator("header img").first).to_have_attribute("src", re.compile("^/assets/"))
+    assert p.evaluate("Array.from(document.images).every(i=>i.complete && i.naturalWidth>0)")
+    p.screenshot(path=OUT / f"positions-{lang}.png",full_page=True)
+    with p.expect_download() as dl:
+        button("Export","导出").click()
+    exported = json.loads(dl.value.path().read_text(encoding="utf-8"))
+    assert exported["schemaVersion"] == 2 and len(exported["positions"]) == 2
+    collar.get_by_role("button", name="记录整组平仓" if zh else "Record group close").click()
+    for name,value in dict(close0=3, close1=1, fees=2).items():
+        sheet.locator(f"[name={name}]").fill(str(value))
+    sheet.locator("[type=submit]").click()
+    expect(collar).to_contain_text("$598")
+    p.reload()
+    expect(collar).to_contain_text("$598")
+    other=ctx.new_page()
+    other.goto(BASE+"/positions?lang="+lang)
+    expect(other.locator("article.position-group")).to_have_count(2)
+    button("Import","导入").click()
+    p.locator('input[type=file]').set_input_files({"name":"book.json","mimeType":"application/json",
+                                                 "buffer":json.dumps(exported).encode()})
+    expect(button("Record group close","记录整组平仓")).to_have_count(2)
+    expect(other.locator(".position-group .group-actions")).to_have_count(2)
+    # v1 IDs are opaque strings. A valid ID may also be an Object property name.
+    old = dict(id="constructor", ticker="MSFT", strategy="CSP", expiry="2027-01-05", strike=95,
+               contracts=1, entryPremium=3, optionType="PUT", openedAt="2026-11-03",
+               status="OPEN", assignmentOk=True, note="local Wheel note")
+    button("Import","导入").click()
+    p.locator('input[type=file]').set_input_files({"name":"legacy.json","mimeType":"application/json",
+        "buffer": json.dumps(dict(schemaVersion=1, positions=[old])).encode()})
+    wheel = p.locator("article").filter(has_text="MSFT")
+    expect(wheel).to_be_visible()
+    assert len(pricing)==1
+    button("Revalue","重新计算").click()
+    expect(collar).to_contain_text("-$3,600")
+    expect(wheel.locator(".stamp")).to_have_class(re.compile("stamp-(hold|roll|open)"))
+    assert len(pricing)==2 and len(pricing[-1]["positions"])==3 and "local Wheel note" not in str(pricing)
+    with p.expect_download() as dl:
+        button("Export","导出").click()
+    mixed = json.loads(dl.value.path().read_text(encoding="utf-8"))
+    assert len(mixed["positions"]) == 3 and mixed["positions"][-1]["note"] == old["note"]
+    assert mixed["positions"][-1]["legs"][0]["right"] == "P"
+    fits()
+    ctx.close()
+    print("PASS",lang,width,"calendar fills, collar coverage, edit, P/L, close, import/export, cross-tab sync")
+
+
+if __name__ == "__main__":
+    OUT.mkdir(exist_ok=True)
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel="chrome",headless=True)
+        for language, w in (("zh",1280),("en",375)):
+            check(browser,language,w)
+        browser.close()
