@@ -50,3 +50,50 @@ def test_failed_screen_cannot_increase_allocation(monkeypatch):
     events = list(pipeline.iter_general_desk(["XYZ", "AMD"], AS_OF, Settings(trade_view=view)))
     assert [d["action"] for d in events[-1].data["run"]["desk"]["decisions"]] == ["SKIP", "SKIP"]
     assert "scout_search_started" not in [e.type for e in events]
+
+
+def test_iron_credit_equal_to_narrow_wing_is_not_two_distinct_crossings():
+    from option_desk.general.structures import leg_error
+    from tests.phase2_general_vectors import VECTORS
+
+    legs = VECTORS["condor"].legs()
+    legs[0].quote.strike = 87.10
+    legs[1].quote = fixed_quote(ROWS[1], bid=2.66, mid=2.70, ask=2.74)
+    # Net 2.70 - 0.50 + 1.10 - 0.40 = 2.90, exactly the put wing.
+    # The entire left tail is flat at zero. It is not a distinct crossing.
+    assert leg_error("IRON_CONDOR", legs, "XYZ", 100, AS_OF, EXPIRY) == "credit"
+    legs[1].quote = fixed_quote(ROWS[1], bid=2.65, mid=2.69, ask=2.73)
+    assert leg_error("IRON_CONDOR", legs, "XYZ", 100, AS_OF, EXPIRY) is None
+
+
+def test_payoff_grid_against_independent_piecewise_formulas():
+    from decimal import Decimal
+    from random import Random
+
+    from option_desk.strategy.engine import breakevens, expiration_pnl, net_premium, payoff_extremes
+    from tests.phase2_general_vectors import VECTORS
+
+    rng = Random(526)
+    for name in ("condor", "butterfly", "strangle", "straddle"):
+        legs = VECTORS[name].legs()
+        iron = len(legs) == 4
+        for _ in range(25):
+            qty = rng.randint(1, 50)
+            left, right = [Decimal(rng.randrange(250, 751)) / 100 for _ in range(2)]
+            a, b = (90, 110) if name in ("condor", "strangle") else (100, 100)
+            amount = Decimal(rng.randrange(5, 245)) / 100
+            ks = [a-left, a, b, b+right] if iron else [a, b]
+            mids = [1, 1+amount/2, 1+amount/2, 1] if iron else [amount/2, amount/2]
+            for leg, strike, mid in zip(legs, ks, mids, strict=True):
+                leg.quote.strike, leg.quote.mid = float(strike), float(mid)
+            net = net_premium(legs)
+            scale = 100 * qty
+            roots = [a-amount, b+amount]
+            assert breakevens(legs, net) == pytest.approx(list(map(float, roots)), abs=1e-8)
+            expected = (float(amount*scale), float((max(left, right)-amount)*scale)) if iron else (
+                None, float(amount*scale))
+            assert payoff_extremes(legs, net, contracts=qty) == expected
+            for s in (0, *ks, *roots, 100, 500, Decimal(rng.randrange(8000, 12000))/100):
+                pnl = (amount - min(left, max(0, a-s)) - min(right, max(0, s-b))
+                       if iron else max(0, a-s) + max(0, s-b) - amount)
+                assert expiration_pnl(legs, net, float(s), contracts=qty) == float(pnl * scale)

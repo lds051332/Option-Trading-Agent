@@ -58,10 +58,13 @@ def leg_error(kind, legs, ticker, spot, as_of, expiry) -> str | None:
         left, right = legs[0].quote, legs[-1].quote
         if not _wing(left, put, spot) or not _wing(right, call, spot):
             return "shape"
-        for main, wing in ((put, left), (call, right)):
-            width = abs(main.strike - wing.strike)
-            if not (0 < main.mid - wing.mid < width and 0 < net < width):
-                return "credit"
+        # Subtract quoted decimal prices before comparing. E.g. 90 - 87.10
+        # as floats exceeds 2.90, admitting a zero-P/L plateau as a crossing.
+        sides = ((put, left), (call, right))
+        credits = [Decimal(str(main.mid)) - Decimal(str(wing.mid)) for main, wing in sides]
+        widths = [abs(Decimal(str(main.strike)) - Decimal(str(wing.strike))) for main, wing in sides]
+        if min(credits) <= 0 or sum(credits) >= min(widths):
+            return "credit"
         executable = sum(Decimal(str(q.bid)) for q in (put, call)) - sum(
             Decimal(str(q.ask)) for q in (left, right))
         if executable <= 0:
