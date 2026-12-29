@@ -116,16 +116,23 @@ def create_finch_app(
         key = request.headers.get("idempotency-key", "")
         identity = f"{request.method} {_path_with_query(request)}\n{key}"
         digest = hashlib.sha256(body).hexdigest()
-        if key:
-            stored = store.get_reply(identity)
+        # Serialize the lookup, mutation and receipt, including across SQLite connections.
+        # Business rejections can persist a timed-out question, but never cache a 429.
+        with store.transaction():
+            stored = store.get_reply(identity) if key else None
             if stored is not None:
                 if stored.digest != digest:
-                    return reply(request, 409, {"code": "idempotency_conflict"})
-                return signed(request, stored.status, stored.body.encode("utf-8"))
-        status, payload = handler()
-        raw = _json_bytes(payload)
-        if key:
-            store.put_reply(identity, digest, status, raw.decode("utf-8"))
+                    raise RequestRejected(409, "idempotency_conflict")
+                status, raw = stored.status, stored.body.encode("utf-8")
+            else:
+                try:
+                    status, payload = handler()
+                except RequestRejected as exc:
+                    status, raw = exc.status, _json_bytes({"code": exc.code})
+                else:
+                    raw = _json_bytes(payload)
+                    if key:
+                        store.put_reply(identity, digest, status, raw.decode("utf-8"))
         return signed(request, status, raw)
 
     def guarded(request: Request, action: Callable[[], Response]) -> Response:

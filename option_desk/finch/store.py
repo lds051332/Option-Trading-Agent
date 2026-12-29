@@ -4,6 +4,8 @@ import json
 import sqlite3
 import threading
 import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -140,13 +142,42 @@ class Store:
 
     def __init__(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
+        self._on_commit: list[Callable[[], None]] | None = None
         self._db = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None)
         self._db.row_factory = sqlite3.Row
         with self._lock:
             self._db.execute("PRAGMA journal_mode=WAL")
             self._db.execute("PRAGMA synchronous=NORMAL")
             self._db.executescript(_SCHEMA)
+
+    @contextmanager
+    def transaction(self) -> Iterator[None]:
+        """One short SQLite write transaction for a state change and its receipt.
+
+        Nested store calls join the outer transaction. Publish work only after
+        commit, outside both locks. A restart recovers any persisted queue rows.
+        """
+        with self._lock:
+            if self._on_commit is not None:
+                yield
+                return
+            callbacks: list[Callable[[], None]] = []
+            self._on_commit = callbacks
+            try:
+                with self._db:
+                    self._db.execute("BEGIN IMMEDIATE")
+                    yield
+            finally:
+                self._on_commit = None
+        for callback in callbacks:
+            callback()
+
+    def after_commit(self, callback: Callable[[], None]) -> None:
+        with self._lock:
+            if self._on_commit is None:
+                raise RuntimeError("No active transaction")
+            self._on_commit.append(callback)
 
     def close(self) -> None:
         with self._lock:
@@ -211,7 +242,7 @@ class Store:
         if expected_sequence is not None:
             sql += " AND sequence = ?"
             values.append(expected_sequence)
-        with self._lock:
+        with self.transaction():
             cursor = self._db.execute(sql, values)
             if cursor.rowcount != 1:
                 return None
@@ -250,7 +281,7 @@ class Store:
     def put_reply(self, identity: str, digest: str, status: int, body: str) -> None:
         with self._lock:
             self._db.execute(
-                "INSERT OR REPLACE INTO replies (identity, digest, status, body, created_at) "
+                "INSERT INTO replies (identity, digest, status, body, created_at) "
                 "VALUES (?, ?, ?, ?, ?)",
                 (identity, digest, status, body, time.time()),
             )

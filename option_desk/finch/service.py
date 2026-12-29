@@ -3,7 +3,6 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-import threading
 import time
 import uuid
 from collections.abc import Callable
@@ -152,7 +151,6 @@ class TaskService:
         self._config = config
         self._runner = runner
         self._clock = clock
-        self._admission = threading.Lock()
 
     def _daily_exhausted(self, now: float) -> bool:
         limit = self._config.daily_limit
@@ -213,7 +211,7 @@ class TaskService:
             updated_at=now,
         )
 
-        with self._admission:
+        with self._store.transaction():
             existing = self._store.get_by_invocation(invocation_id)
             if existing:
                 return 202, json.loads(existing.accepted)
@@ -316,7 +314,7 @@ class TaskService:
         text = _text_of(message.get("content"))
         finch_task_id = payload.get("task_id") if isinstance(payload.get("task_id"), str) else None
 
-        with self._admission:
+        with self._store.transaction():
             task = self._store.get_task(merchant_task_id)
             if task is None:
                 raise RequestRejected(404, "task_not_found")
@@ -342,7 +340,7 @@ class TaskService:
                 )
                 if not queued:
                     raise RequestRejected(409, "task_not_awaiting_input")
-                self._runner.submit(merchant_task_id)
+                self._store.after_commit(lambda: self._runner.submit(merchant_task_id))
                 return {"protocol_version": PROTOCOL_VERSION, "status": "accepted", "merchant_task_id": merchant_task_id}
             texts = [*task.texts, text]
             result = parse_texts(texts, self._config.max_tickers)
@@ -388,7 +386,7 @@ class TaskService:
                     **common,
                 )
                 if queued is not None:
-                    self._runner.submit(merchant_task_id)
+                    self._store.after_commit(lambda: self._runner.submit(merchant_task_id))
         return {"protocol_version": PROTOCOL_VERSION, "status": "accepted", "merchant_task_id": merchant_task_id}
 
     def cancel(self, merchant_task_id: str, payload: Any) -> dict[str, Any]:
