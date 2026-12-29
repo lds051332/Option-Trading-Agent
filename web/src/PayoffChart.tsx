@@ -41,7 +41,9 @@ export function PayoffChart({ ticker, payoff, strikes }: Props) {
   const { t } = useI18n();
   const width = 640;
   const height = 248;
-  const pad = { l: 58, r: 14, t: 22, b: 38 };
+  const pnlLabel = (n: number) => signedMoney(n, strikes ? 2 : 0);
+  const labelWidth = strikes ? Math.max(...payoff.points.map(p => pnlLabel(p.pnl).length)) * 6.5 + 12 : 58;
+  const pad = { l: Math.max(58, labelWidth), r: 14, t: 22, b: 38 };
   const innerW = width - pad.l - pad.r;
   const innerH = height - pad.t - pad.b;
   const xMin = payoff.x_min;
@@ -178,7 +180,7 @@ export function PayoffChart({ ticker, payoff, strikes }: Props) {
         ))}
         {showMaxY && payoff.max_profit != null ? (
           <text x={pad.l - 8} y={yPx(payoff.max_profit) + 4} textAnchor="end" className="payoff-ylabel">
-            {signedMoney(payoff.max_profit)}
+            {pnlLabel(payoff.max_profit)}
           </text>
         ) : null}
         <text x={pad.l - 8} y={zeroY + 4} textAnchor="end" className="payoff-ylabel">
@@ -186,7 +188,7 @@ export function PayoffChart({ ticker, payoff, strikes }: Props) {
         </text>
         {showFloorY ? (
           <text x={pad.l - 8} y={yPx(floorPnl) + 4} textAnchor="end" className="payoff-ylabel">
-            {signedMoney(floorPnl)}
+            {pnlLabel(floorPnl)}
           </text>
         ) : null}
         <text
@@ -199,7 +201,7 @@ export function PayoffChart({ ticker, payoff, strikes }: Props) {
         </text>
       </svg>
       <p className="payoff-foot">
-        {t("payoff.footAtSpot", { pnl: signedMoney(payoff.pnl_at_spot, strikes ? 2 : 0) })}
+        {t("payoff.footAtSpot", { pnl: pnlLabel(payoff.pnl_at_spot) })}
         {!general && (payoff.structure === "COVERED_CALL"
           ? payoff.assignment_cash != null
             ? t("payoff.footCallAssign", { cash: money(payoff.assignment_cash) })

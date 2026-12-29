@@ -294,6 +294,8 @@ def main():
                     stats = article.locator(".payoff-stats dd").all_inner_texts()
                     assert stats[:3] == ["$697.5", "88.605 / 111.395", "$1,802.5"], stats
                     expect(article.locator(".general-metrics").first).to_contain_text("$88.605 / $111.395")
+                    axis = article.locator(".payoff-ylabel").all_text_contents()
+                    assert axis == ["+$697.5", "$0", "−$1,802.5"], axis
                 layout(page, tables=width == 375)
                 page.reload()
                 expect(article).to_be_visible()
