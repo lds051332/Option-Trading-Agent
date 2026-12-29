@@ -123,3 +123,20 @@ test('earnings, direction and target must agree and a final decision must exist'
     assert.equal(cache.loadGeneralCachedRun('en'), null);
   }
 });
+
+test('invalid directions, damaged JSON and unverified OPEN details evict only General', () => {
+  seed(putKey, oldPut);
+  seed(callKey, oldCall);
+  const steps = completed('NVDA', 'general');
+  const id = 'incomplete';
+  steps[0].snapshot.candidates.push({ ticker: 'NVDA', candidate_id: id, legs: [{}] });
+  Object.assign(steps[1].desk.decisions[0], { action: 'OPEN', candidate_id: id });
+  for (const raw of [JSON.stringify({ ...oldGeneral, steps }),
+                     JSON.stringify({ ...oldGeneral, direction: 'other' }), '{broken']) {
+    storage.set(generalKey, raw);
+    assert.equal(cache.loadGeneralCachedRun('en'), null);
+    assert.equal(storage.has(generalKey), false);
+    assert.equal(storage.get(putKey), JSON.stringify(oldPut));
+    assert.equal(storage.get(callKey), JSON.stringify(oldCall));
+  }
+});

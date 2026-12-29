@@ -230,7 +230,7 @@ class TaskService:
                 task.started_on = _local_day(now)
                 task.progress_percent = 0
                 task.progress_stage = ft(language, "stage_queued")
-            elif intent != "wheel":
+            elif intent not in ("wheel", "guide"):
                 task.status = COMPLETED
                 task.message = notice(intent, language)
                 task.progress_percent = 100
@@ -238,7 +238,7 @@ class TaskService:
                 task.texts = []
             else:
                 result = parse_texts(texts, self._config.max_tickers)
-                if "tickers" in result.missing:
+                if intent == "guide" or "tickers" in result.missing:
                     task.status = COMPLETED
                     task.message = render_guide(result.request, guide_topics(texts), self._config.max_tickers)
                     task.progress_percent = 100

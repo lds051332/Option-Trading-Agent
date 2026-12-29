@@ -38,7 +38,12 @@ def assemble_general_snapshot(
     paired = is_two_sided(view.direction)
     if paired:
         anchor = select_expiry(dates, as_of, view, calendar)
-        book = quotes_by_expiry.get(anchor, [])
+        book = [q for q in quotes_by_expiry.get(anchor, []) if q.ticker == ticker and q.expiry == anchor
+                and q.dte == (anchor - as_of).days]
+        if calendar.ticker != ticker:
+            book = []
+            anchor = None
+            notes.append("财报日历标的不一致。" if lang == "zh" else "Earnings calendar ticker mismatch.")
         iv = paired_iv_context(book, spot, closes)
         if view.require_earnings and not known_window(calendar, as_of):
             notes.append("无法核实下次财报日期。" if lang == "zh" else "No reliable next earnings date.")
@@ -61,9 +66,9 @@ def assemble_general_snapshot(
                      "Near-term IV/HV unavailable; using normal-IV strategy order.")
     regime = iv.regime if iv else IvRegime.UNKNOWN
     for kind in eligible_kinds(view.direction, regime, view.requested_kind):
-        if kind not in PROFILES:
-            continue
         exp = anchor if paired else pick_expiry(dates, as_of, PROFILES[kind])
+        if paired and not book:
+            continue
         if exp is None or not quotes_by_expiry.get(exp):
             notes.append(f"{kind.value}：窗口内无可用到期日或报价。" if lang == "zh" else
                          f"{kind.value}: no available expiry or quotes in the target window.")
@@ -104,10 +109,7 @@ def screen_general(ticker: str, as_of: date, settings: Settings, view: TradeView
     spot = fetch_spot(ticker)
     if not isfinite(spot) or spot <= 0:
         raise ValueError(f"{ticker}: invalid spot quote")
-    try:
-        dates = list_expiries(ticker)
-    except Exception:
-        raise ValueError("Expiry directory unavailable") from None
+    dates = list_expiries(ticker)
     closes, coverage = fetch_completed_closes(ticker, now=started or fetched) if dates else ([], None)
     cache: dict[date, list[ContractQuote]] = {}
 

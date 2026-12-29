@@ -25,9 +25,9 @@ DIRECTIONS = {
 }
 UNSUPPORTED = re.compile(r"卖(?:出)?(?:宽)?跨|(?:short|sell)\s+(?:a\s+)?str(?:addle|angle)|"
                          r"持股保护|保护性|领口|日历价差?|对角价差?|calendar spread|diagonal|protective put|collar|裸卖", re.I)
-WHEEL = re.compile(r"卖(?:出)?\s*(?:put|call)|备兑|现金担保|(?<![a-z])(?:csp|cc|wheel)(?![a-z])|"
+WHEEL = re.compile(r"卖(?:出)?\s*(?:put|call|看跌期权|看涨期权)|备兑|现金担保|(?<![a-z])(?:csp|cc|wheel)(?![a-z])|"
                    r"covered[ -]?call|cash[ -]?secured|sell(?:ing)?\s+(?:a\s+)?(?:put|call)", re.I)
-NEGATION = re.compile(r"不要|不做|不买|不看|不要做|排除|(?<![a-z])(?:not|no|avoid|don't)(?![a-z])", re.I)
+NEGATION = re.compile(r"不要|不想|不做|不买|不看|不要做|排除|(?<![a-z])(?:not|no|avoid|don't)(?![a-z])", re.I)
 
 
 def signals(text):
@@ -46,10 +46,14 @@ def signals(text):
 
 
 def route(text: str) -> str:
+    if re.match(r"^\s*(?:什么是|解释一下|科普|what (?:is|are)\b|explain\b)", text, re.I):
+        return "guide"
     if UNSUPPORTED.search(text):
         return "unsupported"
     kinds, views, rest = signals(text)
     wheel = bool(WHEEL.search(rest))
+    if wheel and not kinds and re.search(r"卖(?:出)?\s*看[涨跌]期权", text):
+        return "wheel"
     if not kinds and not views:
         if not wheel and re.search(r"财报|earnings|通用策略|general desk", text, re.I):
             return "general"

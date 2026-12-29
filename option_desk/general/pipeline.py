@@ -1,4 +1,4 @@
-"""Live directional desk. Emits the Wheel timeline contract, not Wheel decisions."""
+"""Live general desk. Emits the Wheel timeline contract, not Wheel decisions."""
 
 from collections import deque
 from collections.abc import Generator, Iterator
@@ -26,8 +26,7 @@ _SEARCH_WORKERS = 3
 
 
 def _general_queries(tickers: list[str], as_of: date, through: date) -> Iterator[str]:
-    # search_web caches by the actual query. Keep the Wheel topics, but search
-    # the *whole* exposure window (including its first week), not just this week.
+    # Keep the five Wheel topics while applying the capped general news horizon.
     window = f"from {as_of.isoformat()} through {through.isoformat()}"
     for query in scout_queries(tickers, as_of):
         if "this week" in query:

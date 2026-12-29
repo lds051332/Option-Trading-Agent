@@ -75,7 +75,8 @@ def fetch_evidence(ticker: str, as_of: date) -> GeneralCalendarGate:
 def known_window(gate: CalendarGate, as_of: date) -> tuple[date, date] | None:
     if isinstance(gate, GeneralCalendarGate) and gate.earnings_status == "known":
         start, end = gate.next_earnings_start, gate.next_earnings_end
-        if start and end and as_of < start <= end and gate.holding_start == as_of:
+        if (start and end and as_of < start <= end and gate.holding_start == as_of
+                and any(s in ("calendar", "earnings_dates") for s in gate.earnings_sources)):
             return start, end
     return None
 

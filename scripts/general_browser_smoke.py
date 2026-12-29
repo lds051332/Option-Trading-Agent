@@ -74,6 +74,8 @@ def paired_sse(body):
     import subprocess
     root = DIST.parents[1]
     interpreter = root / ".venv" / "Scripts" / "python.exe"
+    if not interpreter.exists():
+        interpreter = root / ".venv" / "bin" / "python"
     return subprocess.check_output(
         [str(interpreter), "-X", "utf8", "-m", "tests.general_browser_fixture"],
         cwd=root, input=json.dumps(body).encode(), timeout=30).decode()

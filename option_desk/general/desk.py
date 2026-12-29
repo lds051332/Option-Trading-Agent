@@ -14,7 +14,7 @@ from option_desk.agents.structured import ModelCall, StructuredOutputError, invo
 from option_desk.chain.quality import breach_exceeds_delta
 from option_desk.config import Settings
 from option_desk.general.news import event_day
-from option_desk.general.profiles import DIRECTIONAL, TWO_SIDED, is_spread
+from option_desk.general.profiles import DIRECTIONAL, TWO_SIDED, is_spread, is_two_sided
 from option_desk.general.structures import valid_candidate
 from option_desk.general.eligibility import candidate_gate, eligible_kinds, family_of
 from option_desk.i18n import language_instruction, market_label, normalize_lang
@@ -160,7 +160,7 @@ def _open_why(c: StrategyCandidate, snap: TickerSnapshot, reasons: list[str], la
     variant = "保守档" if c.variant == Variant.CONSERVATIVE else "标准档"
     why = _L(lang, f"Open {c.contracts} × {c.variant.value} {c.kind.value} ({strikes}, expires {expiry}); "
              f"maximum loss ${c.max_loss:,.2f}.",
-             f"选择 {c.contracts} 张{variant}{_KIND_ZH[c.kind]}（{strikes}，到期日 {expiry}），最大亏损 ${c.max_loss:,.2f}。")
+             f"选择 {c.contracts} 组{variant}{_KIND_ZH[c.kind]}（{strikes}，到期日 {expiry}），最大亏损 ${c.max_loss:,.2f}。")
     if c.kind in TWO_SIDED:
         _, warnings, _ = candidate_gate(c.kind, snap.as_of, expiry, snap.calendar, lang)
         if c.contracts == 1:
@@ -310,7 +310,8 @@ def eligible_expiries(snap: TickerSnapshot, view: TradeView) -> list:
 
 
 def enforce_general_rules(
-    output: DeskOutput, snapshots: list[TickerSnapshot], events: list[ScoutedEvent], view: TradeView, lang: str = "en", market: MarketRegime | None = None,
+    output: DeskOutput, snapshots: list[TickerSnapshot], events: list[ScoutedEvent], view: TradeView,
+    lang: str = "en", market: MarketRegime | None = None,
 ) -> DeskOutput:
     """Stamp candidate facts, never model-proposed economics. Allocation follows proposal order."""
     by_ticker = {s.ticker: s for s in snapshots}
@@ -330,8 +331,7 @@ def enforce_general_rules(
             if output.used_llm:
                 fallback = _pick(snap, events, view, lang, market, _Allocation(view))
                 why = fallback.why if fallback.action == DeskAction.SKIP else _L(
-                    lang, "Model did not select a trade. ", "模型未选择交易。") + ("" if view.direction in
-                    (ViewDirection.NEUTRAL, ViewDirection.VOLATILE) else d.why)
+                    lang, "Model did not select a trade. ", "模型未选择交易。") + ("" if is_two_sided(view.direction) else d.why)
             cleaned.append(_skip(d.ticker, why))
             continue
         candidate = _find_candidate(snap, d.candidate_id)
@@ -365,7 +365,10 @@ def enforce_general_rules(
             cleaned.append(_skip(ticker, _L(lang, "The model gave no decision for this ticker; defaulting to SKIP.",
                                             "模型没有给出这个标的的决策，默认跳过。")))
     ordered = {d.ticker: d for d in cleaned}
-    return output.model_copy(update={"decisions": [ordered[t] for t in by_ticker]})
+    note = output.portfolio_note
+    if output.used_llm and is_two_sided(view.direction):
+        note = _L(lang, "Risk and capital checked for the final positions.", "已按最终组合核对风险与资金。")
+    return output.model_copy(update={"decisions": [ordered[t] for t in by_ticker], "portfolio_note": note})
 
 
 def attach_general_payoffs(output: DeskOutput, snapshots: list[TickerSnapshot]) -> DeskOutput:

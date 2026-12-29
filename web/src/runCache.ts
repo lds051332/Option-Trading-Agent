@@ -1,3 +1,4 @@
+import { selectedCandidate } from "./generalDisplay";
 import { isGeneralDirection, validGeneralBudget, validGeneralTickers, validTargetPrice } from "./generalInput";
 import type { DeskMode, GeneralDirection, TimelineStep } from "./types";
 
@@ -103,31 +104,50 @@ export function saveCachedRun(run: Omit<WheelCachedRun, "v" | "savedAt">): Wheel
 }
 
 // A general run has no Wheel delta, lots or basis. Never synthesize these to fit a shared cache.
-export function loadGeneralCachedRun(language: string): GeneralCachedRun | null {
+function parseGeneral(raw: string, language: string): GeneralCachedRun | null {
   try {
-    const key = storageKey("general", language);
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return null;
     const run = JSON.parse(raw) as GeneralCachedRun;
     if (run.v !== VERSION || run.mode !== "general" || run.language !== language ||
         !validGeneralTickers(run.tickers) || !isGeneralDirection(run.direction) ||
         !validGeneralBudget(run.cash, run.riskBudget) || typeof run.savedAt !== "string" ||
-        !Array.isArray(run.steps) || !run.steps.every(isStep)) return null;
-    run.steps = run.steps.filter((s) => s.status !== "running");
-    const decisions = run.steps.find(s => s.id === "desk" && s.status === "done")?.desk?.decisions;
-    if (!Array.isArray(decisions) || decisions.length !== run.tickers.length ||
-        run.tickers.some(sym => !decisions.some(d => d.ticker === sym && typeof d.why === "string" &&
-          (d.action === "SKIP" || (d.action === "OPEN" && d.candidate_id &&
-            run.steps.some(s => s.snapshot?.ticker === sym &&
-              s.snapshot.candidates?.some(c => c.candidate_id === d.candidate_id && c.legs?.length)))))) ||
+        (run.userPrompt != null && typeof run.userPrompt !== "string") || run.error != null ||
+        !Array.isArray(run.steps) || !run.steps.every(isStep) ||
         (run.requireEarnings !== undefined && typeof run.requireEarnings !== "boolean") ||
         (run.requireEarnings && run.direction !== "volatile") ||
         (run.targetPrice !== undefined && (run.tickers.length !== 1 ||
-          !["bullish", "bearish"].includes(run.direction) || !validTargetPrice(run.targetPrice)))) {
-      // The cached prompt/results can also describe that target; don't restore a misleading partial run.
-      window.localStorage.removeItem(key);
-      return null;
+          !["bullish", "bearish"].includes(run.direction) || !validTargetPrice(run.targetPrice)))) return null;
+    run.steps = run.steps.filter(s => s.status !== "running");
+    const decisions = run.steps.find(s => s.id === "desk" && s.status === "done")?.desk?.decisions;
+    if (!Array.isArray(decisions) || decisions.length !== run.tickers.length) return null;
+    const snapshots = run.steps.flatMap(s => s.snapshot ? [s.snapshot] : []);
+    if (new Set(snapshots.map(s => s.ticker)).size !== snapshots.length) return null;
+    for (const s of snapshots) {
+      if (s.mode !== "general" || !run.tickers.includes(s.ticker) || !Number.isFinite(s.spot) ||
+          !s.calendar || !Array.isArray(s.notes) || !Array.isArray(s.candidates)) return null;
+      for (const c of s.candidates) {
+        if (!Array.isArray(c.legs) || !c.legs.length || !Array.isArray(c.breakevens) ||
+            ![c.net_premium, c.capital_required, ...c.breakevens].every(Number.isFinite) ||
+            c.legs.some(l => !l.quote || ![l.quote.strike, l.quote.bid, l.quote.ask, l.quote.mid].every(Number.isFinite))) return null;
+      }
     }
+    for (const ticker of run.tickers) {
+      const d = decisions.find(d => d.ticker === ticker);
+      if (!d || typeof d.why !== "string" ||
+          (d.action !== "SKIP" && !selectedCandidate(d, snapshots.find(s => s.ticker === ticker)))) return null;
+    }
+    return run;
+  } catch {
+    return null;
+  }
+}
+
+export function loadGeneralCachedRun(language: string): GeneralCachedRun | null {
+  try {
+    const raw = window.localStorage.getItem(storageKey("general", language));
+    if (raw === null) return null;
+    const run = parseGeneral(raw, language);
+    // A stale prompt and its verdict belong together. Evict only this language's General run.
+    if (!run) clearGeneralCache(language);
     return run;
   } catch {
     return null;

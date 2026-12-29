@@ -8,13 +8,21 @@ Pick a book: cash-secured puts, covered calls on shares you already hold, or —
 
 - **Cash-secured puts**: cash-secured put or bull put spread
 - **Covered calls**: covered calls only (no call spreads). Contracts = shares `// 100`. Cost basis is required so assignment can be judged against what you paid.
-- **My Positions** (Web, optional): record CSP / covered-call fills in this browser, revalue them live, and get HOLD / CLOSE / ROLL. An `OPEN` stamp never auto-saves a position — you confirm the actual fill. Bull put spreads stay on the put desk only.
+- **My Positions** (Web, optional): record CSP / covered-call fills in this browser, revalue them live, and get HOLD / CLOSE / ROLL. An `OPEN` stamp never auto-saves a position — you confirm the actual fill. My Positions does not track bull put spreads.
 
-The CLI still runs puts only. The call book and position manager are Web-only.
+The CLI runs the put desk. You can manage positions on the Web.
 
 > **Not investment advice. Not automated trading.** Output is for a human to review. Options can lose the entire premium. A CSP assignment needs cash on hand; a covered-call assignment sells the shares at the strike.
 
-## What it does
+## General desk beta (off by default)
+
+On this branch, set `OPTION_DESK_GENERAL=on` locally to enable `/general`. Choose bullish, bearish, range-bound or large move for one to three tickers. Enter available cash and a separate maximum loss budget in USD. The desk divides the budget equally across the original tickers. A ticker that gets skipped leaves its share unused.
+
+The beta adds iron condors, iron butterflies, long straddles and long strangles to the seven directional strategies. For a large move you can require the position to cover the next earnings announcement. Missing or conflicting dates, or a lack of eligible expirations after the event, result in a skip for that ticker.
+
+Finch requires both `OPTION_DESK_GENERAL=on` and `FINCH_GENERAL=on` in its process. It asks for missing amounts and respects an explicitly named strategy. These features provide analysis only. See the [Phase 2 plan](docs/GENERAL_DESK_PHASE2.md) and [offline test log](docs/GENERAL_DESK_LOG.md) for release status.
+
+## What the Wheel desk does
 
 - Pulls a **live option chain** from yfinance and **estimates** put / call Delta with chain IV + Black-Scholes (not exchange Greeks)
 - Screens two buckets: `conservative` (~0.10Δ) and `standard` (~0.20Δ). `0.2Δ` is the default anchor, not a hard wall. On calls, conservative is further OTM (higher strike)
@@ -187,7 +195,7 @@ location /api/runs {
 7. Desk emits action + structure + bucket + a **`contract_id` from that bucket**
 8. OPEN includes expiration P/L: puts as a short option; calls as stock vs cost basis plus the short call
 
-The CLI uses `run_desk()` (puts). The Web uses `iter_desk()` on the same path, with `desk_mode=put|call`, and streams SSE. Position evaluation is a separate pair of POSTs (`/api/positions/evaluate`, `/api/positions/roll-candidates`); they do not change `/api/runs`. Do not reimplement the screener. Roll candidates reuse the same 3–9 DTE screen.
+The CLI uses `run_desk()` (puts). The Wheel Web desk uses `iter_desk()` on the same path, with `desk_mode=put|call`, and streams SSE. Position evaluation is a separate pair of POSTs (`/api/positions/evaluate`, `/api/positions/roll-candidates`); they do not change `/api/runs`. Do not reimplement the screener. Roll candidates reuse the same 3–9 DTE screen.
 
 ```python
 from datetime import date

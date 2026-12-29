@@ -113,22 +113,32 @@ def parse_turn(text: str, previous: Draft | None = None, *, limit=3, extract=Non
     # Never let a label consume a year or the leading digits of a percentage.
     clean = re.sub(r"\d{4}[-/]\d{1,2}[-/]\d{1,2}", " ", text)
     found = {}
+    invalid = set()
+    # Validate each labeled span separately, preserving unrelated confirmed amounts.
+    for key, pattern in LABEL.items():
+        if re.search(r"(?:" + pattern + r")\s*(?:[:：=]\s*)?(?:[-−]\s*\$?|\$?\s*[-−]|[¥￥€])", clean, re.I):
+            invalid.add(key)
     for m in MONEY.finditer(clean):
         key = next(k for k, pattern in LABEL.items() if re.fullmatch(pattern, m["label"], re.I))
+        tail = clean[m.end():].lstrip()
+        if re.match(r"[%％]|股|shares?|人民币|港币|港元|欧元|CNY|RMB|HKD|EUR|[¥￥€]|[.,]\d", tail, re.I):
+            invalid.add(key)
+            continue
         found.setdefault(key, []).append((m["value"], m.group()))
     pending = [k for k in draft.errors if k in ("cash", "risk_budget", "target_price")]
     bare = re.fullmatch(r"\s*\$?\s*(" + AMOUNT + r")\s*(?:美元|USD)?\s*", clean, re.I)
     if bare and len(pending) == 1:
         found[pending[0]] = [(bare[1], bare.group())]
 
-    if extract and remaining > 0 and not found and re.search(r"\d", text) and not bare and not EXCLUDE.search(text):
+    if extract and remaining > 0 and len(found) < 2 and re.search(r"\d", text) and not bare and not EXCLUDE.search(text) and re.search(
+            r"available|balance|余额|手里有|lose|tolerate|可承受|能亏|expect|预期价", text, re.I):
         try:
             spans = extract(text, min(5, remaining))
             for key, hint in {"cash": r"available|balance|余额|手里有",
                               "risk_budget": r"lose|tolerate|可承受|能亏",
                               "target_price": r"expect|预期价"}.items():
                 span = spans.get(key)
-                if not isinstance(span, str) or span not in clean or not re.search(hint, span, re.I):
+                if key in found or not isinstance(span, str) or span not in clean or not re.search(hint, span, re.I):
                     continue
                 nums = re.findall(AMOUNT, span, re.I)
                 if len(nums) == 1 and not re.search(r"delta|持股|shares|成本", span, re.I):
@@ -142,13 +152,12 @@ def parse_turn(text: str, previous: Draft | None = None, *, limit=3, extract=Non
         else:
             forget(key)
             errors.append(key)
-    if EXCLUDE.search(clean):
-        if not any(re.search(pattern, clean, re.I) for pattern in LABEL.values()):
-            errors.extend(pending or ["clarify"])
-        for key, pattern in LABEL.items():
-            if re.search(pattern, clean, re.I):
-                forget(key)
-                errors.append(key)
+    if EXCLUDE.search(clean) and not found and not invalid:
+        errors.extend(pending or ["clarify"])
+    for key in LABEL:
+        if key in invalid:
+            forget(key)
+            errors.append(key)
     if previous and "requested_kind" in previous.errors and not RESET.search(text) and not kinds:
         errors.append("requested_kind")
     if len(fields.get("tickers", [])) > min(3, limit):

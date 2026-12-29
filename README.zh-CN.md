@@ -8,13 +8,21 @@
 
 - **持币卖 Put**：Cash-secured Put 或 Bull Put Spread
 - **持股卖 Call**：只卖 Covered Call（不做看涨价差）。张数 = 持股 `// 100`，并填成本价，用来判断被指派是否划算
-- **我的持仓**（仅 Web，可选）：在本机浏览器记下 CSP / Covered Call 成交，实时重新估值，给出 HOLD / CLOSE / ROLL。`OPEN` 盖章不会自动入账——要你确认实际成交价。牛市看跌价差仍只在卖 Put 决策台。
+- **我的持仓**（仅 Web，可选）：在本机浏览器记下 CSP / Covered Call 成交，实时重新估值，给出 HOLD / CLOSE / ROLL。`OPEN` 盖章不会自动入账——要你确认实际成交价。持仓账暂不支持牛市看跌价差。
 
-CLI 目前仍只跑卖 Put；Call 账和持仓管理只在 Web 里。
+CLI 只支持卖 Put，持仓管理可在 Web 中使用。
 
 > **不是投资建议，也不是自动交易。** 输出只给人工复核。期权可能亏掉全部权利金。CSP 被指派时要准备现金；covered call 被指派即按行权价卖掉持股。
 
-## 做什么
+## 通用决策台 Beta（默认关闭）
+
+在此分支本地设置 `OPTION_DESK_GENERAL=on` 可启用 `/general`。选 1–3 个标的，共用看涨、看跌、震荡或大波动中的一个观点。分别填写可用现金和最多愿意亏损的总金额，单位均为美元。风险预算按原始标的数平分，跳过的份额不会转给其他标的。
+
+除原有七种方向策略外，新增铁鹰、铁蝶、买跨式和买宽跨式。选择大波动时可以要求覆盖下一次财报。如果日期缺失、有冲突，或没有满足条件且晚于财报的到期日，系统会跳过该标的并说明原因。
+
+Finch 进程需同时设置 `OPTION_DESK_GENERAL=on` 和 `FINCH_GENERAL=on`。例如输入「看涨 NVDA，最多亏 2000 美元」，Finch 会追问可用现金。明确点名策略时，系统只检查该策略。通用决策台只提供分析，不下单。发布进度见[阶段 2 手册](docs/GENERAL_DESK_PHASE2.md)和[离线验收记录](docs/GENERAL_DESK_LOG.md)。
+
+## 轮式决策台的功能
 
 - 从 yfinance 拉**实时期权链**，用链上 IV + Black-Scholes **估算** Put / Call Delta（不是交易所官方 Greek）
 - 筛出 `conservative`（约 0.10Δ）和 `standard`（约 0.20Δ）两档候选；`0.2Δ` 是默认锚，不是死门。卖 call 时保守档更虚值（更高行权价）
@@ -187,7 +195,7 @@ location /api/runs {
 7. 终审输出动作 + 结构 + 档位 + **档位里的 `contract_id`**
 8. OPEN 时附到期损益：Put 按卖出权利；Call 按「股票相对成本价 + 卖 call」
 
-CLI 走 `run_desk()`（卖 Put）；Web 走同一条路上的 `iter_desk()`，用 `desk_mode=put|call` 分账，逐步推 SSE。持仓估值是另外两个 POST（`/api/positions/evaluate`、`/api/positions/roll-candidates`），不改 `/api/runs`。不要把筛子逻辑再写一遍。滚仓候选复用同一套 3–9 DTE 筛链。
+CLI 走 `run_desk()`（卖 Put）；轮式 Web 入口走同一条路上的 `iter_desk()`，用 `desk_mode=put|call` 分账，逐步推 SSE。持仓估值是另外两个 POST（`/api/positions/evaluate`、`/api/positions/roll-candidates`），不改 `/api/runs`。不要把筛子逻辑再写一遍。滚仓候选复用同一套 3–9 DTE 筛链。
 
 ```python
 from datetime import date

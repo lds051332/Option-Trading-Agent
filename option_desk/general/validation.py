@@ -1,6 +1,6 @@
 """Shared input boundary. Codes are ordered by form field, independent of locale."""
-import sys
 import re
+import sys
 
 from option_desk.general.profiles import MAX_GENERAL_TICKERS, PROFILES
 from option_desk.schemas import StrategyKind, TradeView, ViewDirection

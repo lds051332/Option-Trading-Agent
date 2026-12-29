@@ -91,7 +91,7 @@ def candidate_gate(
         elif family == "long_vol":
             warnings.append(_L(lang, f"Earnings ({days}): IV may drop quickly afterwards. Even a move can lose "
                                "money, including the entire premium.",
-                               f"财报（{days}）后 IV 可能快速回落；有波动也可能亏损；可损失全部权利金。"))
+                               f"财报日期 {days}。财报后 IV 可能快速回落，有波动也可能亏损，可损失全部权利金。"))
         elif family == "credit":
             blocked.append(_L(lang, f"Credit spread blocked: earnings before or at expiry ({days}).",
                                f"到期前（含到期日）有财报（{days}），不做贷方价差。"))

@@ -1,14 +1,14 @@
 # 通用期权决策台 · 阶段 2 开发与交接手册
 
-> 计划确认：2026-12-12。**P00–P18 已通过，下一关 P19。** 在 `general-phase2` 隔离工作树继续；本地 `general-phase2-base2`（`BASE2`）保留为冻结基线。证据见 [P00 验收](GENERAL_DESK_LOG.md#阶段-2--p2-p00-隔离与集成基线2026-12-12) 及 [P01 验收](GENERAL_DESK_LOG.md#阶段-2--p2-p01-离线测试向量与兼容性2026-12-12)。此文件不是阶段 2 已完成、已合入 `main` 或已上线的凭证。
+> 计划确认于 2026-12-12。**截至 2026-12-29，P00–P19 开发与 G0 离线验收已完成。** 详见[工作日志](GENERAL_DESK_LOG.md#p2-p19)。G1 需另行授权，尚未执行。尚未提交合并评审、推送或上线。
 
-## 0. 开工结论与使用方式
+## 0. 使用方式与开工时的基线
 
-**可以开始阶段 2 研发。第一步是隔离验证集成基线，不是上线阶段 1。** 不要求先将阶段 1 合入 `main`，也不要求用户清理或提交已有改动。按下文关卡走，预计 15–20 个有效开发日，另留真实行情窗口；不按日历进度宣布完成。
+开发和验收使用 `D:\Work\OptionTradingAgent-phase2` 的 `general-phase2` 分支。本地标签 `general-phase2-base2`（`BASE2`）冻结集成基线。下列信息记录立项时的状态，P00 及后续验收见[工作日志](GENERAL_DESK_LOG.md)。
 
 - [`general-phase1@ef06154` 的验收记录](GENERAL_DESK_LOG.md#s14-acceptance)：S1–S14 已完成；隔离版本 509 项 Python 测试通过、Wheel 基线匹配、前端类型检查和构建通过。2026-11-28 的完整实测组 8/8 ≤30 秒，最慢 28.320 秒；11-30 盘前未形成可比较样本。**这些是历史证据，不是本次集成后重新跑出的结果。**
 - 本次只读核对：`git ls-remote origin refs/heads/main` 为 `61ac04e36ac6dfa496545b9eb25668a5682374b1`，共同祖先 `91277a0`，`origin/main...ef06154` 为 `2 23`。远端独有报价来源修复 `8fe6d36` 和已完成美股交易日修复 `61ac04e`；本地 `main@67d7744` 不是正确起点。生产版本未重新查验。
-- 原目录 `D:\Work\OptionTradingAgent`，当前有 12 个已修改、3 个未跟踪文件，暂存区为空。未跟踪的 `option_desk/calendar/sessions.py`、`tests/test_daily_closes.py`、`tests/test_finch_history.py` 内容哈希与 `61ac04e` 的对应 blob 一致；不能因此把整个工作区认定为远端同一版本。尚有阶段 0/1 的字段和本地冻结测试适配。只读预演已发现 [筛选器](../option_desk/chain/screener.py#L10-L27)、[数据模型](../option_desk/schemas.py#L130-L156)、[筛选器测试](../tests/test_screener.py#L210-L225) 的冲突/叠加区。
+- 原目录 `D:\Work\OptionTradingAgent`，添加本手册前有 12 个已修改、3 个未跟踪文件，暂存区为空。未跟踪的 `option_desk/calendar/sessions.py`、`tests/test_daily_closes.py`、`tests/test_finch_history.py` 内容哈希与 `61ac04e` 的对应 blob 一致；不能因此把整个工作区认定为远端同一版本。尚有阶段 0/1 的字段和本地冻结测试适配。只读预演已发现 [筛选器](../option_desk/chain/screener.py#L10-L27)、[数据模型](../option_desk/schemas.py#L130-L156)、[筛选器测试](../tests/test_screener.py#L210-L225) 的冲突/叠加区。
 - 基础资料：[总方案及分期](GENERAL_DESK_PLAN.md#L224-L253)、[阶段 1 详细参数](GENERAL_DESK_PHASE1.md#L98-L168)、[工作日志与验收](GENERAL_DESK_LOG.md#L5-L28)。阶段 2 未覆盖处沿用阶段 1；本文件明确更改处以本文件为准。
 
 ### 总进度清单
@@ -36,7 +36,7 @@
 | [x] | P16 | Finch 状态、额度、重启与取消 | 无重复计费、迟到覆盖或死锁 |
 | [x] | P17 | Finch 共享流水线、双语逐腿报告 | 与网站同快照同决策；旧报告逐字不变 |
 | [x] | P18 | 跨端冻结业务验收 | 四次独立重建，不能只比 ID |
-| [ ] | P19 | G0/浏览器/兼容验收、回退和交接 | G1 单列，未经授权不访问线上或部署 |
+| [x] | P19 | G0/浏览器/兼容验收、回退和交接 | G1 单列，未经授权不访问线上或部署 |
 
 ### 三条已确认规则（不能由执行者自行更改）
 
@@ -280,11 +280,11 @@ npx --no-install tsc --noEmit -p .
 - 最终核 `BASE2..HEAD`、原 worktree 初始文件指纹和暂存状态、两个开关默认值、差异及无秘密文件混入。分开报告「开发完成 / 离线验收 / 真实行情验收 / 可提合并评审 / 已上线」。没做 G1 只可称离线通过。
 - 本期不推送/合 `main`/部署/改线上开关。以后另有发布授权，先开 Web beta 再单独开 Finch。回退先停 Finch 新准入，在兼容版本处理完或终止已有 general，再关 Web。回退至旧二进制前确认没有 general queued/working/input_required，防旧代码把补充当卖 Put。不得删除用户历史数据库。
 
-## 10. 下一执行模型的第一条指令
+## 10. 交接与复查
 
 > 先读本手册和工作日志。核对当前路径、Git 状态和 P00 记录的 `BASE2`。没有 `BASE2` 只先做 P00；不要在原目录开发、不要清理用户改动。每个关卡先写反例、再做最小实现、跑本步测试和 G0、审查 diff、记结果并提交，通过才继续。遵守用户确认的三条规则；不能重录基线来凑绿，不能删反例、用 LAST 顶替报价、放宽财报或资金保护。遇远端变更未审、Wheel 差异超白名单、资金或数学不一致、同类问题修两次仍失败，停在当前关卡，记录复现、证据、影响及建议。非经另行授权不跑真实付费调用、不访问线上、不推送发布。
 
-建议继续消息：「在 `general-phase2` 隔离工作树按本手册继续 P02，先核对 P01 日志、`general-phase2-base2` 和 Wheel 冻结文件。」
+当前停在 G1 前。先核对 `git log -1 --grep=P2-P19`、`git diff --check general-phase2-base2..HEAD` 和[离线验收记录](GENERAL_DESK_LOG.md#p2-p19)。复验 G0 时在 `web` 目录额外运行 `node --test tests/runCache.test.cjs`、`npx --no-install tsc --noEmit -p tsconfig.app.json` 和 `npx --no-install tsc --noEmit -p tsconfig.node.json`。G1 授权与发布授权分别确认。
 
 每步日志模板：
 
@@ -298,4 +298,4 @@ P2-Pxx | 状态 | BASE2/上一步哈希
 下一步：
 ```
 
-**P00–P18 已完成，下一关是 P19。**
+**P00–P19 离线通过。下一步为经授权的真实行情验收（G1）。**
