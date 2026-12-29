@@ -5,7 +5,9 @@ Run from the repo root with python -m scripts.cross_phase_smoke after installing
 import json
 import subprocess
 import tempfile
+from math import exp, log, sqrt
 from pathlib import Path
+from statistics import NormalDist
 
 from option_desk.config import Settings
 from option_desk.finch.general_render import render_general_run
@@ -80,6 +82,62 @@ def sample(kind, direction):
                    desk=desk, events=[], mode="general", language="en")
 
 
+def check_economics(run, c, marks):
+    """Independent reference using normal CDF, intrinsic value and signed cash flows."""
+    size = c.contracts * 100
+    spot = run.snapshots[0].spot
+    d = run.desk.decisions[0]
+    legs = [(1 if l.side == "long" else -1, l.quote) for l in c.legs]
+    entry = -sum(sign * q.mid for sign, q in legs)
+    natural = sum(sign * (q.ask if sign > 0 else q.bid) for sign, q in legs)
+    exit_cash = sum(sign * (q.bid if sign > 0 else q.ask) for sign, q in legs)
+    assert abs(c.net_premium - entry) <= .000050001
+    assert abs(marks["estimatedClosePnl"] - (entry + exit_cash) * size) <= .005001
+    assert c.capital_required <= run.view.cash and (c.risk_required or c.max_loss) <= run.view.risk_budget
+
+    def price(q, x, day):
+        side = 1 if q.right == "C" else -1
+        t = (q.expiry - day).days / 365
+        if not t:
+            return max(0, side * (x - q.strike))
+        discount = exp(-.04 * t)
+        if x == 0:
+            return max(0, -side * q.strike * discount)
+        sigma = q.iv * sqrt(t)
+        z = (log(x / (q.strike * discount)) + sigma**2 / 2) / sigma
+        cdf = NormalDist().cdf
+        return side * (x * cdf(side * z) - q.strike * discount * cdf(side * (z - sigma)))
+
+    def value(x, day):
+        stock = x - spot if c.hedge else 0
+        return (stock + entry + sum(sign * price(q, x, day) for sign, q in legs)) * size
+
+    if d.term_curves:
+        near, far = (q for _, q in legs)
+        reserve = (far.strike if near.right == "C" else near.strike) * size
+        assert abs(c.assignment_cash - reserve) < .010001
+        assert abs(c.capital_required - (reserve + natural * size)) < .010001
+        assert abs(c.risk_required - max(natural, -entry) * size) < .010001
+        assert abs(c.max_loss + entry * size) < .010001
+        series = [(curve.date, curve.points) for curve in (d.term_curves.today, d.term_curves.front)]
+    else:
+        expiry = legs[0][1].expiry
+        series = [(expiry, d.payoff.points)]
+        minimum = min(value(x, expiry) for x in [0, *(q.strike for _, q in legs)])
+        assert abs(c.max_loss + minimum) <= .005001
+        if c.hedge:
+            assert abs(c.capital_required - max(0, natural) * size) < .010001
+            assert abs(c.risk_required - max(-minimum, (spot - legs[0][1].strike + natural) * size)) < .010001
+            for (_, q), bound in zip(legs, (c.hedge.floor_pnl, c.hedge.cap_pnl)):
+                assert abs(bound - (q.strike - c.hedge.cost_basis + entry) * size) <= .005001
+        else:
+            assert c.capital_required == c.max_loss
+    for day, points in series:
+        for p in points:
+            assert abs(p.pnl - value(p.spot, day)) <= .005001, (c.candidate_id, day, p)
+    return sum(len(points) for _, points in series)
+
+
 def main():
     cases = [(k, p.direction) for k, p in PROFILES.items()] + [
         ("CALENDAR", "neutral"), ("DIAGONAL", "bullish"), ("DIAGONAL", "bearish"),
@@ -90,6 +148,7 @@ def main():
         script = str(Path(folder) / "bridge.cjs")
         subprocess.run(["node", "-e", BUNDLE, BRIDGE, script], cwd=WEB, check=True)
         drafts = json.loads(subprocess.check_output(["node", script], input=payload, cwd=WEB))
+    point_count = 0
     for run, draft in zip(runs, drafts, strict=True):
         decision, snap = run.desk.decisions[0], run.snapshots[0]
         group = Group.model_validate(draft["request"])
@@ -99,8 +158,10 @@ def main():
         assert "OPEN" in report and all(leg.quote.contract_id in report for leg in c.legs)
         marks = mark_group(group, snap.spot, [leg.quote for leg in c.legs], AS_OF, RuleSettings())
         assert marks["markPnl"] == 0 and marks["estimatedClosePnl"] == draft["realized"] <= 0
+        point_count += check_economics(run, c, marks)
         if c.hedge:
             assert marks["combinedPnl"] == marks["stockPnl"] == (snap.spot - 118) * 200
+    print(f"Repriced {point_count} P/L points independently")
     print(f"Validated {len(cases)} cross-phase cases across {len({r.view.requested_kind for r in runs})} strategies")
 
 
