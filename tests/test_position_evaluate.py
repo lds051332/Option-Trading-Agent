@@ -77,3 +77,32 @@ def test_evaluate_partial_quote_failure(monkeypatch):
     assert by_id["ok"].estimated_close_pnl == 402
     assert by_id["bad"].management.action is None
     assert "QUOTE_UNAVAILABLE" in by_id["bad"].warnings
+
+
+def test_wheel_uses_same_new_york_day_as_group_marks():
+    seen = []
+    def book(symbol, expiry, spot, day, settings, right):
+        seen.append(day)
+        return [_quote()]
+
+    item = PositionInput("p", "NVDA", "CSP", "PUT", _quote().expiry, 170, 1, 1.8)
+    result, = evaluate_positions([item], now=datetime(2026, 9, 14, 1, tzinfo=timezone.utc),
+                                 spot_lookup=lambda _: 180, quote_lookup=book)
+    assert seen == [date(2026, 9, 13)] and result.contract.dte == 5
+
+
+def test_wheel_open_mark_and_roll_require_one_exact_book(monkeypatch):
+    from option_desk.positions.quotes import load_open_contract_quote
+
+    q = _quote()
+    day = date(2026, 9, 13)
+    item = PositionInput("p", "NVDA", "CSP", "PUT", q.expiry, q.strike, 1, 1.8)
+    for change in ({"strike": 170.05}, {"strike": 171}, {"ticker": "AMD"}, {"right": "C"},
+                   {"expiry": day}, {"dte": 4}, {"contract_id": ""}, {"bid": 0}, {"ask": .3},
+                   {"quote_source": QuoteSource.LAST}, {"mid": float("nan")}, None):
+        book = [q, q] if change is None else [q.model_copy(update=change)]
+        monkeypatch.setattr("option_desk.positions.quotes.load_expiry_quotes", lambda *_: book)
+        result, = evaluate_positions([item], as_of=day, spot_lookup=lambda _: 180, quote_lookup=lambda *_: book)
+        assert result.contract is None and result.management.action is None, change
+        assert result.mark_pnl is result.estimated_close_pnl is None
+        assert load_open_contract_quote("NVDA", q.expiry, q.strike, "P", 180, day, None) is None

@@ -29,10 +29,10 @@ def _quote(**overrides) -> ContractQuote:
 def test_find_roll_candidates_excludes_current_and_ranks_delta():
     current_expiry = date(2026, 9, 18)
     quotes = [
-        _quote(contract_id="old", expiry=current_expiry, strike=170, delta=0.61, mid=3.8, dte=2),
-        _quote(contract_id="far", expiry=date(2026, 9, 25), strike=180, delta=0.45, mid=2.8),
-        _quote(contract_id="best", expiry=date(2026, 9, 25), strike=170, delta=0.21, mid=1.97),
-        _quote(contract_id="low", expiry=date(2026, 9, 25), strike=165, delta=0.18, mid=1.25),
+        _quote(contract_id="old", expiry=current_expiry, strike=170, delta=0.61, bid=3.75, ask=3.85, mid=3.8, dte=2),
+        _quote(contract_id="far", expiry=date(2026, 9, 25), strike=180, delta=0.45, bid=2.75, ask=2.85, mid=2.8),
+        _quote(contract_id="best", expiry=date(2026, 9, 25), strike=170, delta=0.21, bid=1.92, ask=2.02, mid=1.97),
+        _quote(contract_id="low", expiry=date(2026, 9, 25), strike=165, delta=0.18, bid=1.2, ask=1.3, mid=1.25),
     ]
     picked = find_roll_candidates(
         quotes,
@@ -46,3 +46,17 @@ def test_find_roll_candidates_excludes_current_and_ranks_delta():
     assert picked[0].recommended is True
     assert picked[0].estimated_net_per_share == -0.03
     assert picked[0].estimated_net == -9.0
+
+
+def test_roll_does_not_recommend_on_missing_current_or_last_only(monkeypatch):
+    from option_desk.positions import roll
+
+    monkeypatch.setattr(roll, "fetch_spot", lambda _: 180)
+    monkeypatch.setattr(roll, "load_put_quotes", lambda *_: [_quote()])
+    monkeypatch.setattr(roll, "load_open_contract_quote", lambda *_: None)
+    rows, current, _ = roll.collect_roll_candidates(ticker="NVDA", option_type="PUT", expiry=date(2026, 9, 18),
+                                                    strike=170, contracts=1, as_of=date(2026, 9, 14))
+    assert not rows and current is None
+    assert not find_roll_candidates([_quote(quote_source=QuoteSource.LAST), _quote(ask=0), _quote(mid=3)],
+                                    current_expiry=date(2026, 9, 18), current_strike=170, target_delta=.2,
+                                    estimated_close_price=2, contracts=1)

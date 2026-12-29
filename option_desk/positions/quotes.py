@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import date
+from math import isfinite
 
 import yfinance as yf
 
@@ -100,6 +101,7 @@ def _relaxed_quote(
     return ContractQuote(
         contract_id=_contract_id(ticker, expiry, strike, right),
         ticker=ticker,
+        right=right,
         expiry=expiry,
         dte=dte,
         strike=strike,
@@ -144,6 +146,26 @@ def load_expiry_quotes(
     return quotes
 
 
+def usable_book(q: ContractQuote) -> bool:
+    return (q.quote_source == QuoteSource.NBBO and bool(q.contract_id.strip())
+            and all(isfinite(v) and v > 0 for v in (q.strike, q.bid, q.mid, q.ask))
+            and q.bid <= q.ask and q.bid - .000050001 <= q.mid <= q.ask + .000050001
+            and 0 <= q.delta <= 1)
+
+
+def exact_open_quote(quotes: list[ContractQuote], ticker: str, expiry: date, strike: float,
+                     right: str, as_of: date) -> ContractQuote | None:
+    # Historical snapshots omitted right. Require their generated contract ID to
+    # prove the missing side. Never pick a neighbor or resolve duplicate listings by order.
+    expected = _contract_id(ticker, expiry, strike, right)
+    matches = [q for q in quotes if q.ticker == ticker and q.expiry == expiry and q.strike == strike
+               and (q.right == right or (q.right is None and q.contract_id == expected))]
+    if len(matches) != 1:
+        return None
+    q = matches[0]
+    return q if usable_book(q) and q.dte == (expiry - as_of).days >= 0 else None
+
+
 def load_open_contract_quote(
     ticker: str,
     expiry: date,
@@ -154,6 +176,4 @@ def load_open_contract_quote(
     settings: Settings,
 ) -> ContractQuote | None:
     quotes = load_expiry_quotes(ticker, expiry, spot, as_of, settings, right)
-    if not quotes:
-        return None
-    return min(quotes, key=lambda quote: abs(quote.strike - strike))
+    return exact_open_quote(quotes, ticker, expiry, strike, right, as_of)

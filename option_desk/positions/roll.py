@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 
+from option_desk.calendar.sessions import NEW_YORK
 from option_desk.chain.screener import fetch_spot, load_call_quotes, load_put_quotes
 from option_desk.config import Settings, get_settings
 from option_desk.positions.quotes import estimated_close_price as close_mark
-from option_desk.positions.quotes import load_open_contract_quote
-from option_desk.schemas import ContractQuote, QuoteSource
+from option_desk.positions.quotes import load_open_contract_quote, usable_book
+from option_desk.schemas import ContractQuote
 
 
 @dataclass(frozen=True)
@@ -31,12 +32,11 @@ def find_roll_candidates(
     filtered = [
         quote
         for quote in quotes
-        if not (quote.expiry == current_expiry and abs(quote.strike - current_strike) < 0.011)
+        if usable_book(quote) and not (quote.expiry == current_expiry and quote.strike == current_strike)
     ]
     filtered.sort(
         key=lambda quote: (
             abs(quote.delta - target_delta),
-            0 if quote.quote_source is QuoteSource.NBBO else 1,
             quote.spread_pct,
             -quote.open_interest,
             -quote.volume,
@@ -71,7 +71,7 @@ def collect_roll_candidates(
     settings: Settings | None = None,
 ) -> tuple[list[RollCandidate], ContractQuote | None, float | None]:
     settings = settings or get_settings()
-    as_of = as_of or date.today()
+    as_of = as_of or datetime.now(NEW_YORK).date()
     symbol = ticker.upper()
     spot = fetch_spot(symbol)
     right = "C" if option_type == "CALL" else "P"
@@ -80,9 +80,9 @@ def collect_roll_candidates(
     else:
         quotes = load_put_quotes(symbol, spot, as_of, settings)
     current = load_open_contract_quote(symbol, expiry, strike, right, spot, as_of, settings)
-    close_px = estimated_close_price
-    if close_px is None and current is not None:
-        close_px = close_mark(current)
+    if current is None:
+        return [], None, spot
+    close_px = estimated_close_price if estimated_close_price is not None else close_mark(current)
     target = settings.standard_delta if target_delta is None else target_delta
     return (
         find_roll_candidates(

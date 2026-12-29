@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 
+from option_desk.calendar.sessions import NEW_YORK
 from option_desk.chain.screener import fetch_spot
 from option_desk.config import Settings, get_settings
 from option_desk.positions.calculations import (
@@ -12,7 +13,7 @@ from option_desk.positions.calculations import (
 )
 from option_desk.positions.management import ManagementResult, get_management_recommendation
 from option_desk.positions.market import is_us_equity_rth
-from option_desk.positions.quotes import estimated_close_price, load_expiry_quotes
+from option_desk.positions.quotes import estimated_close_price, exact_open_quote, load_expiry_quotes
 from option_desk.schemas import ContractQuote
 
 
@@ -104,8 +105,8 @@ def evaluate_positions(
         return []
     settings = settings or get_settings()
     rules = rules or RuleSettings()
-    as_of = as_of or date.today()
     fetched_at = now or datetime.now(timezone.utc)
+    as_of = as_of or fetched_at.astimezone(NEW_YORK).date()
     market_open = is_us_equity_rth(fetched_at)
 
     spots: dict[str, float | None] = {}
@@ -148,11 +149,7 @@ def evaluate_positions(
             except Exception:
                 quote_cache[cache_key] = None
         quotes = quote_cache.get(cache_key)
-        contract = None
-        if quotes:
-            nearest = min(quotes, key=lambda quote: abs(quote.strike - item.strike))
-            if abs(nearest.strike - item.strike) <= 0.051:
-                contract = nearest
+        contract = exact_open_quote(quotes or [], symbol, item.expiry, item.strike, right, as_of)
         if contract is None:
             out.append(
                 _empty_eval(
