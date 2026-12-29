@@ -102,3 +102,23 @@ def test_same_expiry_builder_cannot_assign_fictitious_expiration_risk(kind):
     with pytest.raises(ValueError, match="single expiry"):
         build_candidate(ticker="NVDA", kind=kind, variant=Variant.STANDARD, legs=pair(),
                         contracts=1, spot=100, capital_required=225)
+
+
+@pytest.mark.parametrize("right", [CALL, PUT])
+def test_touching_zero_counts_once_and_a_narrow_profit_is_plotted(right):
+    from scipy.optimize import minimize_scalar
+
+    front_peak = reference(right, 100, 100, 42, .31, .051, .017)
+    assert curves(pair(right, debit=front_peak)).front.breakevens == [100]
+
+    def spread(x):
+        return (reference(right, x, 100, 63, .31, .051, .017)
+                - reference(right, x, 100, 21, .38, .051, .017))
+
+    peak = minimize_scalar(lambda x: -spread(x), bounds=(90, 110), method="bounded").x
+    tangent = curves(pair(right, debit=spread(peak))).today
+    assert tangent.breakevens == pytest.approx([peak], abs=1e-5)
+    narrow = curves(pair(right, debit=spread(peak) - .00011)).today
+    left, right_root = narrow.breakevens
+    assert left < peak < right_root
+    assert max(p.pnl for p in narrow.points if left < p.spot < right_root) == .02
