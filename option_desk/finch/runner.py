@@ -10,6 +10,7 @@ from datetime import date, datetime, timezone
 from option_desk.config import apply_run_overrides, get_settings
 from option_desk.finch.config import FinchConfig
 from option_desk.finch.general_worker import GeneralJob
+from option_desk.finch.general_render import render_general_run
 from option_desk.finch.parse import MAX_CASH, DeskRequest
 from option_desk.finch.render import render_run
 from option_desk.finch.store import COMPLETED, EXPIRED, FAILED, QUEUED, RUNNING, WORKING, Store
@@ -32,9 +33,9 @@ def utc_stamp(ts: float) -> str:
 class _Progress:
     """Map iter_desk events onto a monotonic percent + localized stage."""
 
-    def __init__(self, request: DeskRequest) -> None:
-        self._lang = request.language
-        self._tickers = request.tickers or [""]
+    def __init__(self, language: str, tickers: list[str]) -> None:
+        self._lang = language
+        self._tickers = tickers or [""]
         self._last: tuple[int, str] | None = None
 
     def _ticker_band(self, ticker: str | None, offset: float) -> int:
@@ -120,9 +121,42 @@ class Runner:
             finally:
                 self._queue.task_done()
 
-    def _analyze_general(self, job, names, view):
-        # Until the shared pipeline and report are connected, fail closed.
-        job.fail()
+    def _analyze_general(self, job: GeneralJob, names, view):
+        settings = apply_run_overrides(get_settings(), tickers=names, cash=view.cash, language=job.lang,
+                                       desk_mode="general", trade_view=view)
+        progress = _Progress(job.lang, names)
+        events = self._pipeline(names, as_of=None, settings=settings)
+        run = None
+        try:
+            while job.current():
+                event = next(events, None)
+                if event is None or not job.current():
+                    break
+                if event.type == "run_error":
+                    job.fail()
+                    return
+                if event.type == "run_finished":
+                    if event.data.get("failure_code") == "market_data_unavailable":
+                        job.fail("market_data_unavailable", "行情服务暂不可用。" if job.lang == "zh" else
+                                 "Market data is temporarily unavailable.")
+                        return
+                    run = DeskRun.model_validate(event.data["run"])
+                    break
+                if step := progress.step(event):
+                    if not job.update(progress_percent=step[0], progress_stage=step[1]):
+                        return
+        finally:
+            if close := getattr(events, "close", None):
+                close()
+        if not job.current():
+            return
+        if (not run or run.view != view or run.language != job.lang
+                or [d.ticker for d in run.desk.decisions] != names):
+            job.fail()
+            return
+        message = render_general_run(run)
+        job.update(status=COMPLETED, texts=[], params=None, message=message, progress_percent=100,
+                   progress_stage=ft(job.lang, "stage_done"), completed_at=utc_stamp(self._clock()))
 
     def process(self, merchant_task_id: str) -> None:
         task = self._store.get_task(merchant_task_id)
@@ -160,7 +194,7 @@ class Runner:
             csp_one_contract=unsized,
         )
         log.info("finch task %s started: mode=%s tickers=%s", merchant_task_id, request.mode, request.tickers)
-        progress = _Progress(request)
+        progress = _Progress(request.language, request.tickers)
         run: DeskRun | None = None
         errored = False
         events = self._pipeline(request.tickers, as_of=date.today(), settings=settings)
