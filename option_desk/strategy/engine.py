@@ -47,7 +47,13 @@ def net_premium(legs: list[OptionLeg]) -> float:
     return net
 
 
+def _require_common_expiry(legs: list[OptionLeg]) -> None:
+    if len({leg.quote.expiry for leg in legs}) > 1:
+        raise ValueError("Expiration math requires a single expiry. Use value_pnl for mixed dates.")
+
+
 def option_pnl_per_share(legs: list[OptionLeg], net: float, spot: float) -> float:
+    _require_common_expiry(legs)
     value = net
     for leg in legs:
         owed = _intrinsic(leg, spot) * leg.ratio
@@ -91,6 +97,7 @@ def _piece(legs: list[OptionLeg], net: float, spot: float, stock: StockLeg | Non
 
 
 def _strikes(legs: list[OptionLeg]) -> list[float]:
+    _require_common_expiry(legs)
     return sorted({leg.quote.strike for leg in legs})
 
 
@@ -225,6 +232,7 @@ def probability_of_profit(
     stock: StockLeg | None = None,
 ) -> float | None:
     """Chance expiry P/L > 0 under a driftless lognormal at the legs' mean IV. Not a forecast."""
+    _require_common_expiry(legs)
     if not legs or spot <= 0:
         return None
     iv = sum(leg.quote.iv for leg in legs) / len(legs)

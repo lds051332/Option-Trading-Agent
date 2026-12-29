@@ -122,3 +122,18 @@ def test_touching_zero_counts_once_and_a_narrow_profit_is_plotted(right):
     left, right_root = narrow.breakevens
     assert left < peak < right_root
     assert max(p.pnl for p in narrow.points if left < p.spot < right_root) == .02
+
+
+@pytest.mark.parametrize("operation,kwargs", [
+    ("expiration_pnl", {"spot": 100, "contracts": 1}),
+    ("option_pnl_per_share", {"spot": 100}),
+    ("payoff_extremes", {"contracts": 1}),
+    ("breakevens", {}), ("nominal_breakeven", {}), ("tail_slopes", {}),
+    ("probability_of_profit", {"spot": 100}),
+])
+def test_single_expiry_math_rejects_mixed_legs(operation, kwargs):
+    from option_desk.strategy import engine
+
+    legs = pair()
+    with pytest.raises(ValueError, match="single expiry"):
+        getattr(engine, operation)(legs, engine.net_premium(legs), **kwargs)
