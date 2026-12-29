@@ -75,8 +75,14 @@ def assemble_general_snapshot(
         notes.extend(skipped)
         for candidate in variants:
             blocked, warnings, _ = candidate_gate(kind, as_of, exp, calendar, lang, view.require_earnings)
-            score = None if paired else score_strategy(candidate, spot=spot, direction=view.direction,
+            score = score_strategy(candidate, spot=spot, direction=view.direction,
                                    iv_hv_ratio=iv.iv_hv_ratio if iv else None, closes=closes)
+            if paired and candidate.greeks:
+                g = candidate.greeks
+                iron = view.direction == "neutral"
+                if not (g.vega < 0 < g.theta if iron else g.theta < 0 < g.vega):
+                    warnings.append("组合 Vega 或 Theta 符号不同于常见情况，请核对逐腿数据。" if lang == "zh" else
+                                    "Unusual Vega or Theta sign. Review the individual legs.")
             candidates.append(candidate.model_copy(update={"blocked_reasons": blocked, "warnings": warnings,
                                                           "strategy_score": score}))
     if reason := exclusion_reason(view, regime, lang):

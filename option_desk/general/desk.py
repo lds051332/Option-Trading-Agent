@@ -74,6 +74,12 @@ def general_reduce(
         _, warnings, reduce = candidate_gate(candidate.kind, snap.as_of, candidate.legs[0].quote.expiry, snap.calendar, lang)
         if reduce:
             reasons.extend(warnings)
+    if candidate.strategy_score and family_of(candidate.kind) == "iron":
+        for item in candidate.strategy_score.short_leg_breaches or []:
+            if item.elevated:
+                leg = f"{item.right.value}{item.strike:g}"
+                reasons.append(_L(lang, f"{leg} short leg has elevated historical breach frequency.",
+                                  f"卖出腿 {leg} 的历史击穿率相对 Delta 偏高。"))
     if breach_exceeds_delta(*_breach_inputs(candidate)):
         variant = "标准档" if candidate.variant == Variant.STANDARD else "保守档"
         reasons.append(_L(
