@@ -108,20 +108,22 @@ const about: Record<Lang, InfoDoc> = {
 const privacy: Record<Lang, InfoDoc> = {
   zh: {
     title: "隐私政策",
-    updated: "最后更新：2026 年 10 月 26 日",
+    updated: "最后更新于 2026 年 12 月 30 日",
     lead: "这份政策说明摩根大山决策台（option.xdashan.top，下称「本站」）会处理哪些数据、怎么处理，以及你有哪些选择。本站没有注册和登录，不需要你提供姓名、手机号等身份信息。",
     sections: [
       {
-        heading: "只保存在你浏览器里的数据",
+        heading: "浏览器本地存储",
         body: [
-          "以下数据只保存在你浏览器的本地存储（localStorage）里，不会上传到服务器：界面语言、Cookie 同意选择、最近一次分析结果的缓存，以及「我的持仓」里记录的仓位和止盈规则。",
+          "浏览器会在本地保存界面语言、Cookie 选择、分析缓存、持仓账本和止盈规则。录入、编辑、导入、导出和记录平仓都在本机完成，不会下单。",
           "清除浏览器数据会把它们一起删掉。重要的持仓记录，请定期用持仓页的「导出」功能备份。",
         ],
       },
       {
         heading: "发送到服务器的数据",
         body: [
-          "点击「开始分析」时，浏览器会把你填写的标的代码、目标 Delta、本金，或持股数量和成本价发送到服务器。在「我的持仓」点击「重新计算」时，会发送你记录的合约信息（标的、到期日、行权价、张数、开仓权利金）用于估值。",
+          "点击「开始分析」时，浏览器会发送你填写的标的、资金、目标 Delta 或持股信息。通用决策台还会发送你选择的方向、策略、目标价、风险预算和财报偏好。",
+          "在「我的持仓」点击「重新计算」，会发送未平仓记录的编号、标的、策略、组数或张数、各腿方向、期权类型、到期日、行权价、开仓权利金和止盈规则。持股保护还会发送股数和成本价，轮式策略会发送是否接受指派。",
+          "查看滚仓候选会发送当前合约、张数和可用的平仓估价。复估和滚仓请求都不包含备注或历史平仓记录。",
           "这些数据只用于当次计算，本站不会把它们存进数据库，也不会建立用户档案。",
           "和大多数网站一样，服务器的访问日志会记录访问者的 IP 地址、访问时间、请求的网址和浏览器信息，只用于排查故障和防止滥用。",
         ],
@@ -159,20 +161,22 @@ const privacy: Record<Lang, InfoDoc> = {
   },
   en: {
     title: "Privacy policy",
-    updated: "Last updated: October 26, 2026",
+    updated: "Last updated December 30, 2026",
     lead: "This policy explains what data the 摩根大山 desk (option.xdashan.top, \"the site\") handles, how, and what choices you have. The site has no sign-up or login and never asks for your name, phone number, or other identity details.",
     sections: [
       {
-        heading: "Data that stays in your browser",
+        heading: "Browser storage",
         body: [
-          "The following is kept only in your browser's local storage (localStorage) and is never uploaded: your interface language, your cookie choice, a cache of your latest analysis, and every position and take-profit rule in My positions.",
+          "Your browser stores your language and cookie preferences, analysis cache, position records and take-profit rules locally. Adding, editing, importing, exporting and recording a close happen on this device. These actions never place a trade.",
           "Clearing your browser data deletes all of it, so back up important positions regularly with Export on the positions page.",
         ],
       },
       {
         heading: "Data sent to the server",
         body: [
-          "When you click Analyze, your browser sends the ticker, target delta, and cash — or share count and cost basis — to the server. When you tap Revalue in My positions, it sends the contracts you logged (ticker, expiry, strike, contracts, entry premium) to be priced.",
+          "Analyze sends your tickers, cash, target delta or stock holdings. The general desk also sends the direction, strategy, target price, risk budget and earnings preferences you specify.",
+          "Revalue sends open position IDs, symbols, strategies, quantities, leg sides, option types, expiries, strikes, entry premiums and take-profit rules. Stock hedges include shares and cost basis. Wheel positions include your assignment preference.",
+          "Requesting roll candidates sends the current contract, quantity and any estimated closing price. Revaluation and roll requests exclude notes and closed positions.",
           "This data is used only for that calculation. The site doesn't store it in a database or build user profiles.",
           "Like most websites, the server's access logs record visitors' IP addresses, request times, requested URLs, and browser details. They are used only to fix problems and prevent abuse.",
         ],

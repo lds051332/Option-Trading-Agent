@@ -8,6 +8,8 @@ import { PositionForm } from "./PositionForm";
 import { dateLocale, type MsgKey } from "./i18n";
 import { LangSwitch, useI18n } from "./locale";
 import {
+  DEFAULT_POSITION_SETTINGS,
+  POSITION_SETTINGS_KEY,
   addPosition,
   applyImport,
   closePosition,
@@ -70,7 +72,7 @@ export function PositionsPage({general}: {general:boolean}) {
     try {
       return loadPositionSettings();
     } catch {
-      return { profitTarget: 0.75, nearExpiryDte: 2, nearExpiryProfitTarget: 0.5 };
+      return { ...DEFAULT_POSITION_SETTINGS };
     }
   });
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -114,6 +116,16 @@ export function PositionsPage({general}: {general:boolean}) {
 
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
+      if (!event.key || event.key === POSITION_SETTINGS_KEY) {
+        try {
+          setSettings(loadPositionSettings());
+        } catch {
+          setSettings({ ...DEFAULT_POSITION_SETTINGS });
+        }
+        setSettingsOpen(false);
+        resetQuotes();
+        setNotice(t("group.rulesChanged"));
+      }
       if (!event.key || event.key.startsWith("option-desk:positions:")) {
         setGroupForm(null); setGroupClose(null); setForm(null); setClosing(null); setRolling(null);
         setNotice(t("group.change"));
@@ -122,7 +134,7 @@ export function PositionsPage({general}: {general:boolean}) {
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [reload,t]);
+  }, [reload, resetQuotes, t]);
 
   const opens = useMemo(() => openPositions(positions), [positions]);
   const sortedOpens = useMemo(() => {
@@ -169,6 +181,14 @@ export function PositionsPage({general}: {general:boolean}) {
     const pnl = evaluations.get(item.id)?.markPnl;
     return pnl == null ? sum : sum + pnl;
   }, 0);
+
+  function saveChange(change: () => void) {
+    try {
+      change();
+    } catch {
+      window.alert(t("group.failure"));
+    }
+  }
 
   function groupSaved() {
     setGroupForm(null);
@@ -318,7 +338,7 @@ export function PositionsPage({general}: {general:boolean}) {
               <button type="button" className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm" onClick={() => setImportOpen(true)}>
                 {t("positions.import")}
               </button>
-              <button type="button" className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm" onClick={() => downloadPositionsJson(loadPositions())}>
+              <button type="button" className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm" onClick={() => saveChange(() => downloadPositionsJson(loadPositions()))}>
                 {t("positions.export")}
               </button>
               <button type="button" className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm" onClick={() => setSettingsOpen((open) => !open)}>
@@ -329,12 +349,12 @@ export function PositionsPage({general}: {general:boolean}) {
             {settingsOpen ? (
               <SettingsPanel
                 settings={settings}
-                onSave={(next) => {
+                onSave={(next) => saveChange(() => {
                   const saved = savePositionSettings(next);
                   setSettings(saved);
                   resetQuotes();
                   setNotice(t("positions.settingsSaved"));
-                }}
+                })}
               />
             ) : null}
           </section>
@@ -346,7 +366,7 @@ export function PositionsPage({general}: {general:boolean}) {
                   <button type="button" onClick={()=>setGroupClose(position)}>{t("group.close")}</button>
                   {general && <button type="button" onClick={()=>setGroupForm(position)}>{t("positions.edit")}</button>}
                   <button type="button" className="text-[var(--skip)]" onClick={()=>{
-                    if (window.confirm(t("positions.confirmDelete"))) { deletePosition(position.id); reload(); }
+                    if (window.confirm(t("positions.confirmDelete"))) saveChange(() => { deletePosition(position.id); reload(); });
                   }}>{t("positions.delete")}</button>
                 </div>
               </GroupCard>
@@ -358,10 +378,7 @@ export function PositionsPage({general}: {general:boolean}) {
                 locale={locale}
                 onEdit={() => setForm({ mode: "edit", initial: position })}
                 onDelete={() => {
-                  if (window.confirm(t("positions.confirmDelete"))) {
-                    deletePosition(position.id);
-                    reload();
-                  }
+                  if (window.confirm(t("positions.confirmDelete"))) saveChange(() => { deletePosition(position.id); reload(); });
                 }}
                 onClose={() => setClosing(position)}
                 onRoll={() => setRolling(position)}
@@ -385,7 +402,7 @@ export function PositionsPage({general}: {general:boolean}) {
       )}
 
       {notice ? <p className="mt-4 text-sm text-[var(--open)]">{notice}</p> : null}
-      {importMessage ? <p className="mt-2 text-sm text-[var(--open)]">{importMessage}</p> : null}
+      {importMessage ? <p role="status" className="mt-2 text-sm">{importMessage}</p> : null}
 
       {groupForm && <GroupForm initial={groupForm==="new" ? undefined : groupForm}
         saved={groupSaved} cancel={()=>setGroupForm(null)} />}
@@ -406,11 +423,11 @@ export function PositionsPage({general}: {general:boolean}) {
           position={closing}
           evaluation={evaluations.get(closing.id)}
           onCancel={() => setClosing(null)}
-          onConfirm={(closePrice, fees) => {
+          onConfirm={(closePrice, fees) => saveChange(() => {
             closePosition(closing.id, { closePrice, fees });
             setClosing(null);
             reload();
-          }}
+          })}
         />
       ) : null}
 
@@ -419,11 +436,11 @@ export function PositionsPage({general}: {general:boolean}) {
           position={rolling}
           evaluation={evaluations.get(rolling.id)}
           onCancel={() => setRolling(null)}
-          onConfirm={(payload) => {
+          onConfirm={(payload) => saveChange(() => {
             rollPosition(rolling.id, payload);
             setRolling(null);
             reload();
-          }}
+          })}
         />
       ) : null}
 
@@ -445,6 +462,7 @@ export function PositionsPage({general}: {general:boolean}) {
               setImportMessage(t("positions.importOk", { n: incoming.length }));
               reload();
             } catch {
+              setImportOpen(false);
               setImportMessage(t("positions.importInvalid"));
             }
           }}
@@ -626,15 +644,15 @@ function SettingsPanel({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <label className="text-xs tracking-wide text-[var(--mute)] uppercase">
           {t("positions.profitTarget")} %
-          <input className={field} type="number" min={1} max={99} value={profitTarget} onChange={(e) => setProfitTarget(e.target.value)} />
+          <input className={field} type="number" required min={1} max={100} value={profitTarget} onChange={(e) => setProfitTarget(e.target.value)} />
         </label>
         <label className="text-xs tracking-wide text-[var(--mute)] uppercase">
           {t("positions.nearExpiryDte")}
-          <input className={field} type="number" min={0} max={14} value={nearExpiryDte} onChange={(e) => setNearExpiryDte(e.target.value)} />
+          <input className={field} type="number" required min={0} max={14} value={nearExpiryDte} onChange={(e) => setNearExpiryDte(e.target.value)} />
         </label>
         <label className="text-xs tracking-wide text-[var(--mute)] uppercase">
           {t("positions.nearExpiryProfitTarget")} %
-          <input className={field} type="number" min={1} max={99} value={nearExpiryProfitTarget} onChange={(e) => setNearExpiryProfitTarget(e.target.value)} />
+          <input className={field} type="number" required min={1} max={100} value={nearExpiryProfitTarget} onChange={(e) => setNearExpiryProfitTarget(e.target.value)} />
         </label>
       </div>
       <button type="submit" className="mt-3 min-h-11 rounded-sm bg-[var(--brass)] px-4 text-sm font-semibold text-[var(--night)]">
@@ -667,7 +685,7 @@ function CloseDialog({
         onSubmit={(event) => {
           event.preventDefault();
           const price = Number(closePrice);
-          if (!(price >= 0)) return;
+          if (!closePrice || !(price >= 0)) return;
           onConfirm(price, Number(fees) || 0);
         }}
       >
@@ -690,7 +708,7 @@ function CloseDialog({
         </p>
         <label className="mt-4 block text-xs tracking-wide text-[var(--mute)] uppercase">
           {t("positions.actualClosePrice")}
-          <input className={field} type="number" min={0} step={0.01} value={closePrice} onChange={(e) => setClosePrice(e.target.value)} />
+          <input className={field} type="number" required min={0} step="any" value={closePrice} onChange={(e) => setClosePrice(e.target.value)} />
         </label>
         <label className="mt-3 block text-xs tracking-wide text-[var(--mute)] uppercase">
           {t("positions.fees")}
@@ -765,7 +783,7 @@ function RollDialog({
           if (!picked) return;
           const close = Number(closePrice);
           const premiumIn = Number(newPremium);
-          if (!(close >= 0) || !(premiumIn >= 0)) return;
+          if (!closePrice || !newPremium || !(close >= 0) || !(premiumIn >= 0)) return;
           onConfirm({
             closePrice: close,
             newPremium: premiumIn,
@@ -818,11 +836,11 @@ function RollDialog({
         </ul>
         <label className="mt-4 block text-xs tracking-wide text-[var(--mute)] uppercase">
           {t("positions.actualClosePrice")}
-          <input className={field} type="number" min={0} step={0.01} value={closePrice} onChange={(e) => setClosePrice(e.target.value)} />
+          <input className={field} type="number" required min={0} step="any" value={closePrice} onChange={(e) => setClosePrice(e.target.value)} />
         </label>
         <label className="mt-3 block text-xs tracking-wide text-[var(--mute)] uppercase">
           {t("positions.actualNewPremium")}
-          <input className={field} type="number" min={0} step={0.01} value={newPremium} onChange={(e) => setNewPremium(e.target.value)} />
+          <input className={field} type="number" required min={0} step="any" value={newPremium} onChange={(e) => setNewPremium(e.target.value)} />
         </label>
         <label className="mt-3 block text-xs tracking-wide text-[var(--mute)] uppercase">
           {t("positions.fees")}

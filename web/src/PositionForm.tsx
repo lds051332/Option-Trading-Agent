@@ -118,20 +118,24 @@ export function PositionForm({ title, initial, confirmOpened = false, onCancel, 
       setError(t("positions.iOpened"));
       return;
     }
-    onSave({
-      ticker: symbol,
-      strategy,
-      optionType: strategy === "COVERED_CALL" ? "CALL" : "PUT",
-      expiry,
-      strike: strikeNum,
-      contracts: Math.round(contractsNum),
-      entryPremium: premiumNum,
-      assignmentOk,
-      openedAt: new Date(`${openedAt}T12:00:00`).toISOString(),
-      shares: strategy === "COVERED_CALL" ? sharesNum : undefined,
-      costBasis: strategy === "COVERED_CALL" ? basisNum : undefined,
-      note: note.trim() || undefined,
-    });
+    try {
+      onSave({
+        ticker: symbol,
+        strategy,
+        optionType: strategy === "COVERED_CALL" ? "CALL" : "PUT",
+        expiry,
+        strike: strikeNum,
+        contracts: Math.round(contractsNum),
+        entryPremium: premiumNum,
+        assignmentOk,
+        openedAt: new Date(`${openedAt}T12:00:00`).toISOString(),
+        shares: strategy === "COVERED_CALL" ? sharesNum : undefined,
+        costBasis: strategy === "COVERED_CALL" ? basisNum : undefined,
+        note: note.trim() || undefined,
+      });
+    } catch {
+      setError(t("group.failure"));
+    }
   }
 
   return (
@@ -207,13 +211,13 @@ export function PositionForm({ title, initial, confirmOpened = false, onCancel, 
           </div>
 
           <Field label={t("positions.openedAt")}>
-            <input type="date" value={openedAt} onChange={(e) => setOpenedAt(e.target.value)} />
+            <input type="date" required value={openedAt} onChange={(e) => setOpenedAt(e.target.value)} />
           </Field>
           <Field label={t("positions.note")}>
             <input value={note} onChange={(e) => setNote(e.target.value)} />
           </Field>
 
-          {error ? <p className="fill-sheet-error">{error}</p> : null}
+          {error ? <p className="fill-sheet-error" role="alert">{error}</p> : null}
         </div>
 
         <div className="fill-sheet-foot">

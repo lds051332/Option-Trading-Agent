@@ -149,10 +149,65 @@ def check(browser, lang, width):
     print("PASS",lang,width,"calendar fills, collar coverage, edit, P/L, close, import/export, cross-tab sync, mixed book, 6 isolated replays")
 
 
+def check_migration(browser):
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, service_workers="block")
+    ctx.route("**/*", lambda r: r.continue_() if r.request.url.startswith(BASE + "/") else r.abort())
+    p = ctx.new_page()
+    errors, pricing = [], []
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    p.on("request", lambda r: pricing.append(r.post_data_json) if r.url.endswith("/evaluate") else None)
+    url = BASE + "/positions?lang=en"
+    p.goto(url)
+    legacy = json.dumps([dict(id="wheel", ticker="MSFT", strategy="CSP", expiry="2027-01-05", strike=95,
+        contracts=1, entryPremium=3, optionType="PUT", openedAt="2026-11-03", status="OPEN", assignmentOk=True)])
+    p.evaluate("raw => localStorage.setItem('option-desk:positions:v1',raw)", legacy)
+    p.reload()
+    card = p.locator("article").filter(has_text="MSFT")
+    expect(card).to_be_visible()
+    assert not pricing and p.evaluate("localStorage.getItem('option-desk:positions:v2')") is None
+    card.get_by_role("button", name="Edit", exact=True).click()
+    p.evaluate("""() => {
+        window.originalWriter = Storage.prototype.setItem;
+        Storage.prototype.setItem = () => { throw new DOMException("quota", "QuotaExceededError") };
+    }""")
+    save = p.get_by_role("button", name="Save position", exact=True)
+    save.click()
+    expect(p.get_by_role("dialog").get_by_role("alert")).to_be_visible()
+    assert p.evaluate("localStorage.getItem('option-desk:positions:v2')") is None
+    p.evaluate("() => { Storage.prototype.setItem = window.originalWriter; }")
+    save.click()
+    expect(p.get_by_role("dialog")).to_have_count(0)
+    assert p.evaluate("localStorage.getItem('option-desk:positions:v1')") == legacy
+    assert p.evaluate("JSON.parse(localStorage.getItem('option-desk:positions:v2')).positions[0].legs[0].right") == "P"
+    assert not pricing
+    card.get_by_role("button", name="Close position", exact=True).click()
+    confirm = p.get_by_role("button", name="Confirm close", exact=True)
+    confirm.click()
+    expect(confirm).to_be_visible()
+    assert p.evaluate("JSON.parse(localStorage.getItem('option-desk:positions:v2')).positions[0].status") == "OPEN"
+    p.get_by_role("button", name="Cancel", exact=True).click()
+    p.get_by_role("button", name="Revalue").click()
+    expect(card.locator(".stamp")).to_have_class(re.compile("stamp-hold"))
+    other = ctx.new_page()
+    other.goto(url)
+    other.get_by_role("button", name="Take-profit rules").click()
+    other.locator('form input[type="number"]').first.fill("10")
+    other.get_by_role("button", name="Save", exact=True).click()
+    expect(card.locator(".stamp")).to_have_class(re.compile("stamp-idle"))
+    assert len(pricing) == 1
+    p.get_by_role("button", name="Revalue").click()
+    expect(card.locator(".stamp")).to_have_class(re.compile("stamp-open"))
+    assert pricing[-1]["settings"]["profitTarget"] == .1
+    assert not errors, errors
+    ctx.close()
+    print("PASS lazy v1 migration, quota recovery, empty close, original bytes, cross-tab take-profit settings")
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome",headless=True)
         for language, w in (("zh",1280),("en",375)):
             check(browser,language,w)
+        check_migration(browser)
         browser.close()
