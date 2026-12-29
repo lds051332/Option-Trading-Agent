@@ -12,7 +12,7 @@ function Metrics({ c }: { c: StrategyCandidate }) {
     [t("general.totalNet"), usd(c.net_premium * c.contracts * c.multiplier)],
     [t("general.profit"), c.max_profit == null ? t("general.unbounded") : usd(c.max_profit)],
     [t("general.loss"), c.max_loss == null ? t("general.unbounded") : usd(c.max_loss)],
-    [t("general.breakevens"), c.breakevens.map(n => usd(n)).join(" / ") || "—"],
+    [t("general.breakevens"), c.breakevens.map(n => usd(n, 4)).join(" / ") || "—"],
     [t("general.pop"), probability(c.pop)], [t("general.capital"), usd(c.capital_required)],
   ];
   return <><dl className="general-metrics">{rows.map(([k, v]) => <div key={k} className="quality-stat"><dt>{k}</dt><dd>{v}</dd></div>)}</dl>

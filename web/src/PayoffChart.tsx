@@ -17,8 +17,8 @@ function money(value: number, digits = 0): string {
   return `${value < 0 ? "−" : ""}$${abs}`;
 }
 
-function signedMoney(value: number): string {
-  const abs = Math.abs(value).toLocaleString("en-US", { maximumFractionDigits: 0 });
+function signedMoney(value: number, digits = 0): string {
+  const abs = Math.abs(value).toLocaleString("en-US", { maximumFractionDigits: digits });
   if (value > 0) return `+$${abs}`;
   if (value < 0) return `−$${abs}`;
   return "$0";
@@ -72,9 +72,11 @@ export function PayoffChart({ ticker, payoff, strikes }: Props) {
 
   const general = strikes !== undefined || !!payoff.kind;
   const breakevens = payoff.breakevens?.length || general ? (payoff.breakevens ?? [payoff.breakeven]) : [payoff.breakeven];
-  const beText = breakevens.map(strikeLabel).join(" / ") || "—";
+  const positionMoney = strikes ? usd : money;
+  const beLabel = (n: number) => strikes ? String(n) : strikeLabel(n);
+  const beText = breakevens.map(beLabel).join(" / ") || "—";
   const marks = general ? [
-    ...Array.from(new Set(breakevens), n => ({ key: `be-${n}`, x: xPx(n), label: `BE ${strikeLabel(n)}`, tone: "be" })),
+    ...Array.from(new Set(breakevens), n => ({ key: `be-${n}`, x: xPx(n), label: `BE ${beLabel(n)}`, tone: "be" })),
     ...Array.from(new Set(strikes), n => ({ key: `k-${n}`, x: xPx(n), label: `K ${strikeLabel(n)}`, tone: "strike" })),
   ] : placeMarks(payoff, xPx, t);
   const expiry = payoff.expiry.slice(0, 10);
@@ -84,7 +86,7 @@ export function PayoffChart({ ticker, payoff, strikes }: Props) {
       : payoff.structure === "COVERED_CALL"
         ? t("desk.structCC")
         : t("desk.structCSP");
-  const lossText = general && !payoff.loss_limited ? t("general.unbounded") : payoff.loss_limited ? money(payoff.max_loss) : t("payoff.toZero", { loss: money(payoff.max_loss) });
+  const lossText = general && !payoff.loss_limited ? t("general.unbounded") : payoff.loss_limited ? positionMoney(payoff.max_loss) : t("payoff.toZero", { loss: money(payoff.max_loss) });
   const spotX = xPx(payoff.spot);
   const spotTagRight = spotX > pad.l + innerW * 0.62;
   const floorPnl = Math.min(...pnls);
@@ -94,12 +96,12 @@ export function PayoffChart({ ticker, payoff, strikes }: Props) {
   return (
     <div className="payoff-tape">
       <p className="payoff-kicker">
-        {t("payoff.kicker", { expiry, dte: payoff.dte, n: payoff.contracts, structure })}
+        {t(strikes ? "payoff.generalKicker" : "payoff.kicker", { expiry, dte: payoff.dte, n: payoff.contracts, structure })}
       </p>
       <dl className="payoff-stats">
         <div>
           <dt>{t("payoff.maxProfit")}</dt>
-          <dd className="text-[var(--open)]">{payoff.max_profit_unbounded || payoff.max_profit == null ? t("general.unbounded") : money(payoff.max_profit)}</dd>
+          <dd className="text-[var(--open)]">{payoff.max_profit_unbounded || payoff.max_profit == null ? t("general.unbounded") : positionMoney(payoff.max_profit)}</dd>
         </div>
         <div>
           <dt>{t("payoff.breakeven")}</dt>
@@ -197,7 +199,7 @@ export function PayoffChart({ ticker, payoff, strikes }: Props) {
         </text>
       </svg>
       <p className="payoff-foot">
-        {t("payoff.footAtSpot", { pnl: signedMoney(payoff.pnl_at_spot) })}
+        {t("payoff.footAtSpot", { pnl: signedMoney(payoff.pnl_at_spot, strikes ? 2 : 0) })}
         {!general && (payoff.structure === "COVERED_CALL"
           ? payoff.assignment_cash != null
             ? t("payoff.footCallAssign", { cash: money(payoff.assignment_cash) })

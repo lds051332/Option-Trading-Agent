@@ -19,6 +19,10 @@ def emit(body):
     event = view.require_earnings
     gate = calendar_evidence(ticker, AS_OF, [AS_OF+timedelta(days=12)] if event else [], [], {})
     quotes = [fixed_quote(r, ticker=ticker, contract_id=f"{ticker}-{r.right}-{r.strike}") for r in ROWS[:9]]
+    if view.direction == "neutral":
+        # Half-cent wing midpoint gives a $360.50 unit loss and fractional breakevens.
+        quotes[0] = fixed_quote(ROWS[0], ticker=ticker, contract_id=f"{ticker}-P-85",
+                                bid=.46, ask=.55, mid=.505, spread_pct=.1782)
     snap = assemble_general_snapshot(ticker=ticker, spot=100, as_of=AS_OF, view=view,
                                      quotes_by_expiry={EXPIRY: quotes}, closes=CLOSES["low" if event else "normal"],
                                      calendar=gate, settings=settings, n_tickers=1)

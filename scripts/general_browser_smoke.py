@@ -289,6 +289,11 @@ def main():
                 expect(article.locator("tbody tr")).to_have_count(4 if direction == "neutral" else 2)
                 if direction == "volatile":
                     expect(article).to_contain_text("IV")
+                else:
+                    expect(article.locator(".payoff-kicker")).to_contain_text("5 组" if lang == "zh" else "5 units")
+                    stats = article.locator(".payoff-stats dd").all_inner_texts()
+                    assert stats[:3] == ["$697.5", "88.605 / 111.395", "$1,802.5"], stats
+                    expect(article.locator(".general-metrics").first).to_contain_text("$88.605 / $111.395")
                 layout(page, tables=width == 375)
                 page.reload()
                 expect(article).to_be_visible()

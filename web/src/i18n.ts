@@ -275,6 +275,7 @@ const zh = {
     structureUnsupported: "这种结构暂时还不能加入持仓跟踪。",
   },
   payoff: {
+    generalKicker: "{expiry} 到期 · 剩 {dte} 天 · {n} 组 · {structure}",
     kicker: "{expiry} 到期 · 剩 {dte} 天 · {n} 张 · {structure}",
     maxProfit: "最大盈利",
     breakeven: "盈亏平衡点",
@@ -728,6 +729,7 @@ const en: NestedStrings<typeof zh> = {
     structureUnsupported: "This structure can't be tracked as a position yet.",
   },
   payoff: {
+    generalKicker: "Expires {expiry} · {dte} DTE · {n} units · {structure}",
     kicker: "Expires {expiry} · {dte} DTE · {n} ct · {structure}",
     maxProfit: "Max profit",
     breakeven: "Breakeven",
