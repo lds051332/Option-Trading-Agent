@@ -1,6 +1,6 @@
 """Long calendars and covered-strike diagonals. No reverse or ratio spreads."""
 from datetime import date
-from decimal import Decimal, ROUND_CEILING
+from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
 from math import isfinite
 
 from option_desk.general.books import ExpiryBooks, liquidity_key, usable_quote
@@ -39,6 +39,13 @@ def term_gate(gate: CalendarGate, as_of: date, front: date, lang: str):
     return [], warnings
 
 
+def _unit_costs(near, far):
+    reserve = Decimal(str(far.strike if near.right == C else near.strike)) * 100
+    natural = (Decimal(str(far.ask)) - Decimal(str(near.bid))) * 100
+    mid = (Decimal(str(far.mid)) - Decimal(str(near.mid))) * 100
+    return reserve, natural, mid
+
+
 def _price(legs, kind, ticker, spot, as_of, count, variant, ratio, *, rate=.04, dividend_yield=0.):
     if (len(legs) != 2 or kind not in TERM or not isfinite(spot) or spot <= 0
             or type(count) is not int or not 1 <= count <= MAX_CONTRACTS
@@ -63,21 +70,17 @@ def _price(legs, kind, ticker, spot, as_of, count, variant, ratio, *, rate=.04, 
             return None
     elif sign * (near.strike - far.strike) <= 0 or not 0 < sign * (near.strike - spot) <= .10 * spot:
         return None
-    debit = Decimal(str(far.mid)) - Decimal(str(near.mid))
-    if debit <= 0:
+    reserve, natural, mid = _unit_costs(near, far)
+    if mid <= 0:
         return None
-    # Risk at midpoint with simultaneous exercise coverage. Cash also reserves
-    # the full stock purchase and the natural debit at the quoted bid/ask.
-    size = count * 100
-    reserve = Decimal(str(far.strike if short.right == C else near.strike)) * size
-    natural = (Decimal(str(far.ask)) - Decimal(str(near.bid))) * size
 
     def dollars(value):
-        return float(value.quantize(Decimal(".01"), rounding=ROUND_CEILING))
+        return float((value * count).quantize(Decimal(".01"), rounding=ROUND_CEILING))
 
     cid = f"{ticker}-{kind.value}-{variant.value}-{near.contract_id}-{far.contract_id}"
     return StrategyCandidate(candidate_id=cid, ticker=ticker, kind=kind, variant=variant, legs=legs,
-                             contracts=count, net_premium=-float(debit), max_loss=dollars(debit * size),
+                             contracts=count, net_premium=-float(mid / 100), max_loss=dollars(mid),
+                             risk_required=dollars(max(mid, natural)),
                              capital_required=dollars(reserve + natural), assignment_cash=dollars(reserve),
                              max_profit=None, term_iv_ratio=ratio, greeks=position_greeks(
                                  legs, spot, contracts=count, r=rate, q=dividend_yield))
@@ -88,7 +91,7 @@ def valid_term(c, spot, as_of, direction):
         return False
     priced = _price(c.legs, c.kind, c.ticker, spot, as_of, c.contracts, c.variant, c.term_iv_ratio)
     return priced is not None and all(getattr(c, name) == getattr(priced, name) for name in (
-        "candidate_id", "net_premium", "max_profit", "max_loss", "capital_required", "assignment_cash",
+        "candidate_id", "net_premium", "max_profit", "max_loss", "capital_required", "risk_required", "assignment_cash",
         "breakevens", "pop", "stock", "shares_required", "multiplier"))
 
 
@@ -112,8 +115,9 @@ def term_candidates(books: ExpiryBooks, dates, spot, view, gate, n_tickers, lang
                   and q.ticker == books.ticker and q.dte == (expiry - books.as_of).days and usable_quote(q))
         return sorted(quotes, key=lambda q: (abs(q.strike - target), liquidity_key(q)))
 
-    budget = Decimal(str(view.risk_budget)) / n_tickers
-    cash = Decimal(str(view.cash))
+    cent = Decimal(".01")
+    budget = (Decimal(str(view.risk_budget)) / n_tickers).quantize(cent, rounding=ROUND_FLOOR)
+    cash = Decimal(str(view.cash)).quantize(cent, rounding=ROUND_FLOOR)
     for right in rights:
         target = spot if kind == K.CALENDAR else spot * (1.05 if right == C else .95)
         for long in options(far, right, spot):
@@ -128,8 +132,10 @@ def term_candidates(books: ExpiryBooks, dates, spot, view, gate, n_tickers, lang
                 one = price(1, Variant.STANDARD)
                 if not one:
                     continue
-                n = min(MAX_CONTRACTS, int(budget // Decimal(str(one.max_loss))),
-                        int(cash // Decimal(str(one.capital_required))))
+                # Size on unrounded group costs and round the whole position up once.
+                reserve, natural, mid = _unit_costs(short, long)
+                n = min(MAX_CONTRACTS, int(budget // max(mid, natural)),
+                        int(cash // (reserve + natural)))
                 if n:
                     candidates = [price(n, Variant.STANDARD)]
                     if n >= 2:

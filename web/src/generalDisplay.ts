@@ -28,6 +28,11 @@ export function probability(pop: number | null | undefined): string {
   return pop == null ? "—" : `${(pop * 100).toFixed(1)}%`;
 }
 
+function validBudgetRisk(c: StrategyCandidate, atBook: number): boolean {
+  const charge = Math.max(c.max_loss!, Math.ceil(atBook * 100 - 1e-7) / 100);
+  return Number.isFinite(c.risk_required) && c.risk_required === charge;
+}
+
 function validTerm(c: StrategyCandidate, d: TickerDecision, snap: TickerSnapshot): boolean {
   const curves = d.term_curves;
   if (d.payoff || !curves || curves.candidate_id !== c.candidate_id || curves.kind !== c.kind ||
@@ -41,7 +46,7 @@ function validTerm(c: StrategyCandidate, d: TickerDecision, snap: TickerSnapshot
       (c.kind === "DIAGONAL" && (near.right === "C" ? near.strike <= snap.spot : near.strike >= snap.spot))) return false;
   const size = c.contracts * 100;
   const reserve = (near.right === "C" ? far.strike : near.strike) * size;
-  if (near.dte < 21 || near.dte > 60 || far.dte < 61 || far.dte > 120 ||
+  if (!validBudgetRisk(c, (far.ask - near.bid) * size) || near.dte < 21 || near.dte > 60 || far.dte < 61 || far.dte > 120 ||
       (near.strike === far.strike) !== (c.kind === "CALENDAR") ||
       (near.right === "C" ? near.strike < far.strike : near.strike > far.strike) ||
       Math.abs(c.net_premium - (near.mid - far.mid)) > 1e-7 ||
@@ -65,7 +70,8 @@ function validHedge(c: StrategyCandidate, snap: TickerSnapshot): boolean {
   const [put, call] = c.legs.map(l => l.quote);
   const natural = Math.max(0, put.ask - (call?.bid ?? 0));
   const expected = (strike: number, basis: number) => (strike - basis + c.net_premium) * shares;
-  return put.strike <= snap.spot && (!call || call.strike > snap.spot) &&
+  return validBudgetRisk(c, (snap.spot - put.strike + put.ask - (call?.bid ?? 0)) * shares) &&
+    put.strike <= snap.spot && (!call || call.strike > snap.spot) &&
     Math.abs(c.net_premium - ((call?.mid ?? 0) - put.mid)) < 1e-6 &&
     Math.abs(c.capital_required - Math.ceil(natural * shares * 100 - 1e-7) / 100) < 1e-6 &&
     Math.abs(c.max_loss! + expected(put.strike, snap.spot)) <= .005001 &&
@@ -97,7 +103,7 @@ export function selectedCandidate(decision: TickerDecision, snapshot?: TickerSna
       p.spot !== snapshot.spot ||
       !p.expiry || Date.parse(p.expiry) - Date.parse(snapshot.as_of) !== p.dte * 86400000 ||
       !p.loss_limited || !Number.isFinite(p.max_loss) || p.max_loss <= 0 || p.max_loss !== c.max_loss ||
-      (hedge ? p.cost_basis !== snapshot.spot : c.max_loss !== c.capital_required || !!c.hedge) || p.credit_per_share !== c.net_premium ||
+      (hedge ? p.cost_basis !== snapshot.spot : c.max_loss !== c.capital_required || !!c.hedge || c.risk_required != null) || p.credit_per_share !== c.net_premium ||
       p.max_profit !== c.max_profit || p.max_profit_unbounded !== (c.max_profit === null) ||
       !Array.isArray(p.points) || p.points.length < 2 || !(p.x_min < p.x_max) ||
       p.points.some(pt => !Number.isFinite(pt?.spot) || !Number.isFinite(pt?.pnl)) ||

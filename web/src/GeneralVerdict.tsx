@@ -12,10 +12,11 @@ function Metrics({ c }: { c: StrategyCandidate }) {
     [t("general.net"), netPerShare(c.net_premium, t)],
     [t("general.totalNet"), usd(c.net_premium * c.contracts * c.multiplier)],
     [t("general.profit"), c.term_iv_ratio ? t("general.modeled") : c.max_profit == null ? t("general.unbounded") : usd(c.max_profit)],
-    [t("general.loss") + (c.hedge ? " · " + t("general.fromSpot") : ""), c.max_loss == null ? t("general.unbounded") : usd(c.max_loss)],
+    [t(c.risk_required != null ? "general.midLoss" : "general.loss") + (c.hedge ? " · " + t("general.fromSpot") : ""), c.max_loss == null ? t("general.unbounded") : usd(c.max_loss)],
     [t("general.breakevens"), c.breakevens.map(n => usd(n, 4)).join(" / ") || "—"],
     [t("general.pop"), probability(c.pop)], [t("general.capital"), usd(c.capital_required)],
   ];
+  if (c.risk_required != null) rows.push([t("general.riskUsed"), usd(c.risk_required)]);
   if (c.term_iv_ratio) rows.push([t("general.reserve"), usd(c.assignment_cash!)], [t("general.ivRatio"), c.term_iv_ratio.toFixed(3)]);
   if (c.hedge) rows.push([t("general.covered"), String(c.shares_required)], [t("general.stockCost"), usd(c.hedge.cost_basis,4)],
     [t("general.basisFloor"), usd(c.hedge.floor_pnl)], [t("general.basisCap"), c.hedge.cap_pnl == null ? t("general.unbounded") : usd(c.hedge.cap_pnl)]);

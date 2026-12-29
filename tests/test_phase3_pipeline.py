@@ -113,3 +113,31 @@ def test_position_greeks_use_same_rates_as_scenario_valuation(direction, kind):
                              r=.077, q=.032, round_to_cents=False)
 
         assert candidate.greeks.delta == pytest.approx((value(100.001) - value(99.999)) / .002, abs=.00501)
+
+
+@pytest.mark.parametrize("direction,kind", CASES)
+def test_bid_ask_risk_is_enforced_at_selection_and_final_review(direction, kind):
+    from decimal import Decimal, ROUND_CEILING
+
+    def at_book(c):
+        net_debit = sum(Decimal(str(l.quote.ask)) if l.side == "long"
+                        else -Decimal(str(l.quote.bid)) for l in c.legs)
+        gap = Decimal("100") - Decimal(str(c.legs[0].quote.strike)) if c.hedge else 0
+        return float(((net_debit + gap) * c.contracts * 100).quantize(Decimal(".01"), rounding=ROUND_CEILING))
+
+    view, _, snap, *_ = setup_case(direction, kind)
+    c = snap.candidates[0]
+    snap.candidates = [c]
+    proposal = desk.heuristic_general_desk([snap], [], view)
+    assert proposal.decisions[0].action == "OPEN" and c.max_loss < at_book(c)
+    view.risk_budget = c.max_loss
+    assert desk.enforce_general_rules(proposal, [snap], [], view).decisions[0].action == "SKIP"
+    assert not desk.eligible_expiries(snap, view)
+    _, _, tighter, *_ = setup_case(direction, kind, risk_budget=c.max_loss)
+    assert all(at_book(other) <= c.max_loss for other in tighter.candidates)
+    view.risk_budget = at_book(c)
+    assert c.risk_required == view.risk_budget
+    assert desk.enforce_general_rules(proposal, [snap], [], view).decisions[0].action == "OPEN"
+    assert not desk.eligible_expiries(snap, view, n_tickers=2)
+    c.risk_required = c.max_loss
+    assert not desk.eligible_expiries(snap, view)

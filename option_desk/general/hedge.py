@@ -43,6 +43,11 @@ def _hedge_price(kind, legs, ticker, holding, spot, as_of, variant, *, rate=.04,
     if not c.max_loss or (call and c.max_profit <= 0):
         return None
 
+    # Include the signed bid/ask debit, even for a net-credit collar.
+    gap = Decimal(str(spot)) - Decimal(str(put.strike))
+    at_book = ((gap + debit) * holding.shares).quantize(Decimal(".01"), rounding=ROUND_CEILING)
+    c.risk_required = max(c.max_loss, float(at_book))
+
     def versus_cost(strike):
         return round((strike - holding.cost_basis + c.net_premium) * holding.shares, 2)
     c.hedge = HedgeSummary(cost_basis=holding.cost_basis, floor_pnl=versus_cost(put.strike),
@@ -54,7 +59,7 @@ def valid_hedge(c, view, spot, as_of):
     expected = _hedge_price(c.kind, c.legs, c.ticker, view.holdings.get(c.ticker), spot, as_of, c.variant)
     return expected is not None and all(getattr(c, key) == getattr(expected, key) for key in (
         "candidate_id", "net_premium", "max_profit", "max_loss", "breakevens", "stock", "hedge",
-        "capital_required", "shares_required", "assignment_cash", "contracts", "multiplier", "pop"))
+        "capital_required", "risk_required", "shares_required", "assignment_cash", "contracts", "multiplier", "pop"))
 
 
 def hedge_candidates(kind, ticker, spot, as_of, expiry, quotes, view, n_tickers, lang, *,
@@ -77,8 +82,8 @@ def hedge_candidates(kind, ticker, spot, as_of, expiry, quotes, view, n_tickers,
                     legs.append(OptionLeg(side=LegSide.SHORT, right=CALL, quote=call))
                 c = _hedge_price(kind, legs, ticker, holding, spot, as_of, variant,
                                  rate=rate, dividend_yield=dividend_yield)
-                if (not c or c.capital_required > view.cash or Decimal(str(c.max_loss)) > budget
-                        or (result and c.max_loss >= result[0].max_loss)):
+                if (not c or c.capital_required > view.cash or Decimal(str(c.risk_required)) > budget
+                        or (result and (c.max_loss >= result[0].max_loss or c.risk_required >= result[0].risk_required))):
                     continue
                 c.warnings = ["按现价计算新增风险，另列相对成本的盈亏。" if zh else
                               "Risk measured from spot. Total P/L shown separately against cost."]

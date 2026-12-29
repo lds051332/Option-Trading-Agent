@@ -77,6 +77,6 @@ def test_phase3_web_and_signed_finch(make_desk, monkeypatch, text, direction, ki
             for snap in run.snapshots:
                 chosen = next(d for d in run.desk.decisions if d.ticker == snap.ticker)
                 c = next(c for c in snap.candidates if c.candidate_id == chosen.candidate_id)
-                assert c.kind == kind and c.max_loss <= 4000 / len(names)
+                assert c.kind == kind and c.max_loss <= c.risk_required <= 4000 / len(names)
                 assert all(leg.quote.contract_id in report for leg in c.legs)
     assert builds == names * 8

@@ -37,6 +37,7 @@ def check(browser, lang, width):
         assert body["requested_kind"] == kind and body["direction"] == direction
         assert ("holdings" in body) == (direction == "hedge")
         expect(article.locator("tbody tr")).to_have_count(1 if kind == "PROTECTIVE_PUT" else 2)
+        expect(article).to_contain_text("风险预算占用（买卖盘）" if lang == "zh" else "Risk used at bid/ask")
         if direction == "hedge":
             expect(article).to_contain_text("$118")
             expect(article.locator(".payoff-plot")).to_be_visible()

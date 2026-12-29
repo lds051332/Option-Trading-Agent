@@ -2,7 +2,7 @@
 from decimal import Decimal
 
 from option_desk.finch.render import _quote_attribution
-from option_desk.general.desk import _Allocation, _KIND_ZH, _open_error
+from option_desk.general.desk import _Allocation, _KIND_ZH, _open_error, budget_risk
 from option_desk.schemas import DeskAction, DeskRun, LegSide
 
 
@@ -44,7 +44,7 @@ def render_general_run(run: DeskRun) -> str:
             continue
         c = matches[0]
         remaining.spend(c)
-        loss += Decimal(str(c.max_loss))
+        loss += budget_risk(c)
         capital += Decimal(str(c.capital_required))
         lines.extend([f"{d.ticker} · OPEN · {d.why}",
                       f"{tr(c.kind.value, _KIND_ZH[c.kind])} · {c.legs[0].quote.expiry} · "

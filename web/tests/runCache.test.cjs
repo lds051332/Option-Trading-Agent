@@ -175,7 +175,7 @@ test('Time spread cache checks both expiries, common grid, risk and exercise res
   const leg = (side, contract_id, expiry, dte, mid) => ({ side, ratio: 1, right: 'C', quote: {
     ticker: 'NVDA', right: 'C', contract_id, strike: 100, expiry, dte, mid, bid: mid-.05, ask: mid+.05 } });
   const c = { candidate_id: id, ticker:'NVDA', kind:'CALENDAR', variant:'standard', contracts:1, multiplier:100,
-    net_premium:-2, capital_required:10210, assignment_cash:10000, max_loss:200, max_profit:null,
+    net_premium:-2, capital_required:10210, assignment_cash:10000, risk_required:210, max_loss:200, max_profit:null,
     term_iv_ratio:1.1, breakevens:[], legs:[leg('short','near','2027-01-05',35,3),leg('long','far','2027-03-01',90,5)] };
   const curve = date => ({ date, points:[{spot:85,pnl:-100},{spot:100,pnl:50},{spot:115,pnl:-90}], breakevens:[] });
   const term = {kind:c.kind,candidate_id:id,contracts:1,spot:100,far_expiry:'2027-03-01',
@@ -188,6 +188,7 @@ test('Time spread cache checks both expiries, common grid, risk and exercise res
   for (const mutate of [
     (r, c, t) => t.front.date = t.far_expiry, (r,c,t) => t.today.points[0].spot = 50,
     (r,c,t) => t.front.breakevens = [101], (r,c,t) => t.contracts = 2,
+    r => r.riskBudget = 209.99, (r,c) => c.risk_required = 200, (r,c) => delete c.risk_required,
     (r,c) => c.assignment_cash = 1, (r,c) => c.max_loss = 1, r => r.cash = 10000,
     r => r.direction = 'bullish', r => delete r.requestedKind,
   ]) {

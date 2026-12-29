@@ -67,6 +67,7 @@ export type StrategyCandidate = {
   shares_required?: number;
   stock?: { cost_basis: number } | null;
   assignment_cash?: number | null;
+  risk_required?: number;
   term_iv_ratio?: number;
   hedge?: { cost_basis: number; floor_pnl: number; cap_pnl: number | null };
   candidate_id: string;

@@ -314,6 +314,7 @@ class StrategyCandidate(BaseModel):
     contracts: int
     multiplier: int = 100
     hedge: HedgeSummary | None = Field(default=None, exclude_if=lambda v: v is None)
+    risk_required: float | None = Field(default=None, gt=0, allow_inf_nan=False, exclude_if=lambda v: v is None)
     term_iv_ratio: float | None = Field(default=None, gt=0, allow_inf_nan=False, exclude_if=lambda v: v is None)
     net_premium: float  # per share; positive is a credit
     max_profit: float | None  # None means unbounded

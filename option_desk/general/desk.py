@@ -119,6 +119,10 @@ def _sizing_error(candidate: StrategyCandidate, lang: str) -> str | None:
     return None
 
 
+def budget_risk(c: StrategyCandidate) -> Decimal:
+    return Decimal(str(c.risk_required if c.kind in TERM + HEDGES else c.max_loss))
+
+
 class _Allocation:
     """Accumulate only accepted positions; compare exact dollar totals at the cap."""
 
@@ -132,11 +136,11 @@ class _Allocation:
 
     def fits(self, c: StrategyCandidate) -> bool:
         return (Decimal(str(c.capital_required)) <= self.cash
-                and Decimal(str(c.max_loss)) <= min(self.per_ticker, self.budget))
+                and budget_risk(c) <= min(self.per_ticker, self.budget))
 
     def spend(self, c: StrategyCandidate) -> None:
         self.cash -= Decimal(str(c.capital_required))
-        self.budget -= Decimal(str(c.max_loss))
+        self.budget -= budget_risk(c)
 
 
 def _skip(ticker: str, why: str) -> TickerDecision:
@@ -179,6 +183,8 @@ def _open_why(c: StrategyCandidate, snap: TickerSnapshot, reasons: list[str], la
         why += _L(lang, f" Covers {c.shares_required} shares. Floor vs. cost ${c.hedge.floor_pnl:,.2f}.",
                   f" 保护 {c.shares_required} 股，相对成本最低盈亏 ${c.hedge.floor_pnl:,.2f}。")
     if c.kind in TERM + HEDGES:
+        why += _L(lang, f" Bid/ask risk budget used ${c.risk_required:,.2f}.",
+                  f" 按买卖盘占用风险预算 ${c.risk_required:,.2f}。")
         reasons = [*c.warnings, *reasons]
     if c.kind in TWO_SIDED:
         _, warnings, _ = candidate_gate(c.kind, snap.as_of, expiry, snap.calendar, lang)
@@ -363,7 +369,8 @@ def enforce_general_rules(
                 alternative = next((alt for alt in snap.candidates if alt.kind == candidate.kind
                                     and alt.variant == Variant.CONSERVATIVE
                                     and not _open_error(snap, alt, events, view, remaining, lang)
-                                    and alt.max_loss < candidate.max_loss), None)
+                                    and alt.max_loss < candidate.max_loss
+                                    and alt.risk_required < candidate.risk_required), None)
                 if alternative:
                     candidate = alternative
             d = d.model_copy(update={"why": _open_why(candidate, snap, reasons, lang)})
@@ -436,7 +443,7 @@ Every number (premium, max profit, max loss, breakevens, probability) is precomp
 Hard rules:
 - A candidate marked blocked=yes cannot be opened. Pick another candidate for that ticker or SKIP.
 - Events labeled skip: SKIP that ticker. Events labeled spread_only: only verticals or iron structures, never long straddles, strangles or single options.
-- Total max_loss across OPEN decisions must not exceed the risk budget; total capital must not exceed cash.
+- Sum risk_required if listed, otherwise max_loss. Total risk across OPEN decisions must not exceed the risk budget; total capital must not exceed cash.
 - SKIP is allowed only for: every candidate blocked; an event labeled skip; no candidate fits budget or cash; or a stock-specific reason against the user's direction that you must name. Start why with the rule that forced the SKIP.
 - Reduce signals never justify SKIP, alone or stacked: trend against the view, market CAUTION/RISK_OFF on a bullish view, soft macro, FOMC in a credit spread window, hist_breach_elevated=yes, events labeled reduce, earnings in a long option window. Handle them by choosing the conservative variant, or a debit spread instead of a single long option.
 - iv_regime is this ticker's option IV versus its 20-day realized vol. LOW favors buying premium; HIGH/RICH favors selling premium. The listed candidates already respect this.
@@ -471,6 +478,8 @@ def _candidate_brief(c: StrategyCandidate) -> str:
         f"    net={c.net_premium:+.3f}/sh max_profit={_dollars(c.max_profit, missing)} "
         f"max_loss={_dollars(c.max_loss)} breakevens={breakevens} pop={pop} capital={_dollars(c.capital_required)}",
     ]
+    if c.risk_required is not None:
+        lines.append(f"    risk_required={_dollars(c.risk_required)} at quoted bid/ask")
     if c.kind in TERM:
         lines.append(f"    near/far IV ratio={c.term_iv_ratio} exercise reserve={_dollars(c.assignment_cash)}")
     if c.hedge:

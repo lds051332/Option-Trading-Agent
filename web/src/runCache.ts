@@ -141,7 +141,7 @@ function parseGeneral(raw: string, language: string): GeneralCachedRun | null {
       if (d.action === "SKIP") continue;
       const c = selectedCandidate(d, snapshots.find(s => s.ticker === ticker));
       // Multiply integer cents before scaling back to avoid rounding a three-way split down.
-      if (!c || Math.round(c.max_loss! * 100) * run.tickers.length / 100 > run.riskBudget ||
+      if (!c || Math.round((c.risk_required ?? c.max_loss!) * 100) * run.tickers.length / 100 > run.riskBudget ||
           (run.requestedKind && c.kind !== run.requestedKind) || (!!c.term_iv_ratio && !run.requestedKind) ||
           (c.kind === "DIAGONAL" && c.legs[0].right !== (run.direction === "bullish" ? "C" : "P")) ||
           (run.direction === "hedge") !== !!c.hedge ||
