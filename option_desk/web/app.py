@@ -59,6 +59,7 @@ class RunBody(BaseModel):
     direction: Literal["bullish", "bearish", "neutral", "volatile", "hedge"] | None = None
     require_earnings: StrictBool = False
     requested_kind: str | None = None
+    holdings: dict | None = None
     risk_budget: StrictFloat | None = None
     target_price: StrictFloat | None = None
 
@@ -70,7 +71,7 @@ class RunBody(BaseModel):
         # Wheel historically ignored these new fields. Likewise, general has no
         # delta buckets or stock position; don't even parse irrelevant inputs.
         ignore = (("delta", "shares", "cost_basis") if value.get("mode") == "general"
-                  else ("direction", "risk_budget", "target_price", "require_earnings", "requested_kind"))
+                  else ("direction", "risk_budget", "target_price", "require_earnings", "requested_kind", "holdings"))
         if value.get("mode") == "general" and type(value.get("cash")) not in (int, float):
             value = {**value, "cash": None}
         return {k: v for k, v in value.items() if k not in ignore}
@@ -175,7 +176,7 @@ def _validate_general(body: RunBody, lang: str) -> tuple[list[str], TradeView]:
             tickers=body.tickers if "tickers" in body.model_fields_set else [],
             direction=body.direction, cash=body.cash if "cash" in body.model_fields_set else None,
             risk_budget=body.risk_budget, target_price=body.target_price,
-            requested_kind=body.requested_kind, require_earnings=body.require_earnings,
+            requested_kind=body.requested_kind, require_earnings=body.require_earnings, holdings=body.holdings,
         )
     except GeneralInputError as exc:
         key = next(iter(exc.errors.values()))

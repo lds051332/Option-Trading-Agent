@@ -68,7 +68,20 @@ class StrategyKind(str, Enum):
     LEAPS_CALL = "LEAPS_CALL"
 
 
+class Holding(BaseModel):
+    model_config = {"extra": "forbid", "revalidate_instances": "always"}
+    shares: int = Field(strict=True, ge=100, le=5000, multiple_of=100)
+    cost_basis: float = Field(strict=True, gt=0, allow_inf_nan=False)
+
+
+class HedgeSummary(BaseModel):
+    cost_basis: float
+    floor_pnl: float
+    cap_pnl: float | None
+
+
 class TradeView(BaseModel):
+    holdings: dict[str, Holding] = Field(default_factory=dict, exclude_if=lambda v: not v)
     direction: ViewDirection
     risk_budget: float = Field(gt=0, allow_inf_nan=False)
     cash: float = Field(gt=0, allow_inf_nan=False)
@@ -299,6 +312,7 @@ class StrategyCandidate(BaseModel):
     stock: StockLeg | None = None
     contracts: int
     multiplier: int = 100
+    hedge: HedgeSummary | None = Field(default=None, exclude_if=lambda v: v is None)
     term_iv_ratio: float | None = Field(default=None, gt=0, allow_inf_nan=False, exclude_if=lambda v: v is None)
     net_premium: float  # per share; positive is a credit
     max_profit: float | None  # None means unbounded

@@ -17,7 +17,7 @@ def request(**fields):
 
 @pytest.mark.parametrize("key,value", [
     ("tickers", ["X", "Y", "Z", "A"]), ("tickers", []), ("tickers", ["#"]),
-    ("tickers", "ABC"), ("tickers", [None]), ("direction", None), ("direction", "hedge"),
+    ("tickers", "ABC"), ("tickers", [None]), ("direction", None), ("direction", "unknown"), ("holdings", {"X": {}}),
     ("cash", True), ("cash", 999), ("cash", 10000001), ("cash", float("inf")),
     ("risk_budget", 1001), ("risk_budget", float("nan")), ("risk_budget", False),
     ("target_price", 99), ("require_earnings", 1), ("require_earnings", "false"),

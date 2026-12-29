@@ -3,7 +3,7 @@ import re
 import sys
 
 from option_desk.general.profiles import MAX_GENERAL_TICKERS, PROFILES
-from option_desk.schemas import StrategyKind, TradeView, ViewDirection
+from option_desk.schemas import Holding, StrategyKind, TradeView, ViewDirection
 
 
 class GeneralInputError(ValueError):
@@ -13,6 +13,8 @@ class GeneralInputError(ValueError):
 
 
 def direction_for(kind: StrategyKind) -> ViewDirection | None:
+    if kind in (StrategyKind.COLLAR, StrategyKind.PROTECTIVE_PUT):
+        return ViewDirection.HEDGE
     profile = PROFILES.get(kind)
     return profile.direction if profile else None
 
@@ -23,7 +25,7 @@ def _number(value: object) -> bool:
 
 def validate_general_request(
     *, tickers=None, direction=None, cash=None, risk_budget=None, target_price=None,
-    require_earnings=False, requested_kind=None,
+    require_earnings=False, requested_kind=None, holdings=None,
 ) -> tuple[list[str], TradeView]:
     errors = {}
     symbols = []
@@ -47,8 +49,19 @@ def validate_general_request(
 
     if direction is None:
         errors["direction"] = "direction_required"
-    elif direction not in ("bullish", "bearish", "neutral", "volatile"):
+    elif direction not in ("bullish", "bearish", "neutral", "volatile", "hedge"):
         errors["direction"] = "direction_unsupported"
+    positions = {}
+    if direction == "hedge":
+        if not isinstance(holdings, dict) or set(holdings) != set(symbols) or not symbols:
+            errors["holdings"] = "holdings_invalid"
+        else:
+            try:
+                positions = {sym: Holding.model_validate(holdings[sym]) for sym in symbols}
+            except ValueError:
+                errors["holdings"] = "holdings_invalid"
+    elif holdings is not None and holdings != {}:
+        errors["holdings"] = "holdings_invalid"
     if not _number(cash) or not 1000 <= cash <= 10_000_000:
         errors["cash"] = "cash_range"
     if (not _number(risk_budget) or not 100 <= risk_budget <= 10_000_000
@@ -72,7 +85,7 @@ def validate_general_request(
         raise GeneralInputError(errors)
     return symbols, TradeView(direction=direction, cash=cash, risk_budget=risk_budget,
                               target_price=target_price, require_earnings=require_earnings,
-                              requested_kind=requested_kind)
+                              requested_kind=requested_kind, holdings=positions)
 
 
 def validate_view(tickers: list[str], view: TradeView) -> tuple[list[str], TradeView]:

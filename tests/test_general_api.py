@@ -44,7 +44,7 @@ def test_feature_gate_precedes_even_missing_or_malformed_inputs(client, monkeypa
     ({"require_earnings": True}, None, "web_earnings_invalid"),
     ({"requested_kind": "LONG_PUT"}, None, "web_kind_invalid"),
     ({"risk_budget": True}, None, "web_budget_range"),
-    ({"direction": "hedge"}, None, "web_direction_unsupported"),
+    ({"direction": "hedge"}, None, "web_holdings_invalid"),
     ({"direction": "volatile", "requested_kind": "CSP"}, None, "web_kind_invalid"),
     ({"direction": "sideways"}, None, "web_direction_unsupported"),
     ({}, "cash", "web_cash_range"),
