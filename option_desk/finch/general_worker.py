@@ -15,23 +15,33 @@ class GeneralJob:
         self.task_id = task.merchant_task_id
         self.lang = task.language
 
-    def current(self):
-        now = self.clock()
-        if now >= self.task.deadline_at:
-            self.store.transition(self.task_id, {WORKING}, expected_sequence=self.task.sequence,
-                                  now=now, status=EXPIRED, texts=[], params=None)
+    def _expired(self, now):
+        if now < self.task.deadline_at:
             return False
+        self.store.transition(self.task_id, {WORKING}, expected_sequence=self.task.sequence,
+                              now=now, status=EXPIRED, texts=[], params=None, questions=None)
+        return True
+
+    def current(self):
         row = self.store.get_task(self.task_id)
-        return bool(row and row.status == WORKING and row.sequence == self.task.sequence)
+        return bool(row and row.status == WORKING and row.sequence == self.task.sequence
+                    and not self._expired(self.clock()))
 
     def update(self, **fields):
-        if not self.current():
-            return False
-        updated = self.store.transition(self.task_id, {WORKING}, expected_sequence=self.task.sequence,
-                                        now=self.clock(), **fields)
-        if updated:
-            self.task = updated
-        return bool(updated)
+        # Waiting for another writer may use up the remaining deadline. Sample
+        # the clock under the write lock, then atomically check ownership by CAS.
+        with self.store.transaction():
+            now = self.clock()
+            if self._expired(now):
+                return False
+            if fields.get("status") == INPUT_REQUIRED and self.task.deadline_at - now <= 30:
+                fields = dict(status=FAILED, texts=[], params=None, questions=None,
+                              error_code="insufficient_input", error_message=ft(self.lang, "err_input"))
+            updated = self.store.transition(self.task_id, {WORKING}, expected_sequence=self.task.sequence,
+                                            now=now, **fields)
+            if updated:
+                self.task = updated
+            return bool(updated)
 
     def fail(self, code="analysis_failed", message=None):
         self.update(status=FAILED, texts=[], params=None, questions=None, error_code=code,
@@ -61,7 +71,9 @@ class GeneralJob:
             previous = Draft.model_validate(data["draft"]) if data["draft"] is not None else None
             draft = parse_turn(self.task.texts[-1], previous, limit=config.max_tickers,
                                remaining=self.task.deadline_at - self.clock(),
-                               extract=lambda text, seconds: single_extract(get_settings(), text, seconds))
+                               extract=lambda text, seconds: single_extract(
+                                   get_settings(), text, min(seconds, self.task.deadline_at - self.clock()))
+                               if self.current() else {})
             if not self.current():
                 return
             request = draft.request()

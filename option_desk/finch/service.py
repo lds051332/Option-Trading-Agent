@@ -299,7 +299,7 @@ class TaskService:
         if task is None:
             return None
         task = self._give_up_unanswered(task)
-        if task.status in OPEN and self._clock() > task.deadline_at:
+        if task.status in OPEN and self._clock() >= task.deadline_at:
             task = self._store.transition(merchant_task_id, OPEN, status=EXPIRED, texts=[], params=None) or self._store.get_task(
                 merchant_task_id
             )
@@ -320,7 +320,7 @@ class TaskService:
                 raise RequestRejected(404, "task_not_found")
             task = self._give_up_unanswered(task)
             now = self._clock()
-            if task.status in OPEN and now > task.deadline_at:
+            if task.status in OPEN and now >= task.deadline_at:
                 self._store.transition(merchant_task_id, OPEN, status=EXPIRED, texts=[], params=None)
                 raise RequestRejected(409, "task_terminal")
             if task.status in TERMINAL:
