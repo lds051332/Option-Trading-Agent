@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
+from urllib.parse import urlsplit
 
 from option_desk.events import cache
 
@@ -39,42 +41,58 @@ def _tavily_search(query: str, api_key: str, limit: int) -> list[SearchHit]:
     return hits
 
 
-def _ddgs_search(query: str, limit: int) -> list[SearchHit]:
+def _ddgs_search(query: str, limit: int, *, general: bool = False) -> list[SearchHit]:
     from ddgs import DDGS
 
-    hits: list[SearchHit] = []
     with DDGS() as ddgs:
-        for item in ddgs.text(query, max_results=limit):
-            hits.append(
-                SearchHit(
-                    title=item.get("title") or "",
-                    url=item.get("href") or item.get("url") or "",
-                    snippet=(item.get("body") or item.get("snippet") or "")[:500],
-                    query=query,
-                )
-            )
-    return hits
+        # The default text router tries encyclopedias before web sources. For
+        # time-sensitive queries try web and news first, keeping the other
+        # engines as a fallback. Every attempt uses the same topic and window.
+        routes = (("text", "brave,yahoo"), ("news", None),
+                  ("text", "duckduckgo,google,startpage,mojeek,wikipedia,grokipedia")) if general else (("text", None),)
+        for method, backend in routes:
+            hits = []
+            try:
+                kwargs = {"backend": backend} if backend else {}
+                for item in getattr(ddgs, method)(query, max_results=limit, **kwargs):
+                    url = item.get("href") or item.get("url") or ""
+                    if general:
+                        link = urlsplit(url)
+                        if link.scheme not in ("http", "https") or not link.hostname:
+                            continue
+                    hits.append(SearchHit(title=item.get("title") or "", url=url,
+                                          snippet=(item.get("body") or item.get("snippet") or "")[:500],
+                                          query=query))
+            except Exception:
+                continue
+            if hits:
+                return hits
+    return []
 
 
-def _search_live(query: str, tavily_api_key: str | None, limit: int) -> list[SearchHit]:
+def _search_live(query: str, tavily_api_key: str | None, limit: int, *, general: bool = False) -> list[SearchHit]:
     if tavily_api_key:
         try:
             return _tavily_search(query, tavily_api_key, limit)
         except Exception:
             pass
     try:
-        return _ddgs_search(query, limit)
+        return _ddgs_search(query, limit, general=general)
     except Exception:
         return []
 
 
-def search_web(query: str, tavily_api_key: str | None, limit: int = 5) -> list[SearchHit]:
+def search_web(query: str, tavily_api_key: str | None, limit: int = 5, *, general: bool = False) -> list[SearchHit]:
     """Same query on the same market day returns the cached hits. Empty results are not cached."""
-    key = cache.cache_key("search", query, limit, cache.market_day())
+    key = cache.cache_key("general-search-v1" if general else "search", query, limit, cache.market_day())
     cached = cache.get(key)
     if cached is not None:
         return [SearchHit(**item) for item in cached]
-    hits = _search_live(query, tavily_api_key, limit)
+    hits = (_search_live(query, tavily_api_key, limit, general=True) if general
+            else _search_live(query, tavily_api_key, limit))
     if hits:
         cache.put(key, [hit.as_dict() for hit in hits])
     return hits
+
+
+search_general_web = partial(search_web, general=True)

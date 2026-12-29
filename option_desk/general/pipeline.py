@@ -13,7 +13,7 @@ from option_desk.chain.market import fetch_market_regime
 from option_desk.config import Settings
 from option_desk.events.scout import scout_queries
 from option_desk.general.news import classify_scout_hits
-from option_desk.events.search import SearchHit, search_web
+from option_desk.events.search import SearchHit, search_general_web as search_web
 from option_desk.general.desk import eligible_expiries, trace_general_desk
 from option_desk.general.validation import GeneralInputError, validate_view
 from option_desk.general.screen import screen_general
