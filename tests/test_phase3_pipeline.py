@@ -95,3 +95,21 @@ def test_no_substitution_and_aggregate_cash():
     assert [d.action for d in picks.decisions] == ["OPEN","SKIP"]
     one.calendar = calendar_evidence("XYZ", AS_OF, [AS_OF + timedelta(days=35)], [], {})
     assert not desk.eligible_expiries(one, view)
+
+
+@pytest.mark.parametrize("direction,kind", CASES)
+def test_position_greeks_use_same_rates_as_scenario_valuation(direction, kind):
+    from option_desk.strategy.engine import value_pnl
+
+    view, settings, snap, chains, closes = setup_case(direction, kind)
+    settings.risk_free_rate, settings.dividend_yield = .077, .032
+    priced = screen.assemble_general_snapshot(
+        ticker="XYZ", spot=100, as_of=AS_OF, view=view, quotes_by_expiry=chains, closes=closes,
+        calendar=snap.calendar, settings=settings, n_tickers=1)
+    assert priced.candidates
+    for candidate in priced.candidates:
+        def value(s):
+            return value_pnl(candidate.legs, s, 0, contracts=candidate.contracts, stock=candidate.stock,
+                             r=.077, q=.032, round_to_cents=False)
+
+        assert candidate.greeks.delta == pytest.approx((value(100.001) - value(99.999)) / .002, abs=.00501)

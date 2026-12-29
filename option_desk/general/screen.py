@@ -73,10 +73,12 @@ def assemble_general_snapshot(
     for kind in eligible_kinds(view.direction, regime, view.requested_kind):
         if kind in TERM:
             books = ExpiryBooks(ticker, as_of, lambda exp: quotes_by_expiry.get(exp, []))
-            variants, skipped = term_candidates(books, dates, spot, view, calendar, n_tickers, lang)
+            variants, skipped = term_candidates(books, dates, spot, view, calendar, n_tickers, lang,
+                                                rate=settings.risk_free_rate, dividend_yield=settings.dividend_yield)
         elif kind in HEDGES:
             variants, skipped = hedge_candidates(kind, ticker, spot, as_of, anchor,
-                                                  quotes_by_expiry.get(anchor, []), view, n_tickers, lang)
+                                                  quotes_by_expiry.get(anchor, []), view, n_tickers, lang,
+                                                  rate=settings.risk_free_rate, dividend_yield=settings.dividend_yield)
         else:
             exp = anchor if paired else pick_expiry(dates, as_of, PROFILES[kind])
             if paired and not book:

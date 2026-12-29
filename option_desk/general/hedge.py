@@ -10,7 +10,7 @@ HEDGES = (K.PROTECTIVE_PUT, K.COLLAR)
 PUT, CALL = OptionRight.PUT, OptionRight.CALL
 
 
-def _hedge_price(kind, legs, ticker, holding, spot, as_of, variant):
+def _hedge_price(kind, legs, ticker, holding, spot, as_of, variant, *, rate=.04, dividend_yield=0.):
     if (kind not in HEDGES or not isfinite(spot) or spot <= 0 or not isinstance(holding, Holding)
             or variant not in (Variant.STANDARD, Variant.CONSERVATIVE)):
         return None
@@ -38,7 +38,8 @@ def _hedge_price(kind, legs, ticker, holding, spot, as_of, variant):
     debit = Decimal(str(put.ask)) - (Decimal(str(call.bid)) if call else 0)
     capital = max(Decimal(0), debit * holding.shares).quantize(Decimal(".01"), rounding=ROUND_CEILING)
     c = build_candidate(ticker=ticker, kind=kind, variant=variant, legs=legs, stock=StockLeg(cost_basis=spot),
-                        spot=spot, contracts=holding.shares // 100, capital_required=float(capital))
+                        spot=spot, contracts=holding.shares // 100, capital_required=float(capital),
+                        r=rate, q=dividend_yield)
     if not c.max_loss or (call and c.max_profit <= 0):
         return None
 
@@ -56,7 +57,8 @@ def valid_hedge(c, view, spot, as_of):
         "capital_required", "shares_required", "assignment_cash", "contracts", "multiplier", "pop"))
 
 
-def hedge_candidates(kind, ticker, spot, as_of, expiry, quotes, view, n_tickers, lang):
+def hedge_candidates(kind, ticker, spot, as_of, expiry, quotes, view, n_tickers, lang, *,
+                     rate=.04, dividend_yield=0.):
     holding = view.holdings.get(ticker)
     zh = lang == "zh"
     if not holding:
@@ -73,7 +75,8 @@ def hedge_candidates(kind, ticker, spot, as_of, expiry, quotes, view, n_tickers,
                 legs = [OptionLeg(side=LegSide.LONG, right=PUT, quote=put)]
                 if call:
                     legs.append(OptionLeg(side=LegSide.SHORT, right=CALL, quote=call))
-                c = _hedge_price(kind, legs, ticker, holding, spot, as_of, variant)
+                c = _hedge_price(kind, legs, ticker, holding, spot, as_of, variant,
+                                 rate=rate, dividend_yield=dividend_yield)
                 if (not c or c.capital_required > view.cash or Decimal(str(c.max_loss)) > budget
                         or (result and c.max_loss >= result[0].max_loss)):
                     continue

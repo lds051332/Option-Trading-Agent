@@ -39,7 +39,7 @@ def term_gate(gate: CalendarGate, as_of: date, front: date, lang: str):
     return [], warnings
 
 
-def _price(legs, kind, ticker, spot, as_of, count, variant, ratio):
+def _price(legs, kind, ticker, spot, as_of, count, variant, ratio, *, rate=.04, dividend_yield=0.):
     if (len(legs) != 2 or kind not in TERM or not isfinite(spot) or spot <= 0
             or type(count) is not int or not 1 <= count <= MAX_CONTRACTS
             or variant not in (Variant.STANDARD, Variant.CONSERVATIVE)
@@ -79,7 +79,8 @@ def _price(legs, kind, ticker, spot, as_of, count, variant, ratio):
     return StrategyCandidate(candidate_id=cid, ticker=ticker, kind=kind, variant=variant, legs=legs,
                              contracts=count, net_premium=-float(debit), max_loss=dollars(debit * size),
                              capital_required=dollars(reserve + natural), assignment_cash=dollars(reserve),
-                             max_profit=None, term_iv_ratio=ratio, greeks=position_greeks(legs, spot, contracts=count))
+                             max_profit=None, term_iv_ratio=ratio, greeks=position_greeks(
+                                 legs, spot, contracts=count, r=rate, q=dividend_yield))
 
 
 def valid_term(c, spot, as_of, direction):
@@ -91,7 +92,8 @@ def valid_term(c, spot, as_of, direction):
         "breakevens", "pop", "stock", "shares_required", "multiplier"))
 
 
-def term_candidates(books: ExpiryBooks, dates, spot, view, gate, n_tickers, lang):
+def term_candidates(books: ExpiryBooks, dates, spot, view, gate, n_tickers, lang, *,
+                    rate=.04, dividend_yield=0.):
     kind = view.requested_kind
     near, far = term_expiries(dates, books.as_of)
     zh = lang == "zh"
@@ -121,7 +123,8 @@ def term_candidates(books: ExpiryBooks, dates, spot, view, gate, n_tickers, lang
                 legs = [OptionLeg(side=side, right=right, quote=q)
                         for side, q in ((LegSide.SHORT, short), (LegSide.LONG, long))]
                 def price(n, variant):
-                    return _price(legs, kind, books.ticker, spot, books.as_of, n, variant, term.ratio)
+                    return _price(legs, kind, books.ticker, spot, books.as_of, n, variant, term.ratio,
+                                  rate=rate, dividend_yield=dividend_yield)
                 one = price(1, Variant.STANDARD)
                 if not one:
                     continue
