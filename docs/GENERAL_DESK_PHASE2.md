@@ -1,6 +1,6 @@
 # 通用期权决策台 · 阶段 2 开发与交接手册
 
-> 计划确认于 2026-12-12。**截至 2026-12-29，P00–P19 开发与 G0 离线验收已完成。** 详见[工作日志](GENERAL_DESK_LOG.md#p2-p19)。G1 需另行授权，尚未执行。尚未提交合并评审、推送或上线。
+> 计划确认于 2026-12-12。**截至 2026-12-29，P00–P19 开发与 G0 离线验收已完成。** 详见[工作日志](GENERAL_DESK_LOG.md#p2-p19)。[G1 已实测，未通过](GENERAL_DESK_LOG.md#g1-live)。尚未提交合并评审、推送或上线。
 
 ## 0. 使用方式与开工时的基线
 
@@ -284,7 +284,7 @@ npx --no-install tsc --noEmit -p .
 
 > 先读本手册和工作日志。核对当前路径、Git 状态和 P00 记录的 `BASE2`。没有 `BASE2` 只先做 P00；不要在原目录开发、不要清理用户改动。每个关卡先写反例、再做最小实现、跑本步测试和 G0、审查 diff、记结果并提交，通过才继续。遵守用户确认的三条规则；不能重录基线来凑绿，不能删反例、用 LAST 顶替报价、放宽财报或资金保护。遇远端变更未审、Wheel 差异超白名单、资金或数学不一致、同类问题修两次仍失败，停在当前关卡，记录复现、证据、影响及建议。非经另行授权不跑真实付费调用、不访问线上、不推送发布。
 
-当前停在 G1 前。先核对 `git log -1 --grep=P2-P19`、`git diff --check general-phase2-base2..HEAD` 和[离线验收记录](GENERAL_DESK_LOG.md#p2-p19)。复验 G0 时在 `web` 目录额外运行 `node --test tests/runCache.test.cjs`、`npx --no-install tsc --noEmit -p tsconfig.app.json` 和 `npx --no-install tsc --noEmit -p tsconfig.node.json`。G1 授权与发布授权分别确认。
+当前停在 G1 复验前。先核对 `git log -1 --grep=P2-P19`、`git diff --check general-phase2-base2..HEAD` 和[离线验收记录](GENERAL_DESK_LOG.md#p2-p19)。复验 G0 时在 `web` 目录额外运行 `node --test tests/runCache.test.cjs`、`npx --no-install tsc --noEmit -p tsconfig.app.json` 和 `npx --no-install tsc --noEmit -p tsconfig.node.json`。G1 授权与发布授权分别确认。
 
 每步日志模板：
 
@@ -298,4 +298,4 @@ P2-Pxx | 状态 | BASE2/上一步哈希
 下一步：
 ```
 
-**P00–P19 离线通过。下一步为经授权的真实行情验收（G1）。**
+**P00–P19 离线通过。G1 尚未通过，需解决新闻检索覆盖与延时后复验。**
