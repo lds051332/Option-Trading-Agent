@@ -1,6 +1,6 @@
 # 通用决策台阶段 4 · 持仓管理
 
-从 `general-phase3@e2c73b7` 建立独立工作区 `general-phase4`。按[总方案](GENERAL_DESK_PLAN.md)拆分以下步骤。G1 暂缓，本阶段只做离线开发与验证，沿用通用决策台开关，默认关闭。不合并或部署。
+从 `general-phase3@e2c73b7` 建立独立工作区 `general-phase4`。按[总方案](GENERAL_DESK_PLAN.md)拆分以下步骤。本阶段开发时暂缓 G1，只做离线开发与验证，沿用通用决策台开关，默认关闭。不合并或部署。
 
 | 步骤 | 交付及验收 |
 | --- | --- |
@@ -23,7 +23,7 @@
 
 ## 本地复验与结果（2026-12-30）
 
-P00–P06 已在 `general-phase4` 完成离线验证。功能沿用 `OPTION_DESK_GENERAL`，未改变默认关闭的配置。G1 仍暂缓，真实报价覆盖、盘中延迟、外部搜索和模型响应均未验收。
+P00–P06 已在 `general-phase4` 完成离线验证。功能沿用 `OPTION_DESK_GENERAL`，未改变默认关闭的配置。随后完成[跨阶段复审](GENERAL_DESK_REVIEW_0_4.md)。[G1 实测](GENERAL_DESK_LOG.md#g1-live)未通过，仍需盘中复验。
 
 | 步骤 | 本地提交 | 验证结果 |
 | --- | --- | --- |

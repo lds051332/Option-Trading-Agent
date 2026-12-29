@@ -12,6 +12,10 @@
 | 3 | 多到期日策略和持股保护 | [P00–P08](GENERAL_DESK_PHASE3.md) 及[代码复审](#p3-review)离线通过，阶段 2 [G1 待复验](#g1-live) | `general-phase3` |
 | 4 | 持仓管理多腿化 | [P00–P06](GENERAL_DESK_PHASE4.md) 离线通过，阶段 2 [G1 待复验](#g1-live) | `general-phase4` |
 
+## 2026-12-30 Phase 0～4 跨阶段复审完成
+
+在 `general-phase4` 上修复 5 组问题，详见[逐项复现、提交和验证结果](GENERAL_DESK_REVIEW_0_4.md)。`77def4f` 增加独立复算，覆盖 15 种策略、16 个组合和 1061 个盈亏点。最终 90 项专项、1193 项全量 Python、30 项 Node、Wheel 基线、三套类型检查、网页构建和浏览器回归通过。G1 仍待盘中复验。
+
 <a id="g1-live"></a>
 ## 2026-12-29 美东 G1 首次实测，未通过
 
