@@ -132,8 +132,11 @@ function parseGeneral(raw: string, language: string): GeneralCachedRun | null {
     }
     for (const ticker of run.tickers) {
       const d = decisions.find(d => d.ticker === ticker);
-      if (!d || typeof d.why !== "string" ||
-          (d.action !== "SKIP" && !selectedCandidate(d, snapshots.find(s => s.ticker === ticker)))) return null;
+      if (!d || typeof d.why !== "string") return null;
+      if (d.action === "SKIP") continue;
+      const c = selectedCandidate(d, snapshots.find(s => s.ticker === ticker));
+      // Multiply integer cents before scaling back to avoid rounding a three-way split down.
+      if (!c || Math.round(c.capital_required * 100) * run.tickers.length / 100 > run.riskBudget) return null;
     }
     return run;
   } catch {

@@ -35,10 +35,15 @@ export function selectedCandidate(decision: TickerDecision, snapshot?: TickerSna
   if (matches?.length !== 1) return;
   const c = matches[0], p = decision.payoff;
   if (!Object.hasOwn(kinds, c.kind) || c.ticker !== decision.ticker || !c.legs?.length || c.blocked_reasons?.length ||
-      !p || p.kind !== c.kind || p.contracts !== c.contracts || !(c.contracts > 0) ||
+      !p || p.kind !== c.kind || p.contracts !== c.contracts || !Number.isInteger(c.contracts) ||
+      c.contracts < 1 || c.contracts > 50 || c.multiplier !== 100 || p.spot !== snapshot.spot ||
       !p.expiry || Date.parse(p.expiry) - Date.parse(snapshot.as_of) !== p.dte * 86400000 ||
-      p.max_loss !== c.max_loss || !Array.isArray(p.points) || !p.points.length ||
-      c.legs.some(l => !l.quote?.contract_id || l.quote.ticker !== c.ticker || l.quote.expiry !== p.expiry ||
+      !p.loss_limited || !Number.isFinite(p.max_loss) || p.max_loss <= 0 || p.max_loss !== c.max_loss ||
+      c.max_loss !== c.capital_required || p.credit_per_share !== c.net_premium ||
+      p.max_profit !== c.max_profit || p.max_profit_unbounded !== (c.max_profit === null) ||
+      !Array.isArray(p.points) || p.points.length < 2 || !(p.x_min < p.x_max) ||
+      p.points.some(pt => !Number.isFinite(pt?.spot) || !Number.isFinite(pt?.pnl)) ||
+      c.legs.some(l => !["long", "short"].includes(l.side) || !l.quote?.contract_id || l.quote.ticker !== c.ticker || l.quote.expiry !== p.expiry ||
         l.right !== l.quote.right || l.ratio !== 1 || l.quote.dte !== p.dte) ||
       new Set(c.legs.map(l => l.quote.contract_id)).size !== c.legs.length) return;
   const shape: Record<GeneralKind, string> = {

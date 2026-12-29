@@ -140,3 +140,31 @@ test('invalid directions, damaged JSON and unverified OPEN details evict only Ge
     assert.equal(storage.get(callKey), JSON.stringify(oldCall));
   }
 });
+
+test('General OPEN requires chart and position to agree on all financial fields', () => {
+  const steps = completed('NVDA', 'general');
+  const candidate = { ticker: 'NVDA', candidate_id: 'NVDA-LONG_CALL-standard-20270105',
+    kind: 'LONG_CALL', variant: 'standard', contracts: 1, multiplier: 100,
+    net_premium: -2.005, max_profit: null, max_loss: 200.50, capital_required: 200.50, breakevens: [102.005],
+    legs: [{ side: 'long', ratio: 1, right: 'C', quote: { ticker: 'NVDA', right: 'C',
+      strike: 100, contract_id: 'NVDA-C100', dte: 35, expiry: '2027-01-05', bid: 2, ask: 2.01, mid: 2.005 } }] };
+  const payoff = { kind: candidate.kind, contracts: 1, expiry: '2027-01-05', dte: 35, spot: 100,
+    credit_per_share: -2.005, max_loss: 200.50, loss_limited: true, max_profit: null,
+    max_profit_unbounded: true, breakevens: [102.005], x_min: 95, x_max: 105,
+    points: [{spot: 95, pnl: -200.50}, {spot: 100, pnl: -200.50}, {spot: 102.005, pnl: 0}, {spot: 105, pnl: 299.50}] };
+  const load = (change, chart) => {
+    steps[0].snapshot.candidates = [{...candidate, ...change}];
+    Object.assign(steps[1].desk.decisions[0], { action: 'OPEN', candidate_id: candidate.candidate_id,
+      payoff: {...payoff, ...chart} });
+    seed(generalKey, { ...oldGeneral, steps });
+    return cache.loadGeneralCachedRun('en');
+  };
+  assert.ok(load({}, {}));
+  for (const chart of [{credit_per_share: 2}, {max_profit: 100}, {max_profit_unbounded: false},
+                       {loss_limited: false}, {spot: 105}, {points: [null]}]) {
+    assert.equal(load({}, chart), null);
+  }
+  for (const change of [{capital_required: 10}, {multiplier: 10}, {contracts: 51}]) {
+    assert.equal(load(change, {contracts: change.contracts ?? 1}), null);
+  }
+});
