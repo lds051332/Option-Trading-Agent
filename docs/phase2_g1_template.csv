@@ -1,0 +1,11 @@
+case,cache,source,started,ticker,two_sided,eligible_count,event_source,event_start,event_end,expiry,search,classifier,desk,degraded,total_ms,regime_ms,screen_ms,search_ms,classifier_ms,desk_ms,market_calls,search_calls,model_calls,skip_code,finch_admit_ms,finch_queue_ms,finch_parse_ms,finch_wait_ms,finch_execution_ms
+neutral,cold,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+neutral,warm,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+volatile,cold,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+volatile,warm,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+earnings,cold,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+earnings,warm,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+bullish,cold,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+bullish,warm,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+bearish,cold,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+bearish,warm,,,,,,,,,,,,,,,,,,,,,,,,,,,,
