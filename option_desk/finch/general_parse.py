@@ -68,7 +68,11 @@ def single_extract(settings, text, timeout):
 
 
 _STOCK_NUMBER = r"(?:\d{1,3}(?:,\d{3})+|\d+)"
-_STOCK_RANGE = r"(?:到|至|或|和|以及|[~–—/、]|or\b|and\b|to\b)"
+_STOCK_RANGE = r"(?:到|至|或(?:者)?|和|以及|与|[~–—/、−-]|or\b|and\b|to\b)"
+_STOCK_DIGIT = r"[\d一二两三四五六七八九十百千万]"
+_STOCK_ALTERNATIVE = re.compile(
+    r"(?:美元|USD)?\s*[(（]?\s*" + _STOCK_RANGE + r"\s*[$负−-]?\s*" + _STOCK_DIGIT, re.I)
+_BASIS_LABEL = r"(?:每股成本|成本价?|cost(?: basis)?|basis)"
 
 
 def _holdings(text, symbols, existing):
@@ -95,16 +99,23 @@ def _holdings(text, symbols, existing):
             if len(matches) == 1:
                 before = block[:matches[0].start()].rstrip()
                 raw = matches[0][1].replace(",", "")
-                if len(raw) <= 4 and not re.search(r"(?:[-−–—负]|\d\s*" + _STOCK_RANGE + r")$", before, re.I):
+                after = block[matches[0].end():].lstrip()
+                # A number can qualify either end of a range. Do not salvage a
+                # valid-looking integer from an exponent or a second correction.
+                if (len(raw) <= 4 and not _STOCK_ALTERNATIVE.match(after)
+                        and not re.search(r"[-−–—负]$|\d[eE]\+?$|" + _STOCK_DIGIT + r"\s*" + _STOCK_RANGE + r"$",
+                                          before, re.I)
+                        and not re.search(r"股数[^\d]*\d", before)):
                     entry["shares"] = int(raw)
-        if re.search(r"成本|cost|basis", block, re.I):
+        labels = re.findall(_BASIS_LABEL, block, re.I)
+        if labels:
             entry.pop("cost_basis", None)
-            matches = list(re.finditer(r"(?:每股成本|成本价?|cost(?: basis)?|basis)" + CONNECTOR +
+            matches = list(re.finditer(_BASIS_LABEL + CONNECTOR +
                                        r"\$?\s*(" + _STOCK_NUMBER + r"(?:\.\d+)?)", block, re.I))
-            if len(matches) == 1 and not re.search(FOREIGN, block, re.I):
+            if len(labels) == len(matches) == 1 and not re.search(FOREIGN, block, re.I):
                 tail = block[matches[0].end():].lstrip()
-                if (not INVALID_TAIL.match(tail)
-                        and not re.match(r"(?:[万千]|[kwm]\b|e[+-]?\d|" + _STOCK_RANGE + r"\s*\$?\d)", tail, re.I)):
+                if (not INVALID_TAIL.match(tail) and not _STOCK_ALTERNATIVE.match(tail)
+                        and not re.match(r"(?:[万千]|[kwm]\b|e[+-]?\d)", tail, re.I)):
                     entry["cost_basis"] = float(matches[0][1].replace(",", ""))
     return result
 

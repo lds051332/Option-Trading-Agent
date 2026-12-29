@@ -55,6 +55,9 @@ def test_final_report(direction, kind, lang):
         assert "2027-03-01" in text and "unbounded" not in text and "无上限" not in text
 
 @pytest.mark.parametrize("correction", [
+    "200股或300", "200股-300", "200股/300", "200股或三百", "200 shares or 300",
+    "200 shares (or 300)", "100 或者 200股", "股数 -100, 200股", "1e200股",
+    "成本90，成本-100", "cost 90 cost -100", "成本95或一百", "成本90 USD or 110",
     "- 100股", "− 200 shares", "负100股", "100至 200股", "100 和 200 股", "100股或200股",
     "成本95和100", "成本100 / 120", "成本100以及120", "cost 95 and 100", "成本1e3", "成本100万",
 ])
