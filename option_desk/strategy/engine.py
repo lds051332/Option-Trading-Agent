@@ -300,6 +300,8 @@ def build_candidate(
     r: float = 0.04,
     q: float = 0.0,
 ) -> StrategyCandidate:
+    if kind in (StrategyKind.CALENDAR, StrategyKind.DIAGONAL) or len({leg.quote.expiry for leg in legs}) != 1:
+        raise ValueError("build_candidate requires a single expiry and a matching strategy")
     net = net_premium(legs)
     max_profit, max_loss = payoff_extremes(legs, net, contracts=contracts, multiplier=multiplier, stock=stock)
     return StrategyCandidate(
