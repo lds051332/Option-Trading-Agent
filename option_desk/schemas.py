@@ -32,13 +32,6 @@ class ViewDirection(str, Enum):
     HEDGE = "hedge"
 
 
-class TradeView(BaseModel):
-    direction: ViewDirection
-    risk_budget: float = Field(gt=0, allow_inf_nan=False)
-    cash: float = Field(gt=0, allow_inf_nan=False)
-    target_price: float | None = Field(default=None, gt=0, allow_inf_nan=False)
-
-
 class Structure(str, Enum):
     CSP = "CSP"
     BULL_PUT_SPREAD = "BULL_PUT_SPREAD"
@@ -73,6 +66,15 @@ class StrategyKind(str, Enum):
     PROTECTIVE_PUT = "PROTECTIVE_PUT"
     COLLAR = "COLLAR"
     LEAPS_CALL = "LEAPS_CALL"
+
+
+class TradeView(BaseModel):
+    direction: ViewDirection
+    risk_budget: float = Field(gt=0, allow_inf_nan=False)
+    cash: float = Field(gt=0, allow_inf_nan=False)
+    target_price: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    require_earnings: bool = False
+    requested_kind: StrategyKind | None = None
 
 
 class Variant(str, Enum):
@@ -261,6 +263,15 @@ class PositionGreeks(BaseModel):
     vega: float
 
 
+class ShortLegBreach(BaseModel):
+    right: OptionRight
+    strike: float
+    delta: float
+    rate: float | None
+    samples: int
+    elevated: bool
+
+
 class StrategyScore(BaseModel):
     """0–100 ranking within a single strategy family, not across families."""
 
@@ -274,6 +285,7 @@ class StrategyScore(BaseModel):
     move_ratio: float | None = None
     hist_breach_rate: float | None = None
     hist_breach_samples: int = 0
+    short_leg_breaches: list[ShortLegBreach] | None = None
 
 
 class StrategyCandidate(BaseModel):
@@ -319,6 +331,13 @@ class CalendarGate(BaseModel):
     holding_end: date
 
 
+class GeneralCalendarGate(CalendarGate):
+    earnings_status: Literal["known", "not_reported", "ambiguous", "unavailable"]
+    next_earnings_start: date | None = None
+    next_earnings_end: date | None = None
+    earnings_sources: list[str] = Field(default_factory=list)
+
+
 class DailyCloseCoverage(BaseModel):
     """US exchange session dates for the daily closes applied to ticker metrics."""
 
@@ -332,7 +351,7 @@ class TickerSnapshot(BaseModel):
     as_of: date
     fetched_at: datetime
     buckets: dict[DeltaBucket, BucketCandidate] = Field(default_factory=dict)
-    calendar: CalendarGate
+    calendar: GeneralCalendarGate | CalendarGate
     notes: list[str] = Field(default_factory=list)
     mode: DeskMode = DeskMode.PUT
     shares: float | None = None

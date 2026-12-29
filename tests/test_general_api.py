@@ -109,7 +109,8 @@ def test_valid_general_run_reaches_only_general_pipeline(client, monkeypatch, ti
     (names, run_settings), = seen
     assert names == [name.strip().upper() for name in tickers] == run_settings.ticker_list()
     assert run_settings.output_language == "zh" and run_settings.cash == cash
-    view = {"direction": direction, "risk_budget": budget, "cash": cash, "target_price": target}
+    view = {"direction": direction, "risk_budget": budget, "cash": cash, "target_price": target,
+            "require_earnings": False, "requested_kind": None}
     assert events[0]["data"]["view"] == view == run_settings.trade_view.model_dump(mode="json")
     assert set(overrides[0]) == {"tickers", "cash", "language", "desk_mode", "trade_view"}
     assert source.trade_view is None and source.standard_delta == run_settings.standard_delta
