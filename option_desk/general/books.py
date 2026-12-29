@@ -1,4 +1,7 @@
 """Book quality and two-sided volatility anchors."""
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from datetime import date
 from math import isclose, isfinite
 
 from option_desk.chain.quality import build_iv_context
@@ -30,14 +33,73 @@ def liquidity_key(q: ContractQuote):
     return ((q.ask - q.bid) / q.mid, -q.open_interest, -q.volume, q.strike, q.contract_id)
 
 
-def paired_iv_context(quotes, spot, closes):
+def _pairs(quotes: Iterable[ContractQuote]):
     books = {}
     for q in sorted((q for q in quotes if usable_quote(q)), key=liquidity_key):
         books.setdefault((q.strike, q.expiry), {}).setdefault(q.right, q)
-    pairs = [(key, sides) for key, sides in books.items()
-             if OptionRight.PUT in sides and OptionRight.CALL in sides]
+    return {key: sides for key, sides in books.items() if OptionRight.PUT in sides and OptionRight.CALL in sides}
+
+
+def paired_iv_context(quotes, spot, closes):
+    pairs = _pairs(quotes).items()
     if not pairs:
         return build_iv_context([], spot, closes)
     _, sides = min(pairs, key=lambda p: (abs(p[0][0] - spot), p[0]))
     call, put = sides[OptionRight.CALL], sides[OptionRight.PUT]
     return build_iv_context([call.model_copy(update={"iv": (call.iv + put.iv) / 2})], spot, closes)
+
+
+@dataclass(frozen=True)
+class TermStructure:
+    strike: float
+    front_expiry: date
+    back_expiry: date
+    front_iv: float
+    back_iv: float
+
+    @property
+    def ratio(self) -> float:
+        return self.front_iv / self.back_iv
+
+
+class ExpiryBooks:
+    """One synchronous ticker screen. Share books across families only in this run."""
+
+    def __init__(self, ticker: str, as_of: date, fetch: Callable[[date], list[ContractQuote]]):
+        self.ticker = ticker
+        self.as_of = as_of
+        self._fetch = fetch
+        self.quotes: dict[date, list[ContractQuote]] = {}
+        self.failed: set[date] = set()
+
+    def load(self, expiry: date | None) -> list[ContractQuote]:
+        if expiry is None:
+            return []
+        if expiry not in self.quotes:
+            try:
+                self.quotes[expiry] = self._fetch(expiry)
+            except Exception:
+                # Do not retry a failed expiry for every strategy using it.
+                self.failed.add(expiry)
+                self.quotes[expiry] = []
+        return self.quotes[expiry]
+
+    def _by_strike(self, expiry: date):
+        dte = (expiry - self.as_of).days
+        pairs = _pairs(q for q in self.load(expiry)
+                       if q.ticker == self.ticker and q.expiry == expiry and q.dte == dte and q.contract_id.strip())
+        return {strike: (sides[OptionRight.CALL], sides[OptionRight.PUT]) for (strike, _), sides in pairs.items()}
+
+    def term_structure(self, front: date, back: date, spot: float) -> TermStructure | None:
+        """Compare like strikes using the most liquid eligible C/P pair at each expiry."""
+        if not self.as_of < front < back or not _positive(spot):
+            return None
+        near, far = self._by_strike(front), self._by_strike(back)
+        for strike in sorted(near.keys() & far.keys(), key=lambda x: (abs(x - spot), x)):
+            if len({q.contract_id for q in (*near[strike], *far[strike])}) != 4:
+                continue
+            near_iv = sum(q.iv / 2 for q in near[strike])
+            far_iv = sum(q.iv / 2 for q in far[strike])
+            if near_iv > 0 and far_iv > 0 and _positive(near_iv / far_iv):
+                return TermStructure(strike, front, back, near_iv, far_iv)
+        return None

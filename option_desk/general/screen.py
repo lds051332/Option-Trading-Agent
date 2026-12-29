@@ -9,7 +9,7 @@ from option_desk.chain.market import fetch_completed_closes
 from option_desk.chain.quality import build_iv_context, build_trend_context
 from option_desk.chain.screener import fetch_spot
 from option_desk.config import Settings
-from option_desk.general.books import paired_iv_context
+from option_desk.general.books import ExpiryBooks, paired_iv_context
 from option_desk.general.earnings import fetch_evidence, known_window, select_expiry
 from option_desk.general.chain import chain_session, list_expiries, load_both_sides, pick_expiry
 from option_desk.general.eligibility import candidate_gate, eligible_kinds, exclusion_reason
@@ -113,34 +113,24 @@ def screen_general(ticker: str, as_of: date, settings: Settings, view: TradeView
         raise ValueError(f"{ticker}: invalid spot quote")
     dates = list_expiries(ticker)
     closes, coverage = fetch_completed_closes(ticker, now=started or fetched) if dates else ([], None)
-    cache: dict[date, list[ContractQuote]] = {}
-
-    failed = set()
-
-    def load(exp: date | None) -> None:
-        if exp is not None and exp not in cache:
-            try:
-                cache[exp] = load_both_sides(ticker, exp, spot, as_of, settings)
-            except Exception:
-                failed.add(exp)
-                cache[exp] = []  # One bad expiry must not discard other usable families.
+    books = ExpiryBooks(ticker, as_of, lambda exp: load_both_sides(ticker, exp, spot, as_of, settings))
+    cache = books.quotes
 
     if is_two_sided(view.direction):
         calendar = fetch_evidence(ticker, as_of)
-        load(select_expiry(dates, as_of, view, calendar))
+        books.load(select_expiry(dates, as_of, view, calendar))
     else:
         anchor = _anchor(dates, as_of)
-        load(anchor)
-        iv = build_iv_context(cache[anchor] if anchor else [], spot, closes)
+        iv = build_iv_context(books.load(anchor), spot, closes)
         regime = iv.regime if iv else IvRegime.UNKNOWN
         for kind in eligible_kinds(view.direction, regime, view.requested_kind):
-            load(pick_expiry(dates, as_of, PROFILES[kind]))
+            books.load(pick_expiry(dates, as_of, PROFILES[kind]))
         holding_end = max(cache, default=as_of)
         if cache and any(cache.values()):
             calendar = evaluate_calendar(ticker, as_of, holding_end, settings)
         else:
             calendar = CalendarGate(ticker=ticker, holding_start=as_of, holding_end=holding_end, hard_skip=False)
-    if failed and len(failed) == len(cache):
+    if books.failed and len(books.failed) == len(cache):
         raise ValueError("All requested chains unavailable")
     snapshot = assemble_general_snapshot(ticker=ticker, spot=spot, as_of=as_of, view=view,
                                          quotes_by_expiry=cache, closes=closes, calendar=calendar,
