@@ -14,7 +14,7 @@ from option_desk.agents.structured import ModelCall, StructuredOutputError, invo
 from option_desk.chain.quality import breach_exceeds_delta
 from option_desk.config import Settings
 from option_desk.general.news import event_day
-from option_desk.general.hedge import HEDGES, valid_hedge
+from option_desk.general.hedge import HEDGES, hedge_warnings, valid_hedge
 from option_desk.general.term_spreads import TERM, valid_term
 from option_desk.strategy.term import term_curves
 from option_desk.general.profiles import TWO_SIDED, is_spread, is_two_sided
@@ -185,7 +185,10 @@ def _open_why(c: StrategyCandidate, snap: TickerSnapshot, reasons: list[str], la
     if c.kind in TERM + HEDGES:
         why += _L(lang, f" Bid/ask risk budget used ${c.risk_required:,.2f}.",
                   f" 按买卖盘占用风险预算 ${c.risk_required:,.2f}。")
-        reasons = [*c.warnings, *reasons]
+        _, warnings, _ = candidate_gate(c.kind, snap.as_of, expiry, snap.calendar, lang)
+        if c.kind in HEDGES:
+            warnings = [*hedge_warnings(c, lang), *warnings]
+        reasons = [*warnings, *reasons]
     if c.kind in TWO_SIDED:
         _, warnings, _ = candidate_gate(c.kind, snap.as_of, expiry, snap.calendar, lang)
         if c.contracts == 1:

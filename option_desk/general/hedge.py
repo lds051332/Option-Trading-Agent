@@ -62,6 +62,19 @@ def valid_hedge(c, view, spot, as_of):
         "capital_required", "risk_required", "shares_required", "assignment_cash", "contracts", "multiplier", "pop"))
 
 
+def hedge_warnings(c, lang):
+    zh = lang == "zh"
+    warnings = ["按现价计算新增风险，另列相对成本的盈亏。" if zh else
+                  "Risk measured from spot. Total P/L shown separately against cost."]
+    if c.kind == K.COLLAR:
+        warnings.append("卖出 Call 限制上涨收益，可能提前指派卖出股票。" if zh else
+                          "Short call caps upside and may trigger early assignment of shares.")
+        if c.hedge.cap_pnl < 0:
+            warnings.append("即使触及收益上限仍低于持股成本。" if zh else
+                              "Even the capped outcome is below stock cost.")
+    return warnings
+
+
 def hedge_candidates(kind, ticker, spot, as_of, expiry, quotes, view, n_tickers, lang, *,
                      rate=.04, dividend_yield=0.):
     holding = view.holdings.get(ticker)
@@ -85,14 +98,7 @@ def hedge_candidates(kind, ticker, spot, as_of, expiry, quotes, view, n_tickers,
                 if (not c or c.capital_required > view.cash or Decimal(str(c.risk_required)) > budget
                         or (result and (c.max_loss >= result[0].max_loss or c.risk_required >= result[0].risk_required))):
                     continue
-                c.warnings = ["按现价计算新增风险，另列相对成本的盈亏。" if zh else
-                              "Risk measured from spot. Total P/L shown separately against cost."]
-                if call:
-                    c.warnings.append("卖出 Call 限制上涨收益，可能提前指派卖出股票。" if zh else
-                                      "Short call caps upside and may trigger early assignment of shares.")
-                    if c.hedge.cap_pnl < 0:
-                        c.warnings.append("即使触及收益上限仍低于持股成本。" if zh else
-                                          "Even the capped outcome is below stock cost.")
+                c.warnings = hedge_warnings(c, lang)
                 result.append(c)
                 break
             else:

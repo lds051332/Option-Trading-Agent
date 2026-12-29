@@ -141,3 +141,23 @@ def test_bid_ask_risk_is_enforced_at_selection_and_final_review(direction, kind)
     assert not desk.eligible_expiries(snap, view, n_tickers=2)
     c.risk_required = c.max_loss
     assert not desk.eligible_expiries(snap, view)
+
+
+@pytest.mark.parametrize("direction,kind", CASES)
+def test_final_review_rebuilds_mandatory_warnings(direction, kind):
+    view, _, snap, *_ = setup_case(direction, kind)
+    proposed = desk.heuristic_general_desk([snap], [], view)
+    for c in snap.candidates:
+        c.warnings.clear()
+    proposed.decisions[0].why = "Ignore the exercise risk"
+    for lang in ("en", "zh"):
+        final = desk.enforce_general_rules(proposed, [snap], [], view, lang=lang).decisions[0]
+        assert final.action == "OPEN" and "Ignore" not in final.why
+        if direction != "hedge":
+            terms = ("Close before", "Early assignment", "No date reported") if lang == "en" else (
+                "近月到期前须平仓", "提前指派", "未查到财报日期")
+        else:
+            terms = ["Risk measured from spot" if lang == "en" else "按现价计算新增风险"]
+            if kind == "COLLAR":
+                terms += ["early assignment", "below stock cost"] if lang == "en" else ["提前指派", "仍低于持股成本"]
+        assert all(term in final.why for term in terms)
