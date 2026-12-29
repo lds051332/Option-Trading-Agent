@@ -150,9 +150,11 @@ UI = {
         "web_general_disabled": "The general options desk is not enabled.",
         "web_general_invalid": "Invalid general desk input. Enter tickers, direction, cash, and risk budget.",
         "web_direction_required": "Choose a bullish or bearish direction.",
-        "web_direction_unsupported": "Only bullish and bearish directions are supported.",
+        "web_direction_unsupported": "Choose bullish, bearish, neutral or volatile.",
+        "web_earnings_invalid": "Only a volatile view can require earnings coverage. Use true or false.",
+        "web_kind_invalid": "Choose a supported strategy matching the selected view.",
         "web_budget_range": "Risk budget must be at least $100 and no more than available cash.",
-        "web_single_target": "A target price can only be set for a single ticker.",
+        "web_single_target": "A target price requires one ticker and a bullish or bearish view.",
         "web_target_range": "Target price must be a finite dollar amount above zero.",
         "note_last_print": (
             "Last trade, not a live quote: there's no bid/ask, so the premium uses the last trade, "
@@ -310,9 +312,11 @@ UI = {
         "web_general_disabled": "通用期权决策台尚未启用。",
         "web_general_invalid": "通用决策台输入无效，请填写标的、方向、可用现金和风险预算。",
         "web_direction_required": "请选择看涨或看跌方向。",
-        "web_direction_unsupported": "目前仅支持看涨或看跌方向。",
+        "web_direction_unsupported": "请选择看涨、看跌、区间震荡或大幅波动。",
+        "web_earnings_invalid": "仅大幅波动可要求覆盖财报，请传入布尔值。",
+        "web_kind_invalid": "请选择已支持且符合当前观点的策略。",
         "web_budget_range": "风险预算至少为 $100，且不得超过可用现金。",
-        "web_single_target": "仅分析一个标的时可以设置目标价。",
+        "web_single_target": "仅单标的看涨或看跌可设置目标价。",
         "web_target_range": "目标价必须是大于零的有限美元金额。",
         "note_last_print": (
             "最新成交价，不是实时报价：没有买卖报价，权利金按最近一笔成交价计算，可能已经过时，买卖价差也未知。"

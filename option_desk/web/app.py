@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import math
 import os
 import re
 import threading
@@ -14,7 +13,7 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field, StrictFloat, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, model_validator
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from option_desk.config import (
@@ -29,6 +28,7 @@ from option_desk.config import (
     load_project_env,
     project_root,
 )
+from option_desk.general.validation import GeneralInputError, validate_general_request
 from option_desk.general.profiles import MAX_GENERAL_TICKERS
 from option_desk.geoip import suggested_language
 from option_desk.i18n import lang_from_headers, normalize_lang, t
@@ -41,7 +41,7 @@ from option_desk.positions.evaluate import (
 )
 from option_desk.positions.market import is_us_equity_rth
 from option_desk.positions.roll import collect_roll_candidates
-from option_desk.schemas import ContractQuote, TradeView, ViewDirection
+from option_desk.schemas import ContractQuote, TradeView
 from option_desk.stream import StreamEvent
 from option_desk.web import ads, seo
 
@@ -57,7 +57,9 @@ class RunBody(BaseModel):
     cost_basis: float | None = None
     language: str | None = None
     direction: Literal["bullish", "bearish", "neutral", "volatile", "hedge"] | None = None
-    risk_budget: float | None = None
+    require_earnings: StrictBool = False
+    requested_kind: str | None = None
+    risk_budget: StrictFloat | None = None
     target_price: StrictFloat | None = None
 
     @model_validator(mode="before")
@@ -68,7 +70,9 @@ class RunBody(BaseModel):
         # Wheel historically ignored these new fields. Likewise, general has no
         # delta buckets or stock position; don't even parse irrelevant inputs.
         ignore = (("delta", "shares", "cost_basis") if value.get("mode") == "general"
-                  else ("direction", "risk_budget", "target_price"))
+                  else ("direction", "risk_budget", "target_price", "require_earnings", "requested_kind"))
+        if value.get("mode") == "general" and type(value.get("cash")) not in (int, float):
+            value = {**value, "cash": None}
         return {k: v for k, v in value.items() if k not in ignore}
 
 
@@ -166,25 +170,18 @@ def _validate_run(body: RunBody, lang: str) -> tuple[list[str], float, float, st
 def _validate_general(body: RunBody, lang: str) -> tuple[list[str], TradeView]:
     if not get_settings().general_enabled:
         raise HTTPException(404, t(lang, "web_general_disabled"))
-    # Wheel form defaults are not a user's tickers or available cash.
-    raw = body.tickers if "tickers" in body.model_fields_set else []
-    tickers = _normalize_tickers(raw, lang, limit=MAX_GENERAL_TICKERS)
-    if body.direction is None:
-        raise HTTPException(422, t(lang, "web_direction_required"))
-    if body.direction not in {"bullish", "bearish"}:
-        raise HTTPException(422, t(lang, "web_direction_unsupported"))
-    if "cash" not in body.model_fields_set or not math.isfinite(body.cash) or not 1000 <= body.cash <= 10_000_000:
-        raise HTTPException(422, t(lang, "web_cash_range"))
-    budget = body.risk_budget
-    if budget is None or not math.isfinite(budget) or not 100 <= budget <= body.cash:
-        raise HTTPException(422, t(lang, "web_budget_range"))
-    target = body.target_price
-    if target is not None:
-        if len(tickers) != 1:
-            raise HTTPException(422, t(lang, "web_single_target"))
-        if not math.isfinite(target) or target <= 0:
-            raise HTTPException(422, t(lang, "web_target_range"))
-    return tickers, TradeView(direction=ViewDirection(body.direction), risk_budget=budget, cash=body.cash, target_price=target)
+    try:
+        return validate_general_request(
+            tickers=body.tickers if "tickers" in body.model_fields_set else [],
+            direction=body.direction, cash=body.cash if "cash" in body.model_fields_set else None,
+            risk_budget=body.risk_budget, target_price=body.target_price,
+            requested_kind=body.requested_kind, require_earnings=body.require_earnings,
+        )
+    except GeneralInputError as exc:
+        key = next(iter(exc.errors.values()))
+        bad = next((symbol for symbol in body.tickers if symbol.strip()
+                    and not TICKER_RE.fullmatch(symbol.strip().upper())), "")
+        raise HTTPException(422, t(lang, "web_" + key, n=MAX_GENERAL_TICKERS, item=bad)) from None
 
 
 def _one_ticker(raw: str, lang: str) -> str:
@@ -363,7 +360,8 @@ def create_app() -> FastAPI:
         lang = _lang(request, raw.get("language") if isinstance(raw.get("language"), str) else None)
         if not get_settings().general_enabled:
             return JSONResponse({"detail": t(lang, "web_general_disabled")}, status_code=404)
-        keys = {"direction": "web_direction_unsupported", "cash": "web_cash_range",
+        keys = {"require_earnings": "web_earnings_invalid", "requested_kind": "web_kind_invalid",
+                "direction": "web_direction_unsupported", "cash": "web_cash_range",
                 "risk_budget": "web_budget_range", "target_price": "web_target_range"}
         loc = exc.errors()[0]["loc"]
         key = keys.get(loc[1] if len(loc) > 1 else None, "web_general_invalid")

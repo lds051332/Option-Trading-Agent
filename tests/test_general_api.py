@@ -25,7 +25,7 @@ def client(monkeypatch):
 @pytest.mark.parametrize("lang", ["en", "zh"])
 def test_feature_gate_precedes_even_missing_or_malformed_inputs(client, monkeypatch, lang):
     monkeypatch.setenv("OPTION_DESK_GENERAL", "0")
-    for payload in ({"mode": "general"}, BASE, {"mode": "general", "cash": "bad", "direction": "sideways"}):
+    for payload in ({"mode": "general"}, BASE, {**BASE, "require_earnings": 10, "requested_kind": {}}, {"mode": "general", "cash": "bad", "direction": "sideways"}):
         response = client.post("/api/runs", json=payload, headers={"X-Option-Desk-Lang": lang})
         assert response.status_code == 404
         assert response.json()["detail"] == t(lang, "web_general_disabled")
@@ -39,9 +39,13 @@ def test_feature_gate_precedes_even_missing_or_malformed_inputs(client, monkeypa
     ({"tickers": ["AMD", "SPY", "IWM", "T"]}, None, "web_too_many_tickers"),
     ({}, "direction", "web_direction_required"),
     ({"direction": None}, None, "web_direction_required"),
-    ({"direction": "neutral"}, None, "web_direction_unsupported"),
+    ({"direction": "neutral", "target_price": 100}, None, "web_single_target"),
+    ({"require_earnings": 1}, None, "web_earnings_invalid"),
+    ({"require_earnings": True}, None, "web_earnings_invalid"),
+    ({"requested_kind": "LONG_PUT"}, None, "web_kind_invalid"),
+    ({"risk_budget": True}, None, "web_budget_range"),
     ({"direction": "hedge"}, None, "web_direction_unsupported"),
-    ({"direction": "volatile"}, None, "web_direction_unsupported"),
+    ({"direction": "volatile", "requested_kind": "CSP"}, None, "web_kind_invalid"),
     ({"direction": "sideways"}, None, "web_direction_unsupported"),
     ({}, "cash", "web_cash_range"),
     ({"cash": None}, None, "web_cash_range"),
@@ -75,6 +79,8 @@ def test_invalid_general_requests_are_localized(client, lang, update, omit, key)
 
 @pytest.mark.parametrize("tickers,direction,cash,budget,target", [
     ([" amd "], "bearish", 1000, 100, 99.5),
+    (["TSLA"], "volatile", 50000, 2000, None),
+    (["NVDA"], "neutral", 5000, 1000, None),
     (["AMD", "SPY", "T"], "bullish", 10_000_000, 10_000_000, None),
 ])
 def test_valid_general_run_reaches_only_general_pipeline(client, monkeypatch, tickers, direction, cash, budget, target):
@@ -100,6 +106,8 @@ def test_valid_general_run_reaches_only_general_pipeline(client, monkeypatch, ti
     monkeypatch.setattr(pipeline, "iter_general_desk", fake_general)
     payload = {**BASE, "tickers": tickers, "direction": direction, "risk_budget": budget, "cash": cash,
                "language": "zh", "delta": "not a Wheel run"}
+    if direction == "volatile":
+        payload.update(require_earnings=True, requested_kind="LONG_STRADDLE")
     if target is not None:
         payload["target_price"] = target
     with client.stream("POST", "/api/runs", json=payload) as resp:
@@ -110,7 +118,7 @@ def test_valid_general_run_reaches_only_general_pipeline(client, monkeypatch, ti
     assert names == [name.strip().upper() for name in tickers] == run_settings.ticker_list()
     assert run_settings.output_language == "zh" and run_settings.cash == cash
     view = {"direction": direction, "risk_budget": budget, "cash": cash, "target_price": target,
-            "require_earnings": False, "requested_kind": None}
+            "require_earnings": direction == "volatile", "requested_kind": payload.get("requested_kind")}
     assert events[0]["data"]["view"] == view == run_settings.trade_view.model_dump(mode="json")
     assert set(overrides[0]) == {"tickers", "cash", "language", "desk_mode", "trade_view"}
     assert source.trade_view is None and source.standard_delta == run_settings.standard_delta
