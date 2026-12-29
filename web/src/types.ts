@@ -24,9 +24,11 @@ export type AdsConfig = {
 };
 
 export type DeskMode = "put" | "call" | "general";
-export type GeneralDirection = "bullish" | "bearish";
+export type GeneralDirection = "bullish" | "bearish" | "neutral" | "volatile";
 export type TradeView = {
-  direction: GeneralDirection | "neutral" | "volatile" | "hedge";
+  direction: GeneralDirection | "hedge";
+  require_earnings?: boolean;
+  requested_kind?: GeneralKind | null;
   risk_budget: number;
   cash: number;
   target_price?: number | null;
@@ -34,9 +36,11 @@ export type TradeView = {
 
 export type GeneralKind =
   | "BULL_PUT_SPREAD" | "BEAR_CALL_SPREAD" | "BULL_CALL_SPREAD"
-  | "BEAR_PUT_SPREAD" | "LONG_CALL" | "LONG_PUT" | "LEAPS_CALL";
+  | "BEAR_PUT_SPREAD" | "LONG_CALL" | "LONG_PUT" | "LEAPS_CALL"
+  | "IRON_CONDOR" | "IRON_BUTTERFLY" | "LONG_STRADDLE" | "LONG_STRANGLE";
 
 export type StrategyScore = {
+  short_leg_breaches?: { right: string; strike: number; delta: number; rate: number | null; samples: number; elevated: boolean }[] | null;
   total: number;
   pop?: number | null;
   reward_risk?: number | null;
@@ -77,6 +81,7 @@ export type StrategyCandidate = {
 };
 
 export type ContractQuote = {
+  provenance?: { provider: string; snapshot_received_at: string; market_quote_at?: string | null; last_trade_at?: string | null } | null;
   contract_id: string;
   ticker: string;
   expiry: string;
@@ -178,6 +183,9 @@ export type SoftMacro = {
 };
 
 export type CalendarGate = {
+  earnings_status?: "known" | "not_reported" | "ambiguous" | "unavailable";
+  next_earnings_start?: string | null;
+  next_earnings_end?: string | null;
   ticker: string;
   hard_skip: boolean;
   hard_reasons: string[];

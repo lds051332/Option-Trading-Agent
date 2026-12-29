@@ -9,12 +9,16 @@ function Metrics({ c }: { c: StrategyCandidate }) {
   const rows = [
     [t("general.size"), t("general.sizeValue", { n: c.contracts, m: c.multiplier })],
     [t("general.net"), netPerShare(c.net_premium, t)],
+    [t("general.totalNet"), usd(c.net_premium * c.contracts * c.multiplier)],
     [t("general.profit"), c.max_profit == null ? t("general.unbounded") : usd(c.max_profit)],
     [t("general.loss"), c.max_loss == null ? t("general.unbounded") : usd(c.max_loss)],
     [t("general.breakevens"), c.breakevens.map(n => usd(n)).join(" / ") || "—"],
     [t("general.pop"), probability(c.pop)], [t("general.capital"), usd(c.capital_required)],
   ];
   return <><dl className="general-metrics">{rows.map(([k, v]) => <div key={k} className="quality-stat"><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+    {c.strategy_score?.reward_risk_ratio != null && ["LONG_STRADDLE", "LONG_STRANGLE"].includes(c.kind) &&
+      <p className="mt-2 text-sm">{t("general.worse")} · {c.strategy_score.reward_risk_ratio.toFixed(2)}</p>}
+    {c.warnings?.map((s, i) => <p key={i} className="mt-2 text-sm text-[var(--brass)]">{s}</p>)}
     {c.greeks && <><h4 className="mt-4 text-sm font-semibold">{t("general.greeks")}</h4><dl className="general-metrics">
       {([['delta', 'Δ', 'deltaUnit'], ['gamma', 'Γ', 'gammaUnit'], ['theta', 'Θ', 'thetaUnit'], ['vega', 'Vega', 'vegaUnit']] as const).map(([key, label, unit]) =>
         <div key={key} className="quality-stat"><dt>{label}</dt><dd>{c.greeks![key].toLocaleString('en-US', { maximumFractionDigits: 3 })} {t(`general.${unit}`)}</dd></div>)}

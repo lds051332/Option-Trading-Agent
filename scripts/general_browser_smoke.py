@@ -18,6 +18,8 @@ ME = dict(ok=True, tickers=['NVDA'], cash=50000, delta=.15, shares=100,
 
 def sse(body):
     """Synthetic wire events; never call the screener or LLM."""
+    if body["direction"] in ("neutral", "volatile"):
+        return paired_sse(body)
     call = body['direction'] == 'bullish'
     right, kind, be = ('C', 'LONG_CALL', 102) if call else ('P', 'LONG_PUT', 98)
     lang = body['language']
@@ -66,9 +68,21 @@ def sse(body):
     return ''.join(events)
 
 
+def paired_sse(body):
+    # Run real offline assembly and stamping in the project environment. The
+    # Playwright interpreter only needs the browser package.
+    import subprocess
+    root = DIST.parents[1]
+    interpreter = root / ".venv" / "Scripts" / "python.exe"
+    return subprocess.check_output(
+        [str(interpreter), "-X", "utf8", "-m", "tests.general_browser_fixture"],
+        cwd=root, input=json.dumps(body).encode(), timeout=30).decode()
+
+
 class OfflineRoutes:
     def __init__(self):
         self.enabled = False
+        self.interrupt = False
         self.runs, self.headers, self.unexpected = [], [], []
         self.external = 0
 
@@ -84,6 +98,8 @@ class OfflineRoutes:
             body = req.post_data_json
             self.runs.append(body)
             self.headers.append((req.headers.get('accept'), req.headers.get('x-option-desk-lang')))
+            if self.interrupt:
+                return route.fulfill(content_type="text/event-stream", body=": interrupted\\n\\n")
             return route.fulfill(content_type='text/event-stream; charset=utf-8', body=sse(body))
         path = (DIST / url.path.lstrip('/')).resolve()
         if url.path in ('/', '/put', '/call', '/general'):
@@ -198,7 +214,7 @@ def main():
             '--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND'])
         ctx = browser.new_context(offline=True, service_workers='block', viewport={'width': 375, 'height': 812})
         page = ctx.new_page()
-        page.set_default_timeout(5000)
+        page.set_default_timeout(20000)
         page.route('**/*', routes)
         errors = []
         page.on('pageerror', lambda err: errors.append(err.name))
@@ -238,6 +254,82 @@ def main():
         assert len(routes.runs) == 4 and not errors and not routes.unexpected, (errors, routes.unexpected)
         print(f'PASS cache language isolation, Wheel entries, narrow table scroll; 4 fixture POSTs; '
               f'{routes.external} external asset requests blocked; no unexpected same-origin requests or page errors')
+        for lang, width in (("en", 1280), ("zh", 375)):
+            page.set_viewport_size({"width": width, "height": 812})
+            page.evaluate("localStorage.clear()")
+            page.goto(ORIGIN+"/general")
+            page.get_by_role("button", name="中文" if lang == "zh" else "EN", exact=True).first.click()
+            form = page.locator(".general-form")
+            budget, _, target = form.get_by_role("spinbutton").all()
+            budget.fill("2000")
+            form.locator("[value=bullish]").check()
+            target.fill("115")
+            for direction in ("neutral", "volatile"):
+                form.locator("[value=volatile]").check()
+                checkbox = form.get_by_role("checkbox")
+                expect(checkbox).not_to_be_checked()
+                checkbox.check()
+                form.locator("[value=neutral]").check()
+                expect(checkbox).to_have_count(0)
+                expect(target).to_be_disabled()
+                expect(target).to_have_value("")
+                if direction == "volatile":
+                    form.locator("[value=volatile]").check()
+                    expect(checkbox).not_to_be_checked()
+                    checkbox.check()
+                count = len(routes.runs)
+                form.locator("[type=submit]").click()
+                article = page.locator("article:has(.stamp-open)")
+                expect(article.locator(".payoff-plot")).to_be_visible()
+                assert len(routes.runs) == count + 1
+                assert "target_price" not in routes.runs[-1]
+                assert routes.runs[-1].get("require_earnings", False) == (direction == "volatile")
+                expect(article.locator("tbody tr")).to_have_count(4 if direction == "neutral" else 2)
+                if direction == "volatile":
+                    expect(article).to_contain_text("IV")
+                layout(page, tables=width == 375)
+                page.reload()
+                expect(article).to_be_visible()
+                page.get_by_role("button", name="修改参数" if lang == "zh" else "Edit inputs").click()
+            routes.interrupt = True
+            form.locator("[type=submit]").click()
+            expect(page.get_by_role("alert")).to_be_visible()
+            routes.interrupt = False
+            print("PASS", lang, width, "two-sided structures, date constraint, stale input, refresh, interruption")
+        page.add_init_script("""Object.defineProperty(window, 'localStorage', {get() {throw Error('off')}});
+            const nativeFetch = window.fetch;
+            window.runCalls = 0;
+            window.fetch = (url, options) => {
+              if (url === '/api/runs' && window.runCalls++ < 2) {
+                return new Promise((_, reject) => options.signal.addEventListener('abort', () => {
+                  window.aborts = (window.aborts || 0) + 1;
+                  reject(new DOMException('cancelled','AbortError'));
+                }));
+              }
+              return nativeFetch(url, options);
+            };""")
+        page.goto(ORIGIN+"/general")
+        form = page.locator(".general-form")
+        form.get_by_role("spinbutton").first.fill("1000")
+        form.locator("[value=bearish]").check()
+        form.evaluate("f => { f.requestSubmit(); f.requestSubmit() }")
+        stop = page.get_by_role("button", name=re.compile("停止分析|Stop analysis", re.I))
+        stop.click()
+        expect(page.get_by_role("alert")).to_be_visible()
+        assert page.evaluate("window.runCalls === 1 && window.aborts === 1")
+        edit = page.get_by_role("button", name=re.compile("修改参数|Edit inputs"))
+        edit.click()
+        form.locator("[type=submit]").click()
+        page.locator("header a[href='/']").first.click()
+        page.locator(".home-gate-general").click()
+        expect(form).to_be_visible()
+        assert page.evaluate("window.aborts === 2")
+        form.get_by_role("spinbutton").first.fill("1000")
+        form.locator("[value=bearish]").check()
+        form.locator("[type=submit]").press("Enter")
+        expect(page.locator(".stamp-open")).to_be_visible()
+        print("PASS storage disabled, duplicate submission, cancellation, leave and return, keyboard submit")
+        assert not errors and not routes.unexpected, (errors, routes.unexpected)
         browser.close()
 
 

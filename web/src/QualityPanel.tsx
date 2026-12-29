@@ -52,7 +52,7 @@ export function RegimeBlock({ market }: { market?: MarketRegime }) {
   );
 }
 
-export function QualityPanel({ snapshot, mode }: { snapshot: TickerSnapshot; mode: "put" | "call" }) {
+export function QualityPanel({ snapshot, mode }: { snapshot: TickerSnapshot; mode: "put" | "call" | "neutral" }) {
   const { t } = useI18n();
   const ctx = snapshot.iv_context;
   const buckets = Object.values(snapshot.buckets);
@@ -97,9 +97,9 @@ export function QualityPanel({ snapshot, mode }: { snapshot: TickerSnapshot; mod
   );
 }
 
-function TrendBlock({ trend, mode }: { trend: TrendContext; mode: "put" | "call" }) {
+function TrendBlock({ trend, mode }: { trend: TrendContext; mode: "put" | "call" | "neutral" }) {
   const { t } = useI18n();
-  const against = mode === "call" ? trend.label === "up" : trend.label === "down";
+  const against = mode === "call" ? trend.label === "up" : mode === "put" && trend.label === "down";
   const ret = trend.return_5d;
   return (
     <div className="trend-block">
@@ -139,7 +139,7 @@ function ExpectedMoveRuler({
   spot: number;
   expectedMove: number;
   buckets: BucketCandidate[];
-  mode: "put" | "call";
+  mode: "put" | "call" | "neutral";
 }) {
   const { t } = useI18n();
   const marks = buckets.map((bucket) => ({

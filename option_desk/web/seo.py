@@ -82,11 +82,11 @@ _PAGES: dict[str, dict[str, PageMeta]] = {
     "/general": {
         "zh": PageMeta(
             "通用期权决策台 · 摩根大山",
-            "选择看涨或看跌方向，输入现金和风险预算，比较有限风险策略及其到期损益。",
+            "选择看涨、看跌、震荡或大幅波动，输入现金和风险预算，比较有限风险策略及其到期损益。",
         ),
         "en": PageMeta(
             "General options desk · 摩根大山",
-            "Choose a bullish or bearish view and compare defined-risk options strategies and their "
+            "Choose a bullish, bearish, range-bound or large-move view and compare defined-risk options strategies and their "
             "expiration payoffs within your cash and risk budget.",
         ),
     },

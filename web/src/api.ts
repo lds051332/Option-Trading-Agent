@@ -126,6 +126,7 @@ export async function* startRun(
     risk_budget: number;
     cash: number;
     target_price?: number;
+    require_earnings?: boolean;
     language?: string;
   },
   options?: { signal?: AbortSignal },

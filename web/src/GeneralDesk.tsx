@@ -29,18 +29,21 @@ export function GeneralDesk({ defaults }: { defaults: Defaults }) {
     if (controller.current) return;
     const ac = new AbortController(); controller.current = ac;
     const summary = t('general.prompt', { direction: t(`general.${input.direction}`), tickers: input.tickers.join(', '),
-      budget: usd(input.riskBudget), cash: usd(input.cash) }) + (input.targetPrice ? t('general.targetSuffix', { price: usd(input.targetPrice) }) : '');
+      budget: usd(input.riskBudget), cash: usd(input.cash) }) + (input.requireEarnings ? ' · ' + t('general.earnings') : '') + (input.targetPrice ? t('general.targetSuffix', { price: usd(input.targetPrice) }) : '');
     setParams(input); setPrompt(summary); setSteps([]); setError(null); setEdit(false); setRunning(true); setCachedAt(undefined);
     let latest: TimelineStep[] = [], finished = false;
     try {
       for await (const e of startRun({ mode: 'general', tickers: input.tickers, direction: input.direction,
-        cash: input.cash, risk_budget: input.riskBudget, ...(input.tickers.length === 1 && input.targetPrice != null ? { target_price: input.targetPrice } : {}),
+        cash: input.cash, risk_budget: input.riskBudget, ...(input.direction === "volatile" && input.requireEarnings ? { require_earnings: true } : {}),
+        ...((input.direction === "bullish" || input.direction === "bearish") && input.tickers.length === 1 && input.targetPrice != null ? { target_price: input.targetPrice } : {}),
         language: lang }, { signal: ac.signal })) {
-        if (ac.signal.aborted) return;
+        if (ac.signal.aborted) throw new DOMException('Stopped', 'AbortError');
         if (e.type === 'run_error') throw new Error(e.message);
         if (e.type === 'run_finished') {
           const run = e.data.run as DeskRun | undefined;
-          if (!run || run.mode !== 'general' || !Array.isArray(run.snapshots) || !Array.isArray(run.desk?.decisions)) throw new Error(t('general.incomplete'));
+          if (!run || run.mode !== 'general' || !Array.isArray(run.snapshots) || !Array.isArray(run.desk?.decisions)
+              || run.desk.decisions.length !== input.tickers.length
+              || input.tickers.some(sym => !run.desk.decisions.some(d => d.ticker === sym))) throw new Error(t('general.incomplete'));
           latest = finishGeneralRun(latest, run, e.message); finished = true;
         } else { latest = applyEvent(latest, e); }
         setSteps(latest);

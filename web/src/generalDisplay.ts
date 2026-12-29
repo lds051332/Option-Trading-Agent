@@ -5,6 +5,8 @@ type Translate = (key: MsgKey) => string;
 const kinds: Record<GeneralKind, MsgKey> = {
   BULL_PUT_SPREAD: "kind.BULL_PUT_SPREAD", BEAR_CALL_SPREAD: "kind.BEAR_CALL_SPREAD",
   BULL_CALL_SPREAD: "kind.BULL_CALL_SPREAD", BEAR_PUT_SPREAD: "kind.BEAR_PUT_SPREAD",
+  IRON_CONDOR: "kind.IRON_CONDOR", IRON_BUTTERFLY: "kind.IRON_BUTTERFLY",
+  LONG_STRADDLE: "kind.LONG_STRADDLE", LONG_STRANGLE: "kind.LONG_STRANGLE",
   LONG_CALL: "kind.LONG_CALL", LONG_PUT: "kind.LONG_PUT", LEAPS_CALL: "kind.LEAPS_CALL",
 };
 
@@ -29,7 +31,27 @@ export function probability(pop: number | null | undefined): string {
 export function selectedCandidate(decision: TickerDecision, snapshot?: TickerSnapshot): StrategyCandidate | undefined {
   if (decision.action !== "OPEN" || !decision.candidate_id || snapshot?.mode !== "general" ||
       decision.ticker !== snapshot.ticker) return undefined;
-  return snapshot.candidates?.find((c) => c.candidate_id === decision.candidate_id &&
-    c.ticker === decision.ticker && Object.hasOwn(kinds, c.kind) && c.contracts > 0 &&
-    c.legs.length > 0 && !c.blocked_reasons?.length);
+  const matches = snapshot.candidates?.filter(c => c.candidate_id === decision.candidate_id);
+  if (matches?.length !== 1) return;
+  const c = matches[0], p = decision.payoff;
+  if (!Object.hasOwn(kinds, c.kind) || c.ticker !== decision.ticker || !c.legs?.length || c.blocked_reasons?.length ||
+      !p || p.kind !== c.kind || p.contracts !== c.contracts || !(c.contracts > 0) ||
+      !p.expiry || Date.parse(p.expiry) - Date.parse(snapshot.as_of) !== p.dte * 86400000 ||
+      p.max_loss !== c.max_loss || !Array.isArray(p.points) || !p.points.length ||
+      c.legs.some(l => !l.quote?.contract_id || l.quote.ticker !== c.ticker || l.quote.expiry !== p.expiry ||
+        l.right !== l.quote.right || l.ratio !== 1 || l.quote.dte !== p.dte) ||
+      new Set(c.legs.map(l => l.quote.contract_id)).size !== c.legs.length) return;
+  const shape: Record<GeneralKind, string> = {
+    IRON_CONDOR: "+P-P-C+C", IRON_BUTTERFLY: "+P-P-C+C", LONG_STRADDLE: "+P+C", LONG_STRANGLE: "+P+C",
+    BULL_PUT_SPREAD: "-P+P", BEAR_CALL_SPREAD: "-C+C", BULL_CALL_SPREAD: "+C-C", BEAR_PUT_SPREAD: "+P-P",
+    LONG_CALL: "+C", LEAPS_CALL: "+C", LONG_PUT: "+P",
+  };
+  if (c.legs.map(l => (l.side === "long" ? "+" : "-") + l.right).join("") !== shape[c.kind as GeneralKind]) return;
+  const k = c.legs.map(l => l.quote.strike);
+  if (k.length === 4 && !(k[0] < k[1] && k[2] < k[3] &&
+      (c.kind === "IRON_CONDOR" ? k[1] < snapshot.spot && snapshot.spot < k[2] : k[1] === k[2]))) return;
+  if (c.kind === "LONG_STRADDLE" && k[0] !== k[1]) return;
+  if (c.kind === "LONG_STRANGLE" && !(k[0] < snapshot.spot && snapshot.spot < k[1])) return;
+  if (JSON.stringify(p.breakevens) !== JSON.stringify(c.breakevens)) return;
+  return c;
 }

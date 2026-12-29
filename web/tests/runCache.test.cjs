@@ -112,3 +112,14 @@ test('corrupt or entirely unfinished old cache is not displayed', () => {
   assert.equal(cache.loadGeneralCachedRun('en'), null);
   assert.equal(cache.loadCachedRun('put', 'en'), null);
 });
+
+test('earnings, direction and target must agree and a final decision must exist', () => {
+  const base = { ...oldGeneral, direction: 'volatile', targetPrice: undefined, requireEarnings: true };
+  seed(generalKey, base);
+  assert.equal(cache.loadGeneralCachedRun('en').requireEarnings, true);
+  for (const bad of [{ direction: 'neutral' }, { targetPrice: 10 }, { requireEarnings: 1 },
+                     { direction: 'hedge' }, { steps: [oldGeneral.steps[1]] }]) {
+    seed(generalKey, { ...base, ...bad });
+    assert.equal(cache.loadGeneralCachedRun('en'), null);
+  }
+});

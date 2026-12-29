@@ -21,6 +21,7 @@ export type GeneralCachedRun = Omit<WheelCachedRun, "mode" | "ticker" | "delta" 
   tickers: string[];
   direction: GeneralDirection;
   riskBudget: number;
+  requireEarnings?: boolean;
   targetPrice?: number;
 };
 
@@ -113,8 +114,16 @@ export function loadGeneralCachedRun(language: string): GeneralCachedRun | null 
         !validGeneralBudget(run.cash, run.riskBudget) || typeof run.savedAt !== "string" ||
         !Array.isArray(run.steps) || !run.steps.every(isStep)) return null;
     run.steps = run.steps.filter((s) => s.status !== "running");
-    if (!run.steps.length) return null;
-    if (run.targetPrice !== undefined && (run.tickers.length !== 1 || !validTargetPrice(run.targetPrice))) {
+    const decisions = run.steps.find(s => s.id === "desk" && s.status === "done")?.desk?.decisions;
+    if (!Array.isArray(decisions) || decisions.length !== run.tickers.length ||
+        run.tickers.some(sym => !decisions.some(d => d.ticker === sym && typeof d.why === "string" &&
+          (d.action === "SKIP" || (d.action === "OPEN" && d.candidate_id &&
+            run.steps.some(s => s.snapshot?.ticker === sym &&
+              s.snapshot.candidates?.some(c => c.candidate_id === d.candidate_id && c.legs?.length)))))) ||
+        (run.requireEarnings !== undefined && typeof run.requireEarnings !== "boolean") ||
+        (run.requireEarnings && run.direction !== "volatile") ||
+        (run.targetPrice !== undefined && (run.tickers.length !== 1 ||
+          !["bullish", "bearish"].includes(run.direction) || !validTargetPrice(run.targetPrice)))) {
       // The cached prompt/results can also describe that target; don't restore a misleading partial run.
       window.localStorage.removeItem(key);
       return null;

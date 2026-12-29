@@ -7,7 +7,7 @@ export function validGeneralTickers(value: unknown): value is string[] {
 }
 
 export function isGeneralDirection(value: unknown): value is GeneralDirection {
-  return value === "bullish" || value === "bearish";
+  return value === "bullish" || value === "bearish" || value === "neutral" || value === "volatile";
 }
 
 export function validGeneralBudget(cash: unknown, budget: unknown): boolean {
