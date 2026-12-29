@@ -107,15 +107,18 @@ def screen_general(ticker: str, as_of: date, settings: Settings, view: TradeView
     try:
         dates = list_expiries(ticker)
     except Exception:
-        dates = []  # No expiries is not evidence for an OPEN; emit a snapshot with reasons.
+        raise ValueError("Expiry directory unavailable") from None
     closes, coverage = fetch_completed_closes(ticker, now=started or fetched) if dates else ([], None)
     cache: dict[date, list[ContractQuote]] = {}
+
+    failed = set()
 
     def load(exp: date | None) -> None:
         if exp is not None and exp not in cache:
             try:
                 cache[exp] = load_both_sides(ticker, exp, spot, as_of, settings)
             except Exception:
+                failed.add(exp)
                 cache[exp] = []  # One bad expiry must not discard other usable families.
 
     if is_two_sided(view.direction):
@@ -133,6 +136,8 @@ def screen_general(ticker: str, as_of: date, settings: Settings, view: TradeView
             calendar = evaluate_calendar(ticker, as_of, holding_end, settings)
         else:
             calendar = CalendarGate(ticker=ticker, holding_start=as_of, holding_end=holding_end, hard_skip=False)
+    if failed and len(failed) == len(cache):
+        raise ValueError("All requested chains unavailable")
     snapshot = assemble_general_snapshot(ticker=ticker, spot=spot, as_of=as_of, view=view,
                                          quotes_by_expiry=cache, closes=closes, calendar=calendar,
                                          settings=settings, n_tickers=n_tickers, directory=dates)

@@ -126,6 +126,7 @@ def test_all_failed_screens_finish_with_one_safe_skip_each(offline, monkeypatch,
     desk = next(e.data for e in stream if e.type == "desk_done")
     run = stream[-1].data["run"]
     assert stream[-1].type == "run_finished" and run["snapshots"] == []
+    assert stream[-1].data["failure_code"] == "market_data_unavailable"
     assert run["desk"] == desk["desk"] and not run["desk"]["used_llm"]
     assert desk["proposal"]["decisions"] == [] and desk["call"]["method"] == "heuristic"
     assert [(d["ticker"], d["action"]) for d in run["desk"]["decisions"]] == [("BAD", "SKIP"), ("MISS", "SKIP")]
@@ -307,3 +308,30 @@ def test_new_york_day_and_one_cutoff_across_tickers(start, offline, monkeypatch)
     monkeypatch.setattr(pipeline, "_utc_now", lambda: clock + timedelta(days=1))
     list(stream)
     assert seen == [(date(2026, 12, 1), clock)] * 2
+
+
+def test_revalidate_before_io_and_order(offline, monkeypatch):
+    def forbidden(*args, **kw):
+        pytest.fail("unexpected model or search")
+
+    monkeypatch.setattr(pipeline, "make_llm", forbidden)
+    bad = _settings().model_copy(update={"trade_view": VIEW.model_copy(update={"cash": True})})
+    event, = iter_desk(["AMD"], AS_OF, bad)
+    assert event.type == "run_error"
+    monkeypatch.setattr(pipeline, "make_llm", lambda *_: object())
+    monkeypatch.setattr(pipeline, "search_web", forbidden)
+    offline.candidates[0].blocked_reasons = ["calendar block"]
+
+    def screen(ticker, day, settings, view, count, now):
+        assert count == 2
+        if ticker == "BAD":
+            raise ValueError("unavailable")
+        return offline
+
+    monkeypatch.setattr(pipeline, "screen_general", screen)
+    events = list(iter_desk([" bad ", "AMD", "Bad"], AS_OF, _settings()))
+    result = events[-1].data
+    assert result["failure_code"] is None
+    assert [d["ticker"] for d in result["run"]["desk"]["decisions"]] == ["BAD", "AMD"]
+    assert events[-2].data["desk"] == result["run"]["desk"]
+    assert "calendar block" in result["run"]["desk"]["decisions"][1]["why"]

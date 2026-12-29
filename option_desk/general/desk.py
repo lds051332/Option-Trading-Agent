@@ -302,6 +302,13 @@ def _open_error(
     return None if remaining is None or remaining.fits(candidate) else _budget_error(lang)
 
 
+def eligible_expiries(snap: TickerSnapshot, view: TradeView) -> list:
+    """Only independently verified, fundable candidates need scouting."""
+    remaining = _Allocation(view)
+    return sorted({c.legs[0].quote.expiry for c in snap.candidates
+                   if not _open_error(snap, c, [], view, remaining, "en")})
+
+
 def enforce_general_rules(
     output: DeskOutput, snapshots: list[TickerSnapshot], events: list[ScoutedEvent], view: TradeView, lang: str = "en", market: MarketRegime | None = None,
 ) -> DeskOutput:

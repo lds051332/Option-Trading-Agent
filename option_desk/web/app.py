@@ -317,9 +317,14 @@ async def _iter_sse(
 
         def worker() -> None:
             try:
-                for event in iter_desk(tickers, as_of=None if mode == "general" else date.today(), settings=settings):
-                    if not push(event):
-                        return
+                events = iter_desk(tickers, as_of=None if mode == "general" else date.today(), settings=settings)
+                try:
+                    for event in events:
+                        if not push(event):
+                            return
+                finally:
+                    if close := getattr(events, "close", None):
+                        close()
             except Exception as exc:
                 push(exc)
             else:

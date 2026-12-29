@@ -14,7 +14,8 @@ from option_desk.config import Settings
 from option_desk.events.scout import scout_queries
 from option_desk.general.news import classify_scout_hits
 from option_desk.events.search import SearchHit, search_web
-from option_desk.general.desk import trace_general_desk
+from option_desk.general.desk import eligible_expiries, trace_general_desk
+from option_desk.general.validation import GeneralInputError, validate_view
 from option_desk.general.screen import screen_general
 from option_desk.i18n import market_label, t
 from option_desk.rewrite import decision_changes
@@ -85,6 +86,12 @@ def iter_general_desk(tickers: list[str], as_of: date | None, settings: Settings
         yield stream_event("run_error", message=t(lang, "pipe_general_view_required"))
         return
 
+    try:
+        tickers, view = validate_view(tickers, view)
+    except GeneralInputError as exc:
+        yield stream_event("run_error", message=t(lang, "web_general_invalid"), errors=exc.errors)
+        return
+    settings = settings.model_copy(update={"trade_view": view})
     endpoint = settings.llm_endpoint()
     llm = make_llm(settings, endpoint)
     llm_label = endpoint.label() if llm else f"heuristic (no key; provider={endpoint.provider})"
@@ -119,7 +126,7 @@ def iter_general_desk(tickers: list[str], as_of: date | None, settings: Settings
             msg = t(lang, "pipe_general_screen_failed", ticker=ticker)
             warnings.append(msg)
             missing_data[ticker] = TickerDecision(ticker=ticker, action=DeskAction.SKIP, why=msg)
-            yield stream_event("screen_error", ticker=ticker, message=msg)
+            yield stream_event("screen_error", ticker=ticker, message=msg, code="market_data_unavailable")
             continue
         snapshots.append(snap)
         yield stream_event(
@@ -137,7 +144,7 @@ def iter_general_desk(tickers: list[str], as_of: date | None, settings: Settings
     events = []
     windows = {}
     for snap in snapshots:
-        expiries = sorted({c.legs[0].quote.expiry for c in snap.candidates if c.legs and not c.blocked_reasons})
+        expiries = eligible_expiries(snap, view)
         if expiries:
             windows[snap.ticker] = expiries
     names = list(windows)
@@ -167,12 +174,9 @@ def iter_general_desk(tickers: list[str], as_of: date | None, settings: Settings
     yield stream_event("desk_started", message=t(lang, "pipe_general_desk_started" if names else "pipe_general_empty"))
     traced = trace_general_desk(snapshots, events, view, settings, llm if names else None, market)
     desk = traced.output
-    if missing_data:
-        # Only genuine snapshots enter the model and allocation rules. Complete
-        # the stamped result, not the proposal, so the trace reports rejected OPENs.
-        decisions = {d.ticker: d for d in desk.decisions}
-        decisions.update(missing_data)
-        desk = desk.model_copy(update={"decisions": list(decisions.values())})
+    decisions = {d.ticker: d for d in desk.decisions}
+    decisions.update(missing_data)
+    desk = desk.model_copy(update={"decisions": [decisions[t] for t in tickers]})
     yield stream_event(
         "desk_done", message=t(lang, "pipe_desk_done"), desk=desk.model_dump(mode="json"),
         proposal=traced.proposal.model_dump(mode="json"), call=_public_call(traced.call, lang),
@@ -184,4 +188,5 @@ def iter_general_desk(tickers: list[str], as_of: date | None, settings: Settings
         llm_label=llm_label, language=lang, mode=DeskMode.GENERAL, view=view, shares=None, cost_basis=None,
         market=market,
     )
-    yield stream_event("run_finished", message=t(lang, "pipe_run_finished"), run=run.model_dump(mode="json"))
+    yield stream_event("run_finished", message=t(lang, "pipe_run_finished"), run=run.model_dump(mode="json"),
+                       failure_code="market_data_unavailable" if not snapshots else None)
