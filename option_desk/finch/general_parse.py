@@ -238,9 +238,10 @@ def parse_turn(text: str, previous: Draft | None = None, *, limit=3, extract=Non
     try:
         validate_general_request(**fields)
     except GeneralInputError as exc:
-        errors.extend(exc.errors)
-    if fields.get("requested_kind") == "DIAGONAL" and not fields.get("direction") and len(kinds) == 1:
-        errors = [key for key in errors if key != "requested_kind"]
+        # Until the direction arrives, a named diagonal is incomplete, even
+        # across multiple cash/budget turns. Keep genuine strategy conflicts.
+        waiting_for_direction = fields.get("requested_kind") == "DIAGONAL" and not fields.get("direction")
+        errors.extend(key for key in exc.errors if key != "requested_kind" or not waiting_for_direction)
     draft.errors = list(dict.fromkeys(errors))
     return draft
 

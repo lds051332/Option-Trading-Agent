@@ -74,3 +74,17 @@ def test_stock_basis_with_grouping_and_duplicates():
     assert valid.request()["view"]["holdings"]["NVDA"] == {"shares": 1000, "cost_basis": 1200.50}
     duplicate = parse_turn("持股保护 NVDA 100股 成本90 AMD 100股 成本80 NVDA 200股 成本90 现金5万 风险2000")
     assert "holdings" in duplicate.errors
+
+
+@pytest.mark.parametrize("turns,expected", [
+    (["NVDA 对角价差", "现金5万", "风险2000", "看涨"], "bullish"),
+    (["NVDA diagonal spread", "risk 2000", "cash 50000", "bearish"], "bearish"),
+])
+def test_diagonal_can_complete_other_fields_before_direction(turns, expected):
+    draft = None
+    for message in turns[:-1]:
+        draft = parse_turn(message, draft)
+        assert "direction" in draft.errors and "requested_kind" not in draft.errors
+    view = parse_turn(turns[-1], draft).request()["view"]
+    assert view["requested_kind"] == "DIAGONAL" and view["direction"] == expected
+    assert view["cash"] == 50000 and view["risk_budget"] == 2000
