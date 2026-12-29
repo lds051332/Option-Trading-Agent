@@ -11,9 +11,10 @@ from option_desk.config import apply_run_overrides, get_settings
 from option_desk.finch.config import FinchConfig
 from option_desk.finch.general_worker import GeneralJob
 from option_desk.finch.general_render import render_general_run
+from option_desk.finch.job import OwnedJob
 from option_desk.finch.parse import MAX_CASH, DeskRequest
 from option_desk.finch.render import render_run
-from option_desk.finch.store import COMPLETED, EXPIRED, FAILED, QUEUED, RUNNING, WORKING, Store
+from option_desk.finch.store import COMPLETED, QUEUED, WORKING, Store
 from option_desk.finch.text import ft
 from option_desk.pipeline import iter_desk
 from option_desk.schemas import DeskRun
@@ -108,16 +109,9 @@ class Runner:
             try:
                 self.process(merchant_task_id)
             except Exception:
-                log.exception("finch task %s crashed", merchant_task_id)
-                task = self._store.get_task(merchant_task_id)
-                lang = task.language if task else "en"
-                self._store.transition(
-                    merchant_task_id,
-                    RUNNING,
-                    status=FAILED,
-                    error_code="analysis_failed",
-                    error_message=ft(lang, "err_analysis"),
-                )
+                # OwnedJob handles analysis failures using its own sequence. A store
+                # failure here gives us no authority over a possibly reclaimed task.
+                log.error("finch worker could not process task %s", merchant_task_id)
             finally:
                 self._queue.task_done()
 
@@ -168,20 +162,13 @@ class Runner:
         if not isinstance(data, dict) or "version" in data or data.get("mode") not in ("put", "call"):
             GeneralJob(self, task).process()
             return
-        if self._clock() > task.deadline_at:
-            self._store.transition(merchant_task_id, RUNNING, status=EXPIRED)
-            return
-        request = DeskRequest.from_dict(task.params or {})
+        WheelJob(self, task).process()
+
+
+class WheelJob(OwnedJob):
+    def _resume(self):
+        request = DeskRequest.from_dict(self.task.params or {})
         lang = request.language
-        started = self._store.transition(
-            merchant_task_id,
-            {QUEUED}, expected_sequence=task.sequence,
-            status=WORKING,
-            progress_percent=5,
-            progress_stage=ft(lang, "stage_starting"),
-        )
-        if started is None:
-            return
         call = request.mode == "call"
         unsized = not call and request.cash is None
         settings = apply_run_overrides(
@@ -195,66 +182,36 @@ class Runner:
             cost_basis=(request.cost_basis or 0.0) if call else None,
             csp_one_contract=unsized,
         )
-        log.info("finch task %s started: mode=%s tickers=%s", merchant_task_id, request.mode, request.tickers)
-        progress = _Progress(request.language, request.tickers)
+        progress = _Progress(lang, request.tickers)
         run: DeskRun | None = None
-        errored = False
-        events = self._pipeline(request.tickers, as_of=date.today(), settings=settings)
+        events = self.runner._pipeline(request.tickers, as_of=date.today(), settings=settings)
         try:
-            for event in events:
-                current = self._store.get_task(merchant_task_id)
-                if current is None or current.status != WORKING:
-                    log.info("finch task %s stopped: %s", merchant_task_id, current.status if current else "gone")
-                    return
-                if self._clock() > current.deadline_at:
-                    self._store.transition(merchant_task_id, {WORKING}, status=EXPIRED)
-                    return
+            while self.current():
+                event = next(events, None)
+                if event is None or not self.current():
+                    break
                 if event.type == "run_finished":
                     run = DeskRun.model_validate(event.data["run"])
                 elif event.type == "run_error":
-                    errored = True
-                    log.warning("finch task %s pipeline error: %s", merchant_task_id, event.message)
-                else:
-                    step = progress.step(event)
-                    if step:
-                        self._store.transition(
-                            merchant_task_id,
-                            {WORKING},
-                            progress_percent=step[0],
-                            progress_stage=step[1],
-                        )
+                    self.fail()
+                    return
+                elif step := progress.step(event):
+                    if step[0] < (self.task.progress_percent or 0):
+                        continue
+                    if not self.update(progress_percent=step[0], progress_stage=step[1]):
+                        return
         finally:
             close = getattr(events, "close", None)
             if callable(close):
                 close()
-
-        if run is None or errored:
-            self._store.transition(
-                merchant_task_id,
-                {WORKING},
-                status=FAILED,
-                error_code="analysis_failed",
-                error_message=ft(lang, "err_analysis"),
-            )
+        if not self.current():
+            return
+        if run is None:
+            self.fail()
             return
         rate_limited = any(marker in warning.lower() for warning in run.warnings for marker in RATE_LIMIT_MARKERS)
         if not run.snapshots and rate_limited:
-            log.warning("finch task %s: market data rate-limited for every ticker", merchant_task_id)
-            self._store.transition(
-                merchant_task_id,
-                {WORKING},
-                status=FAILED,
-                error_code="market_data_unavailable",
-                error_message=ft(lang, "err_data"),
-            )
+            self.fail("market_data_unavailable", ft(lang, "err_data"))
             return
-        self._store.transition(
-            merchant_task_id,
-            {WORKING},
-            status=COMPLETED,
-            message=render_run(run, request),
-            progress_percent=100,
-            progress_stage=ft(lang, "stage_done"),
-            completed_at=utc_stamp(self._clock()),
-        )
-        log.info("finch task %s completed", merchant_task_id)
+        self.update(status=COMPLETED, message=render_run(run, request), progress_percent=100,
+                    progress_stage=ft(lang, "stage_done"), completed_at=utc_stamp(self.clock()))

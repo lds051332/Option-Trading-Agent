@@ -118,3 +118,68 @@ def test_recover_analyze_does_not_rewind_or_allow_stale_writes(make_desk, monkey
     runner.process(task)
     assert observed == [(80, "desk")] * 4
     assert desk.store.get_task(task).status == "failed"
+
+
+def test_wheel_recovery_cannot_be_failed_by_a_stale_worker(make_desk):
+    from threading import Event
+    from option_desk.finch.runner import Runner
+    from option_desk.stream import stream_event
+
+    first, second, end_first, end_second = (Event() for _ in range(4))
+    desk = make_desk()
+    task = desk.invoke("NVDA 卖put 现金5万").json()["merchant_task_id"]
+    replay = desk.runner._pipeline
+
+    def interrupted(*args, **kwargs):
+        yield stream_event("desk_started")
+        first.set()
+        assert end_first.wait(10)
+        yield stream_event("run_error", message="stale failure")
+
+    def replacement(*args, **kwargs):
+        second.set()
+        assert end_second.wait(10)
+        yield from replay(*args, **kwargs)
+
+    desk.runner._pipeline = interrupted
+    recovered = Runner(desk.store, desk.runner._config, pipeline=replacement)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        old = pool.submit(desk.runner.process, task)
+        try:
+            assert first.wait(5)
+            prior = desk.store.get_task(task).progress_percent
+            recovered.recover()
+            fresh = pool.submit(recovered.process, task)
+            assert second.wait(5)
+            claimed = desk.store.get_task(task)
+            end_first.set()
+            old.result(timeout=5)
+            row = desk.store.get_task(task)
+            assert row.status == "working" and row.sequence == claimed.sequence
+            assert row.progress_percent == prior > 5
+        finally:
+            end_first.set()
+            end_second.set()
+        fresh.result(timeout=5)
+    assert desk.store.get_task(task).status == "completed"
+
+
+def test_wheel_job_checks_inclusive_deadline_before_io_and_commit(make_desk):
+    for before_start in (True, False):
+        desk = make_desk()
+        task = desk.invoke("NVDA 卖put 现金5万").json()["merchant_task_id"]
+        deadline = desk.store.get_task(task).deadline_at
+        now = deadline if before_start else deadline - 10
+        replay = desk.runner._pipeline
+
+        def pipeline(*args, **kwargs):
+            nonlocal now
+            yield from replay(*args, **kwargs)
+            now = deadline
+
+        desk.runner._clock = lambda: now
+        desk.runner._pipeline = pipeline
+        desk.runner.process(task)
+        row = desk.store.get_task(task)
+        assert row.status == "expired" and not row.message
+        assert len(desk.calls) == (0 if before_start else 1)
