@@ -1,4 +1,4 @@
-import type { ContractQuote } from "../types";
+import type { ContractQuote, GeneralKind } from "../types";
 
 export type PositionStrategy = "CSP" | "COVERED_CALL";
 
@@ -71,10 +71,39 @@ export type PositionSettings = {
   nearExpiryProfitTarget: number;
 };
 
+export type Fill = {
+  side: "long" | "short";
+  right: "P" | "C";
+  expiry: string;
+  strike: number;
+  entryPremium: number;
+};
+
+export type GroupDraft = {
+  ticker: string;
+  strategy: GeneralKind;
+  contracts: number;
+  legs: Fill[];
+  shares?: number;
+  costBasis?: number;
+  openedAt: string;
+  note?: string;
+};
+
+export type GroupPosition = GroupDraft & {
+  id: string;
+  status: "OPEN" | "CLOSED";
+  closedAt?: string;
+  closePrices?: number[];
+  closeFees?: number;
+  realizedPnl?: number;
+};
+
+export type BookItem = Position | GroupPosition;
 export type PositionsExport = {
-  schemaVersion: 1;
+  schemaVersion: 2;
   exportedAt: string;
-  positions: Position[];
+  positions: (GroupPosition | (Omit<Position,"optionType"|"expiry"|"strike"|"entryPremium"> & {legs: Fill[]}))[];
 };
 
 export type RollCandidate = {

@@ -1,4 +1,5 @@
-export const POSITIONS_KEY = "option-desk:positions:v1";
+export const LEGACY_KEY = "option-desk:positions:v1";
+export const POSITIONS_KEY = "option-desk:positions:v2";
 export const POSITION_SETTINGS_KEY = "option-desk:position-settings:v1";
 export const POSITION_DRAFT_KEY = "option-desk:position-draft:v1";
 

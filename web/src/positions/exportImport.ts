@@ -1,15 +1,17 @@
-import { replacePositions } from "./repository";
-import { parsePosition, parsePositionList } from "./validate";
-import type { Position, PositionsExport } from "./types";
+import { parseBook, payload, replacePositions } from "./repository";
+import type { BookItem } from "./types";
 
-const SCHEMA_VERSION = 1 as const;
+export const buildExportPayload = payload;
+export const parseImportPayload = parseBook;
 
-export function buildExportPayload(positions: Position[]): PositionsExport {
-  return {
-    schemaVersion: SCHEMA_VERSION,
-    exportedAt: new Date().toISOString(),
-    positions,
-  };
+export function mergePositions(existing: BookItem[], incoming: BookItem[]): BookItem[] {
+  const byId = new Map(existing.map(item => [item.id,item]));
+  for (const item of parseBook(payload(incoming))) byId.set(item.id,item);
+  return [...byId.values()];
+}
+
+export function applyImport(existing: BookItem[], incoming: BookItem[], mode: "replace" | "merge") {
+  return replacePositions(mode === "replace" ? incoming : mergePositions(existing,incoming));
 }
 
 export function exportFileName(when = new Date()): string {
@@ -17,41 +19,7 @@ export function exportFileName(when = new Date()): string {
   return `option-desk-positions-${stamp}.json`;
 }
 
-export function parseImportPayload(value: unknown): Position[] {
-  if (!value || typeof value !== "object") {
-    throw new Error("import_invalid");
-  }
-  const row = value as Record<string, unknown>;
-  if (row.schemaVersion !== SCHEMA_VERSION) {
-    throw new Error("import_invalid");
-  }
-  const parsed = parsePositionList(row.positions);
-  if (!parsed) {
-    throw new Error("import_invalid");
-  }
-  return parsed;
-}
-
-export function mergePositions(existing: Position[], incoming: Position[]): Position[] {
-  const byId = new Map(existing.map((item) => [item.id, item]));
-  for (const item of incoming) {
-    const parsed = parsePosition(item);
-    if (!parsed) throw new Error("import_invalid");
-    byId.set(parsed.id, parsed);
-  }
-  return [...byId.values()];
-}
-
-export function applyImport(
-  existing: Position[],
-  incoming: Position[],
-  mode: "replace" | "merge",
-): Position[] {
-  const next = mode === "replace" ? incoming : mergePositions(existing, incoming);
-  return replacePositions(next);
-}
-
-export function downloadPositionsJson(positions: Position[]): void {
+export function downloadPositionsJson(positions: BookItem[]): void {
   const payload = buildExportPayload(positions);
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);

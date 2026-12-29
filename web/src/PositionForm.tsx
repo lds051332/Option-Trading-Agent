@@ -106,11 +106,11 @@ export function PositionForm({ title, initial, confirmOpened = false, onCancel, 
     const premiumNum = Number(entryPremium);
     const sharesNum = Number(shares);
     const basisNum = Number(costBasis);
-    if (!symbol || !expiry || strikeNum <= 0 || contractsNum < 1 || premiumNum < 0) {
+    if (!symbol || !expiry || strikeNum <= 0 || !Number.isInteger(contractsNum) || contractsNum < 1 || !entryPremium || premiumNum < 0) {
       setError(t("positions.required"));
       return;
     }
-    if (strategy === "COVERED_CALL" && (sharesNum < 100 || basisNum <= 0)) {
+    if (strategy === "COVERED_CALL" && (!Number.isInteger(sharesNum) || sharesNum < contractsNum * 100 || basisNum <= 0)) {
       setError(t("positions.required"));
       return;
     }

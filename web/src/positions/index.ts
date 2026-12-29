@@ -4,6 +4,8 @@ export { applyImport, downloadPositionsJson, parseImportPayload } from "./export
 export { draftFromOpenDecision } from "./fromDesk";
 export {
   addPosition,
+  closeGroup,
+  saveGroup,
   closePosition,
   deletePosition,
   historyPositions,
@@ -16,6 +18,7 @@ export {
 export { DEFAULT_POSITION_SETTINGS, loadPositionSettings, savePositionSettings } from "./settings";
 export { POSITIONS_KEY, POSITION_SETTINGS_KEY, StorageError } from "./storage";
 export type {
+  BookItem, GroupDraft, GroupPosition, Fill,
   EvaluateResponse,
   Position,
   PositionDraft,

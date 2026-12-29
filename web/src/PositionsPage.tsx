@@ -86,7 +86,7 @@ export function PositionsPage() {
   const reload = useCallback(() => {
     try {
       setStorageError(false);
-      setPositions(loadPositions());
+      setPositions(loadPositions().filter((item): item is Position => !("legs" in item)));
     } catch (err) {
       if (err instanceof StorageError) setStorageError(true);
       else setStorageError(true);
@@ -99,7 +99,7 @@ export function PositionsPage() {
 
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
-      if (event.key === "option-desk:positions:v1") reload();
+      if (!event.key || event.key.startsWith("option-desk:positions:")) reload();
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
@@ -300,7 +300,7 @@ export function PositionsPage() {
               <button type="button" className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm" onClick={() => setImportOpen(true)}>
                 {t("positions.import")}
               </button>
-              <button type="button" className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm" onClick={() => downloadPositionsJson(positions)}>
+              <button type="button" className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm" onClick={() => downloadPositionsJson(loadPositions())}>
                 {t("positions.export")}
               </button>
               <button type="button" className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm" onClick={() => setSettingsOpen((open) => !open)}>

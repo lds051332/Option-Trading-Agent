@@ -30,7 +30,7 @@ export function parsePosition(value: unknown): Position | null {
   if (typeof value.optionType !== "string" || !OPTION_TYPES.has(value.optionType as PositionOptionType)) return null;
   if (typeof value.expiry !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value.expiry)) return null;
   if (!isFiniteNumber(value.strike) || value.strike <= 0) return null;
-  if (!isFiniteNumber(value.contracts) || value.contracts < 1) return null;
+  if (!isFiniteNumber(value.contracts) || !Number.isSafeInteger(value.contracts) || value.contracts < 1) return null;
   if (!isFiniteNumber(value.entryPremium) || value.entryPremium < 0) return null;
   if (typeof value.openedAt !== "string" || !value.openedAt) return null;
   if (typeof value.status !== "string" || !STATUSES.has(value.status as PositionStatus)) return null;
@@ -55,7 +55,7 @@ export function parsePosition(value: unknown): Position | null {
     optionType,
     expiry: value.expiry,
     strike: value.strike,
-    contracts: Math.round(value.contracts),
+    contracts: value.contracts,
     entryPremium: value.entryPremium,
     openedAt: value.openedAt,
     status: value.status as PositionStatus,
@@ -77,7 +77,7 @@ export function parsePositionList(value: unknown): Position[] | null {
   const positions: Position[] = [];
   for (const item of value) {
     const parsed = parsePosition(item);
-    if (!parsed) return null;
+    if (!parsed || positions.some(p => p.id === parsed.id)) return null;
     positions.push(parsed);
   }
   return positions;
