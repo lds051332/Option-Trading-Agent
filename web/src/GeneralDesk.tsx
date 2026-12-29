@@ -29,11 +29,13 @@ export function GeneralDesk({ defaults }: { defaults: Defaults }) {
     if (controller.current) return;
     const ac = new AbortController(); controller.current = ac;
     const summary = t('general.prompt', { direction: t(`general.${input.direction}`), tickers: input.tickers.join(', '),
-      budget: usd(input.riskBudget), cash: usd(input.cash) }) + (input.requireEarnings ? ' · ' + t('general.earnings') : '') + (input.targetPrice ? t('general.targetSuffix', { price: usd(input.targetPrice) }) : '');
+      budget: usd(input.riskBudget), cash: usd(input.cash) }) + (input.requestedKind ? ' · ' + t(`kind.${input.requestedKind}`) : '') +
+      (input.holdings ? ' · ' + Object.entries(input.holdings).map(([sym,h]) => `${sym} ${h.shares} × ${usd(h.cost_basis,4)}`).join(', ') : '') + (input.requireEarnings ? ' · ' + t('general.earnings') : '') + (input.targetPrice ? t('general.targetSuffix', { price: usd(input.targetPrice) }) : '');
     setParams(input); setPrompt(summary); setSteps([]); setError(null); setEdit(false); setRunning(true); setCachedAt(undefined);
     let latest: TimelineStep[] = [], finished = false;
     try {
       for await (const e of startRun({ mode: 'general', tickers: input.tickers, direction: input.direction,
+        requested_kind: input.requestedKind, holdings: input.holdings,
         cash: input.cash, risk_budget: input.riskBudget, ...(input.direction === "volatile" && input.requireEarnings ? { require_earnings: true } : {}),
         ...((input.direction === "bullish" || input.direction === "bearish") && input.tickers.length === 1 && input.targetPrice != null ? { target_price: input.targetPrice } : {}),
         language: lang }, { signal: ac.signal })) {

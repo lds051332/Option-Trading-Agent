@@ -24,7 +24,7 @@ INVALID_TAIL = re.compile(
     r"[%％]|股(?!票)|shares?\b|" + FOREIGN +
     r"|[.,]\d|(?:美元|USD)?\s*(?:[-−–—~至到或]|或者|or\b|to\b)\s*\$?\s*[\d一二两三四五六七八九十]", re.I)
 RESERVED = {"BE", "IRON", "LONG", "SHORT", "MOVE", "LARGE", "BIG", "BUY", "PRICE", "IV", "ATM", "USD",
-            "CASH", "ONLY", "FLY", "LEAPS", "RANGE", "LOSS", "BASIS", "EARN", "BOTH", "WANT", "AFTER"}
+            "HEDGE", "STOCK", "CASH", "ONLY", "FLY", "LEAPS", "RANGE", "LOSS", "BASIS", "EARN", "BOTH", "WANT", "AFTER"}
 RESET = re.compile(r"不限策略|取消指定|解除限制|any strategy|remove restriction", re.I)
 EVENT = re.compile(r"财报|earnings", re.I)
 
@@ -65,6 +65,37 @@ def single_extract(settings, text, timeout):
         ("human", text),
     ])
     return json.loads(response.content)
+
+
+def _holdings(text, symbols, existing):
+    """Read explicit ticker blocks. Never copy one stock's shares or basis to another."""
+    result = {k: dict(v) for k, v in existing.items() if k in symbols}
+    if not symbols:
+        return {}
+    tickers = "|".join(map(re.escape, sorted(symbols, key=len, reverse=True)))
+    markers = list(re.finditer(r"(?<![A-Za-z.])\$?(" + tickers + r")(?![A-Za-z.])", text, re.I))
+    if len(symbols) == 1:
+        blocks = [(symbols[0], text)]
+    else:
+        blocks = [(m[1].upper(), text[m.end():markers[i+1].start() if i+1 < len(markers) else None])
+                  for i, m in enumerate(markers)]
+        if not markers and re.search(r"股|shares?|成本|cost", text, re.I):
+            return {}
+    for symbol, block in blocks:
+        entry = result.setdefault(symbol, {})
+        if re.search(r"\d\s*股|shares?\b|股数", block, re.I):
+            numbers = re.findall(r"(?<![\d.,\-−])(\d{1,3}(?:,\d{3})+|\d+)\s*(?:股|shares?\b)", block, re.I)
+            entry.pop("shares", None)
+            if len(numbers) == 1 and not re.search(r"\d\s*(?:到|至|或|[-–—~]|or\b|to\b)\s*\d", block, re.I):
+                entry["shares"] = int(numbers[0].replace(",", ""))
+        if re.search(r"成本|cost|basis", block, re.I):
+            entry.pop("cost_basis", None)
+            matches = list(re.finditer(r"(?:每股成本|成本价?|cost(?: basis)?|basis)" + CONNECTOR +
+                                       r"\$?\s*(\d+(?:\.\d+)?)", block, re.I))
+            if (len(matches) == 1 and not re.search(FOREIGN, block, re.I)
+                    and not INVALID_TAIL.match(block[matches[0].end():].lstrip())):
+                entry["cost_basis"] = float(matches[0][1])
+    return result
 
 
 def parse_turn(text: str, previous: Draft | None = None, *, limit=3, extract=None, remaining=5) -> Draft:
@@ -114,10 +145,19 @@ def parse_turn(text: str, previous: Draft | None = None, *, limit=3, extract=Non
     # ticker or clear its target. An explicit cashtag can resolve a word collision.
     symbols = [s for s in parse._tickers(rest, draft.language)
                if s in tagged or (s not in RESERVED and not re.fullmatch(FOREIGN, s, re.I))]
+    hedge = fields.get("direction") == "hedge"
+    if hedge and set(symbols) <= set(fields.get("tickers", [])):
+        symbols = fields.get("tickers", [])
     if symbols:
         if fields.get("tickers") != symbols:
             forget("target_price")
         remember("tickers", symbols, ",".join(symbols))
+
+    if hedge:
+        holdings = _holdings(text, fields.get("tickers", []), fields.get("holdings", {}))
+        remember("holdings", holdings, ",".join(holdings))
+    else:
+        forget("holdings")
 
     # Never let a label consume a year or the leading digits of a percentage.
     clean = re.sub(r"\d{4}[-/]\d{1,2}[-/]\d{1,2}", " ", text)
@@ -177,6 +217,8 @@ def parse_turn(text: str, previous: Draft | None = None, *, limit=3, extract=Non
         validate_general_request(**fields)
     except GeneralInputError as exc:
         errors.extend(exc.errors)
+    if fields.get("requested_kind") == "DIAGONAL" and not fields.get("direction") and len(kinds) == 1:
+        errors = [key for key in errors if key != "requested_kind"]
     draft.errors = list(dict.fromkeys(errors))
     return draft
 
@@ -185,7 +227,9 @@ def question(draft: Draft) -> str:
     zh = draft.language == "zh"
     labels = {
         "tickers": ("ticker(s) such as $NVDA", "标的代码（如 $NVDA）"),
-        "direction": ("one shared view", "一个共同观点（看涨、看跌、震荡或大幅波动）"),
+        "direction": ("bullish or bearish", "看涨或看跌") if draft.fields.get("requested_kind") == "DIAGONAL" else ("one shared view", "一个共同观点（看涨、看跌、震荡、大幅波动或持股保护）"),
+        "holdings": ("shares and cost per share for each ticker, e.g. NVDA 100 shares cost 90",
+                     "每个标的的整百股数和每股成本，例如 NVDA 100股 成本90"),
         "cash": ("available USD cash", "可用现金（美元）"),
         "risk_budget": ("maximum loss in USD", "最大亏损预算（美元）"),
         "target_price": ("valid single-stock target price", "单标的有效目标价"),

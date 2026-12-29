@@ -22,7 +22,8 @@ export function CandidateTable({ snapshot, direction }: { snapshot: TickerSnapsh
           const expiry = c.legs[0]?.quote;
           return <Fragment key={c.candidate_id}><tr className={c.blocked_reasons?.length ? "general-blocked" : ""}>
             <th scope="row">{generalKind(c.kind, t)}<small>{t(`general.${c.variant}`)}{c.warnings?.length ? " ⚑" : ""}</small></th>
-            <td>{expiry?.expiry ?? "—"}{expiry && <small>{t("general.days", { n: expiry.dte })}</small>}</td>
+            <td>{expiry?.expiry ?? "—"}{c.term_iv_ratio ? <small>{c.legs[1]?.quote.expiry}</small> :
+                expiry && <small>{t("general.days", { n: expiry.dte })}</small>}</td>
             <td>{c.legs.map(l => `${t(`general.${l.side}`)} ${l.ratio}× ${l.right}${l.quote.strike}`).join(" / ")}</td>
             <td>{c.contracts}</td><td>{netPerShare(c.net_premium, t)}</td>
             <td>{c.max_loss == null ? t("general.unbounded") : usd(c.max_loss)}</td><td>{probability(c.pop)}</td><td>{c.strategy_score?.total ?? "—"}</td>

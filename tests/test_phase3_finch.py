@@ -1,0 +1,55 @@
+import pytest
+
+from option_desk.finch.general_parse import parse_turn, question
+from option_desk.finch.general_render import render_general_run
+from option_desk.finch.routing import route
+from option_desk.general.desk import trace_general_desk
+from option_desk.schemas import DeskRun
+from tests.phase2_general_vectors import AS_OF, RECEIVED_AT
+from tests.test_phase3_pipeline import CASES, setup_case
+
+
+def test_explicit_spreads():
+    view = parse_turn("NVDA 日历价差 风险1000 现金5万").request()["view"]
+    assert view["requested_kind"] == "CALENDAR" and view["direction"] == "neutral"
+    draft = parse_turn("NVDA diagonal spread risk 1000 cash 50000")
+    assert draft.errors == ["direction"] and "bullish" in question(draft)
+    assert parse_turn("bearish", draft).request()["view"]["requested_kind"] == "DIAGONAL"
+    assert route("short diagonal spread") == "unsupported"
+    assert route("NVDA 反向日历价差") == "unsupported"
+
+
+def test_holdings_followup_and_corrections():
+    draft = parse_turn("持股保护 NVDA 100股 成本90 AMD 200股 现金5万 风险2000")
+    assert draft.errors == ["holdings"] and "每股成本" in question(draft)
+    draft = parse_turn("AMD 成本80", draft)
+    assert draft.request()["view"]["holdings"] == {"NVDA": {"shares":100, "cost_basis":90},
+                                                  "AMD": {"shares":200, "cost_basis":80}}
+    for text in ["NVDA 成本-20", "AMD 150股", "AMD 成本HKD 80", "AMD 成本90或100", "成本100"]:
+        assert parse_turn(text, draft).request() is None
+
+
+@pytest.mark.parametrize("text", ["NVDA 100 shares cost 90 protective put cash 50000 risk 2000",
+                                  "NVDA 保护性Put 100股 成本90 现金5万 风险2000"])
+def test_hedge_exact_request(text):
+    draft = parse_turn(text)
+    view = draft.request()["view"]
+    assert view["holdings"]["NVDA"]["cost_basis"] == 90
+    assert view["requested_kind"] == "PROTECTIVE_PUT"
+    assert parse_turn("TSLA", draft).request() is None
+
+
+@pytest.mark.parametrize("direction,kind", CASES)
+@pytest.mark.parametrize("lang", ["en","zh"])
+def test_final_report(direction, kind, lang):
+    view, settings, snap, *_ = setup_case(direction, kind, lang=lang)
+    desk = trace_general_desk([snap], [], view, settings, None).output
+    run = DeskRun(as_of=AS_OF, fetched_at=RECEIVED_AT, cash=view.cash, view=view, snapshots=[snap],
+                  desk=desk, events=[], mode="general", language=lang)
+    text = render_general_run(run)
+    assert "OPEN" in text
+    if direction == "hedge":
+        assert "$118.00" in text and ("相对成本盈亏" if lang=="zh" else "P/L vs cost") in text
+    else:
+        assert ("图内模型平衡价" if lang=="zh" else "Model breakevens") in text
+        assert "2027-03-01" in text and "unbounded" not in text and "无上限" not in text

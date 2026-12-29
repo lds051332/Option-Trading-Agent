@@ -1,6 +1,6 @@
 import { selectedCandidate } from "./generalDisplay";
-import { isGeneralDirection, validGeneralBudget, validGeneralTickers, validTargetPrice } from "./generalInput";
-import type { DeskMode, GeneralDirection, TimelineStep } from "./types";
+import { isGeneralDirection, validGeneralBudget, validGeneralTickers, validTargetPrice, strategyChoices, validHoldings } from "./generalInput";
+import type { AdvancedKind, DeskMode, GeneralDirection, Holdings, TimelineStep } from "./types";
 
 type WheelCachedRun = {
   v: 2;
@@ -21,6 +21,8 @@ export type GeneralCachedRun = Omit<WheelCachedRun, "mode" | "ticker" | "delta" 
   mode: "general";
   tickers: string[];
   direction: GeneralDirection;
+  requestedKind?: AdvancedKind;
+  holdings?: Holdings;
   riskBudget: number;
   requireEarnings?: boolean;
   targetPrice?: number;
@@ -109,6 +111,8 @@ function parseGeneral(raw: string, language: string): GeneralCachedRun | null {
     const run = JSON.parse(raw) as GeneralCachedRun;
     if (run.v !== VERSION || run.mode !== "general" || run.language !== language ||
         !validGeneralTickers(run.tickers) || !isGeneralDirection(run.direction) ||
+        (run.direction === "hedge" ? !validHoldings(run.tickers, run.holdings) : run.holdings !== undefined) ||
+        (run.requestedKind !== undefined && !strategyChoices(run.direction).includes(run.requestedKind)) ||
         !validGeneralBudget(run.cash, run.riskBudget) || typeof run.savedAt !== "string" ||
         (run.userPrompt != null && typeof run.userPrompt !== "string") || run.error != null ||
         !Array.isArray(run.steps) || !run.steps.every(isStep) ||
@@ -130,13 +134,21 @@ function parseGeneral(raw: string, language: string): GeneralCachedRun | null {
             c.legs.some(l => !l.quote || ![l.quote.strike, l.quote.bid, l.quote.ask, l.quote.mid].every(Number.isFinite))) return null;
       }
     }
+    let cashCents = 0;
     for (const ticker of run.tickers) {
       const d = decisions.find(d => d.ticker === ticker);
       if (!d || typeof d.why !== "string") return null;
       if (d.action === "SKIP") continue;
       const c = selectedCandidate(d, snapshots.find(s => s.ticker === ticker));
       // Multiply integer cents before scaling back to avoid rounding a three-way split down.
-      if (!c || Math.round(c.capital_required * 100) * run.tickers.length / 100 > run.riskBudget) return null;
+      if (!c || Math.round(c.max_loss! * 100) * run.tickers.length / 100 > run.riskBudget ||
+          (run.requestedKind && c.kind !== run.requestedKind) || (!!c.term_iv_ratio && !run.requestedKind) ||
+          (c.kind === "DIAGONAL" && c.legs[0].right !== (run.direction === "bullish" ? "C" : "P")) ||
+          (run.direction === "hedge") !== !!c.hedge ||
+          (c.hedge && (run.holdings?.[ticker]?.shares !== c.shares_required ||
+                       run.holdings?.[ticker]?.cost_basis !== c.hedge.cost_basis))) return null;
+      cashCents += Math.round(c.capital_required * 100);
+      if (cashCents / 100 > run.cash) return null;
     }
     return run;
   } catch {

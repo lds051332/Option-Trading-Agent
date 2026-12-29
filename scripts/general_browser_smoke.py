@@ -141,7 +141,7 @@ def run_case(page, routes, lang, bullish):
     direction = 'bullish' if bullish else 'bearish'
     form = page.locator('.general-form')
     submit = form.locator('[type=submit]')
-    combos = form.get_by_role('combobox')
+    combos = form.locator('input[role="combobox"]')
     budget, _, target = form.get_by_role('spinbutton').all()
     check_focus_exit(combos.first)
     budget.fill('2000')

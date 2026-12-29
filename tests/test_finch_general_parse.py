@@ -32,8 +32,10 @@ def test_event(text, cash, risk):
 
 @pytest.mark.parametrize("kind", PHRASES)
 def test_kinds(kind):
-    d = parse_turn(f"NVDA {kind.replace('_', ' ')} cash 50000 risk 2000")
-    assert d.fields["direction"] == direction_for(StrategyKind(kind))
+    phrase = {"CALENDAR": "calendar spread", "DIAGONAL": "bullish diagonal spread"}.get(kind, kind.replace("_", " "))
+    holding = "100 shares cost 90" if kind in ("COLLAR", "PROTECTIVE_PUT") else ""
+    d = parse_turn(f"NVDA {phrase} {holding} cash 50000 risk 2000")
+    assert d.fields["direction"] == ("bullish" if kind == "DIAGONAL" else direction_for(StrategyKind(kind)))
     assert d.request()["view"]["requested_kind"] == kind
     assert d.fields["tickers"] == ["NVDA"]
 

@@ -1,4 +1,4 @@
-import type { GeneralDirection } from "./types";
+import type { AdvancedKind, GeneralDirection, Holdings } from "./types";
 
 export function validGeneralTickers(value: unknown): value is string[] {
   return Array.isArray(value) && value.length >= 1 && value.length <= 3 &&
@@ -7,12 +7,29 @@ export function validGeneralTickers(value: unknown): value is string[] {
 }
 
 export function isGeneralDirection(value: unknown): value is GeneralDirection {
-  return value === "bullish" || value === "bearish" || value === "neutral" || value === "volatile";
+  return value === "bullish" || value === "bearish" || value === "neutral" || value === "volatile" || value === "hedge";
 }
 
 export function validGeneralBudget(cash: unknown, budget: unknown): boolean {
   return typeof cash === "number" && Number.isFinite(cash) && cash >= 1000 && cash <= 10_000_000 &&
     typeof budget === "number" && Number.isFinite(budget) && budget >= 100 && budget <= cash;
+}
+
+export function strategyChoices(direction?: GeneralDirection): AdvancedKind[] {
+  switch (direction) {
+    case "neutral": return ["CALENDAR"];
+    case "bullish": case "bearish": return ["DIAGONAL"];
+    case "hedge": return ["PROTECTIVE_PUT", "COLLAR"];
+    default: return [];
+  }
+}
+
+export function validHoldings(symbols: string[], values?: Holdings): boolean {
+  return !!values && Object.keys(values).length === symbols.length && symbols.every(symbol => {
+    const h = values[symbol];
+    return !!h && Number.isInteger(h.shares) && h.shares >= 100 && h.shares <= 5000 && h.shares % 100 === 0 &&
+      Number.isFinite(h.cost_basis) && h.cost_basis > 0;
+  });
 }
 
 export function validTargetPrice(value: unknown): value is number {

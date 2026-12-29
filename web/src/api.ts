@@ -1,4 +1,4 @@
-import type { Defaults, GeneralDirection, StreamEvent } from "./types";
+import type { AdvancedKind, Defaults, GeneralDirection, Holdings, StreamEvent } from "./types";
 import { getLang, tx } from "./i18n";
 import type {
   EvaluateResponse,
@@ -123,6 +123,8 @@ export async function* startRun(
     mode: "general";
     tickers: string[];
     direction: GeneralDirection;
+    requested_kind?: AdvancedKind;
+    holdings?: Holdings;
     risk_budget: number;
     cash: number;
     target_price?: number;

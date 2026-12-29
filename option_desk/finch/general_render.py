@@ -19,7 +19,7 @@ def render_general_run(run: DeskRun) -> str:
     def tr(en, cn):
         return cn if zh else en
 
-    direction = {"bullish": "看涨", "bearish": "看跌", "neutral": "区间震荡", "volatile": "大幅波动"}
+    direction = {"bullish": "看涨", "bearish": "看跌", "neutral": "区间震荡", "volatile": "大幅波动", "hedge": "持股保护"}
     lines = [tr("General options desk", "通用期权决策台") + f" · {run.as_of}",
              f"{tr(view.direction.value, direction[view.direction])} · {tr('cash', '现金')} {_usd(view.cash)} · "
              f"{tr('risk budget', '风险预算')} {_usd(view.risk_budget)}"]
@@ -52,17 +52,34 @@ def render_general_run(run: DeskRun) -> str:
         for leg in c.legs:
             q = leg.quote
             side = tr("Buy", "买入") if leg.side == LegSide.LONG else tr("Sell", "卖出")
+            if c.term_iv_ratio:
+                lines.append(f"{tr('Expiry', '到期日')} {q.expiry}")
             lines.append(f"{side} {leg.ratio * c.contracts} × {leg.right.value}{q.strike:g} · {q.contract_id} · "
                          f"{tr('bid/ask/mid', '买价/卖价/中点')} {q.bid:g}/{q.ask:g}/{q.mid:g}")
             lines.append(_quote_attribution(q, run.language))
         net = tr("Credit", "净收") if c.net_premium > 0 else tr("Debit", "净付")
         best = _usd(c.max_profit) if c.max_profit is not None else tr("unbounded", "无上限")
+        if c.term_iv_ratio:
+            best = tr("model-dependent", "取决于估值情景")
+            lines.append(f"{tr('Near/far IV', '近远月 IV 比')} {c.term_iv_ratio:.3f} · "
+                         f"{tr('Exercise cash', '行权预留')} {_usd(c.assignment_cash)}")
+            curves = d.term_curves
+            if curves and curves.candidate_id == c.candidate_id and curves.contracts == c.contracts:
+                for curve in (curves.today, curves.front):
+                    roots = " / ".join(f"${root:.4f}" for root in curve.breakevens) or "—"
+                    lines.append(f"{curve.date} · {tr('Model breakevens in chart', '图内模型平衡价')} {roots}")
+        if c.hedge:
+            cap = _usd(c.hedge.cap_pnl) if c.hedge.cap_pnl is not None else tr("unbounded", "无上限")
+            lines.append(f"{c.shares_required} {tr('shares', '股')} · {tr('cost/share', '每股成本')} "
+                         f"{_usd(c.hedge.cost_basis)} · {tr('P/L vs cost', '相对成本盈亏')} "
+                         f"{_usd(c.hedge.floor_pnl)} – {cap}")
         pop = f"{c.pop:.1%}" if c.pop is not None else "—"
         lines.extend([f"{net} {abs(c.net_premium):g} USD/{tr('share', '股')} · "
                       f"{tr('total', '整仓')} {_usd(abs(c.net_premium)*c.contracts*c.multiplier)}",
                       f"{tr('Max profit', '最大盈利')} {best} · {tr('max loss', '最大亏损')} {_usd(c.max_loss)} · "
-                      f"{tr('capital', '资金')} {_usd(c.capital_required)}",
-                      tr("Breakevens ", "盈亏平衡价 ") + " / ".join(f"{b:g}" for b in c.breakevens) + f" · POP {pop}"])
+                      f"{tr('capital', '资金')} {_usd(c.capital_required)}"])
+        if not c.term_iv_ratio:
+            lines.append(tr("Breakevens ", "盈亏平衡价 ") + " / ".join(f"{b:g}" for b in c.breakevens) + f" · POP {pop}")
         lines.extend(w for w in c.warnings if w not in d.why)
         cov = snaps[0].daily_close_coverage
         if cov:

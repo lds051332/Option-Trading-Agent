@@ -24,9 +24,12 @@ export type AdsConfig = {
 };
 
 export type DeskMode = "put" | "call" | "general";
-export type GeneralDirection = "bullish" | "bearish" | "neutral" | "volatile";
+export type GeneralDirection = "bullish" | "bearish" | "neutral" | "volatile" | "hedge";
+export type Holdings = Record<string, { shares: number; cost_basis: number }>;
+export type AdvancedKind = "CALENDAR" | "DIAGONAL" | "PROTECTIVE_PUT" | "COLLAR";
 export type TradeView = {
-  direction: GeneralDirection | "hedge";
+  direction: GeneralDirection;
+  holdings?: Holdings;
   require_earnings?: boolean;
   requested_kind?: GeneralKind | null;
   risk_budget: number;
@@ -37,7 +40,7 @@ export type TradeView = {
 export type GeneralKind =
   | "BULL_PUT_SPREAD" | "BEAR_CALL_SPREAD" | "BULL_CALL_SPREAD"
   | "BEAR_PUT_SPREAD" | "LONG_CALL" | "LONG_PUT" | "LEAPS_CALL"
-  | "IRON_CONDOR" | "IRON_BUTTERFLY" | "LONG_STRADDLE" | "LONG_STRANGLE";
+  | "IRON_CONDOR" | "IRON_BUTTERFLY" | "LONG_STRADDLE" | "LONG_STRANGLE" | AdvancedKind;
 
 export type StrategyScore = {
   short_leg_breaches?: { right: string; strike: number; delta: number; rate: number | null; samples: number; elevated: boolean }[] | null;
@@ -61,6 +64,11 @@ export type OptionLeg = {
 };
 
 export type StrategyCandidate = {
+  shares_required?: number;
+  stock?: { cost_basis: number } | null;
+  assignment_cash?: number | null;
+  term_iv_ratio?: number;
+  hedge?: { cost_basis: number; floor_pnl: number; cap_pnl: number | null };
   candidate_id: string;
   ticker: string;
   kind: string;
@@ -259,7 +267,12 @@ export type ExpirationPayoff = {
   points: PayoffPoint[];
 };
 
+export type ScenarioCurve = { date: string; points: { spot: number; pnl: number }[]; breakevens: number[] };
+export type TermCurves = { candidate_id: string; kind: string; spot: number; contracts: number;
+  far_expiry: string; today: ScenarioCurve; front: ScenarioCurve };
+
 export type TickerDecision = {
+  term_curves?: TermCurves;
   ticker: string;
   action: string;
   structure: string | null;

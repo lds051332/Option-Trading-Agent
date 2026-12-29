@@ -5,6 +5,10 @@ from option_desk.general.validation import direction_for
 from option_desk.schemas import StrategyKind
 
 PHRASES = {
+    "CALENDAR": r"日历价差|calendar[ _-]+spread",
+    "DIAGONAL": r"对角价差|diagonal(?:[ _-]+spread)?",
+    "PROTECTIVE_PUT": r"保护性(?:看跌期权|\s*put)|protective[ _-]+put",
+    "COLLAR": r"领口(?:策略)?|(?<![a-z])collar(?![a-z])",
     "BULL_PUT_SPREAD": r"bull[ _-]+put[ _-]+spread|牛市看跌(?:贷方)?价差",
     "BULL_CALL_SPREAD": r"bull[ _-]+call[ _-]+spread|牛市看涨(?:借方)?价差",
     "BEAR_PUT_SPREAD": r"bear[ _-]+put[ _-]+spread|熊市看跌(?:借方)?价差",
@@ -18,13 +22,14 @@ PHRASES = {
     "LONG_PUT": r"(?:long|buy)(?: an?)?[ _-]+puts?|买入?\s*(?:put|看跌期权)",
 }
 DIRECTIONS = {
+    "hedge": r"持股保护|保护持仓|保护持股|(?<![a-z])hedge(?![a-z])|protect (?:my )?(?:stock|shares|position)",
     "bullish": r"看涨|看多|bullish",
     "bearish": r"看跌|看空|bearish",
     "neutral": r"震荡|横盘|中性|neutral|range[ -]?bound",
     "volatile": r"赌波动|大幅?波动|双向波动|volatile|large move|big move",
 }
 UNSUPPORTED = re.compile(r"卖(?:出)?(?:宽)?跨|(?:short|sell)\s+(?:a\s+)?str(?:addle|angle)|"
-                         r"持股保护|保护性|领口|日历价差?|对角价差?|calendar spread|diagonal|protective put|collar|裸卖", re.I)
+                         r"(?:反向|卖出?|reverse\s+|sell\s+|short\s+)(?:日历|对角|calendar|diagonal)|裸卖", re.I)
 WHEEL = re.compile(r"卖(?:出)?\s*(?:put|call|看跌期权|看涨期权)|备兑|现金担保|(?<![a-z])(?:csp|cc|wheel)(?![a-z])|"
                    r"covered[ -]?call|cash[ -]?secured|sell(?:ing)?\s+(?:a\s+)?(?:put|call)", re.I)
 NEGATION = re.compile(r"不要|不想|不做|不买|不看|不要做|排除|(?<![a-z])(?:not|no|avoid|don't)(?![a-z])", re.I)
@@ -38,7 +43,8 @@ def signals(text):
         if count:
             kind = StrategyKind(name)
             kinds.add(kind)
-            views.add(direction_for(kind))
+            if (direction := direction_for(kind)) is not None:
+                views.add(direction)
     for direction, pattern in DIRECTIONS.items():
         if re.search(pattern, rest, re.I):
             views.add(direction)

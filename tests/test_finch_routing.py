@@ -12,8 +12,8 @@ from tests.test_finch_app import make_desk
     ("NVDA long strangle", "general"), ("只做铁蝶", "general"),
     ("不要买跨式", "clarify"), ("AAPL 看涨 NVDA 看跌", "clarify"),
     ("NVDA 买跨或者买宽跨", "clarify"), ("卖Put或买Call", "clarify"),
-    ("NVDA 卖宽跨", "unsupported"), ("AAPL calendar spread", "unsupported"),
-    ("持股保护", "unsupported"), ("NVDA short straddle", "unsupported"),
+    ("NVDA 卖宽跨", "unsupported"), ("AAPL calendar spread", "general"), ("reverse calendar spread", "unsupported"),
+    ("持股保护", "general"), ("NVDA short straddle", "unsupported"),
 ])
 def test_routing(text, expected):
     assert route(text) == expected

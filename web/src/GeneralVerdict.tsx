@@ -1,6 +1,7 @@
 import { LegTable } from "./CandidateTable";
 import { generalKind, netPerShare, probability, selectedCandidate, usd } from "./generalDisplay";
 import { useI18n } from "./locale";
+import { TermChart } from "./TermChart";
 import { PayoffChart } from "./PayoffChart";
 import type { DeskOutput, StrategyCandidate, TickerSnapshot } from "./types";
 
@@ -10,11 +11,14 @@ function Metrics({ c }: { c: StrategyCandidate }) {
     [t("general.size"), t("general.sizeValue", { n: c.contracts, m: c.multiplier })],
     [t("general.net"), netPerShare(c.net_premium, t)],
     [t("general.totalNet"), usd(c.net_premium * c.contracts * c.multiplier)],
-    [t("general.profit"), c.max_profit == null ? t("general.unbounded") : usd(c.max_profit)],
-    [t("general.loss"), c.max_loss == null ? t("general.unbounded") : usd(c.max_loss)],
+    [t("general.profit"), c.term_iv_ratio ? t("general.modeled") : c.max_profit == null ? t("general.unbounded") : usd(c.max_profit)],
+    [t("general.loss") + (c.hedge ? " · " + t("general.fromSpot") : ""), c.max_loss == null ? t("general.unbounded") : usd(c.max_loss)],
     [t("general.breakevens"), c.breakevens.map(n => usd(n, 4)).join(" / ") || "—"],
     [t("general.pop"), probability(c.pop)], [t("general.capital"), usd(c.capital_required)],
   ];
+  if (c.term_iv_ratio) rows.push([t("general.reserve"), usd(c.assignment_cash!)], [t("general.ivRatio"), c.term_iv_ratio.toFixed(3)]);
+  if (c.hedge) rows.push([t("general.covered"), String(c.shares_required)], [t("general.stockCost"), usd(c.hedge.cost_basis,4)],
+    [t("general.basisFloor"), usd(c.hedge.floor_pnl)], [t("general.basisCap"), c.hedge.cap_pnl == null ? t("general.unbounded") : usd(c.hedge.cap_pnl)]);
   return <><dl className="general-metrics">{rows.map(([k, v]) => <div key={k} className="quality-stat"><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
     {c.strategy_score?.reward_risk_ratio != null && ["LONG_STRADDLE", "LONG_STRANGLE"].includes(c.kind) &&
       <p className="mt-2 text-sm">{t("general.worse")} · {c.strategy_score.reward_risk_ratio.toFixed(2)}</p>}
@@ -38,6 +42,7 @@ export function GeneralVerdict({ desk, snapshots }: { desk: DeskOutput; snapshot
         <p className="mt-2 text-sm">{d.why}</p>
         {c ? <><p className="mt-2 break-all text-xs text-[var(--mute)]">{t("general.ruleId")}: {c.candidate_id} · {t(`general.${c.variant}`)}</p>
           <LegTable candidate={c} /><Metrics c={c} />
+          {d.term_curves && <TermChart curves={d.term_curves} key={c.candidate_id} />}
           {d.payoff?.kind === c.kind && <PayoffChart ticker={d.ticker} payoff={d.payoff} strikes={c.legs.map(l => l.quote.strike)} />}
         </> : d.action === 'OPEN' && <p className="mt-2 text-sm text-[var(--skip)]">{t("general.unmatched")}</p>}
       </article>;
