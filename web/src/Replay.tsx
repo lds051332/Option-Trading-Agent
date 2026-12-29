@@ -49,7 +49,7 @@ function wait(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-export function ReplayIndex() {
+export function ReplayIndex({ general }: { general: boolean }) {
   const { t } = useI18n();
   const [scenarios, setScenarios] = useState<DemoSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -79,6 +79,10 @@ export function ReplayIndex() {
           </Link>
         </div>
       </header>
+      {general && <Link to="/replay/positions" className="ticket home-gate mb-6 block px-5 py-5 pl-8">
+        <h2 className="text-xl text-[var(--brass)]">{t("group.replay")} →</h2>
+        <p className="mt-2 text-sm text-[var(--mute)]">{t("group.replayHint")}</p>
+      </Link>}
       <p className="mb-6 max-w-md text-sm leading-relaxed text-[var(--mute)]">{t("replay.lead")}</p>
       {error ? <p className="text-sm text-[var(--skip)]">{error}</p> : null}
       {scenarios == null && !error ? (

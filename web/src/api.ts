@@ -2,6 +2,8 @@ import type { AdvancedKind, Defaults, GeneralDirection, Holdings, StreamEvent } 
 import { getLang, tx } from "./i18n";
 import type {
   BookItem,
+  GroupPosition,
+  PositionEvaluation,
   EvaluateResponse,
   Position,
   PositionSettings,
@@ -43,6 +45,17 @@ export type DemoSummary = {
   title: string;
   summary: string;
 };
+
+export type PositionReplay = {
+  position: GroupPosition;
+  steps: { asOf: string; evaluation: Omit<PositionEvaluation, "fetchedAt" | "marketOpen"> }[];
+};
+
+export async function fetchPositionReplays(signal: AbortSignal): Promise<PositionReplay[]> {
+  const res = await fetch("/api/positions/replays", { headers: langHeaders(), signal });
+  const data = await readJson<{ scenarios: PositionReplay[] }>(res);
+  return data.scenarios;
+}
 
 export async function fetchDemos(): Promise<DemoSummary[]> {
   const res = await fetch("/api/demos", { credentials: "include", headers: langHeaders() });

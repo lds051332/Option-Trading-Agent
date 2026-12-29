@@ -6,6 +6,7 @@ import { Desk } from "./Desk";
 import { GeneralDesk } from "./GeneralDesk";
 import { Home } from "./Home";
 import { InfoPage } from "./InfoPage";
+import { PositionReplays } from "./PositionReplays";
 import { PositionsPage } from "./PositionsPage";
 import { ReplayIndex, ReplayPlayer } from "./Replay";
 import { PageFrame } from "./PageFrame";
@@ -108,8 +109,10 @@ export function App() {
       <GeneralDesk key={`general-${lang}`} defaults={defaults} />
     ) : path === "/positions" ? (
       <PositionsPage general={defaults.general === true} key={`positions-${lang}`} />
-    ) : path === "/replay" ? (
-      <ReplayIndex key={`replay-${lang}`} />
+    ) : path === "/replay/positions" && defaults.general === true ? (
+      <PositionReplays key={`cases-${lang}`} />
+    ) : path === "/replay" || path === "/replay/positions" ? (
+      <ReplayIndex general={defaults.general === true} key={`replay-${lang}`} />
     ) : replayScenario ? (
       <ReplayPlayer key={`${path}-${lang}`} scenario={replayScenario} />
     ) : path === "/about" || path === "/privacy" ? (

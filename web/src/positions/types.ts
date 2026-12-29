@@ -58,12 +58,12 @@ export type PositionEvaluation = {
   fetchedAt: string;
   marketOpen: boolean;
   underlyingSpot: number | null;
-  contract: ContractQuote | null;
-  estimatedClosePrice: number | null;
+  contract?: ContractQuote | null;
+  estimatedClosePrice?: number | null;
   markPnl: number | null;
   estimatedClosePnl: number | null;
   profitCapture: number | null;
-  itm: boolean | null;
+  itm?: boolean | null;
   management: {
     action: PositionManagementAction | null;
     reasons: string[];

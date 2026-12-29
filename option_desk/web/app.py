@@ -33,6 +33,7 @@ from option_desk.general.profiles import MAX_GENERAL_TICKERS
 from option_desk.geoip import suggested_language
 from option_desk.i18n import lang_from_headers, normalize_lang, t
 from option_desk.pipeline import iter_desk
+from option_desk.positions.replay import position_replays
 from option_desk.replay import iter_replay, list_scenarios, scenario_ids
 from option_desk.positions.evaluate import (
     PositionInput,
@@ -439,6 +440,12 @@ def create_app() -> FastAPI:
                 "X-Accel-Buffering": "no",
             },
         )
+
+    @app.get("/api/positions/replays")
+    def replay_positions(request: Request) -> dict:
+        if not get_settings().general_enabled:
+            raise HTTPException(404, t(_lang(request), "web_general_disabled"))
+        return {"scenarios": position_replays()}
 
     @app.post("/api/positions/evaluate")
     def evaluate_open_positions(body: EvaluateBody, request: Request) -> dict:

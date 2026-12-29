@@ -13,7 +13,7 @@ const reasons: Record<string,MsgKey> = {
 };
 
 export function GroupCard({item, evaluation:v, children}:{
-  item:GroupPosition; evaluation?:PositionEvaluation; children?:ReactNode;
+  item:GroupPosition; evaluation?:Omit<PositionEvaluation,'fetchedAt' | 'marketOpen'>; children?:ReactNode;
 }) {
   const {t}=useI18n();
   const action=v?.management.action;

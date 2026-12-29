@@ -115,8 +115,38 @@ def check(browser, lang, width):
     assert len(mixed["positions"]) == 3 and mixed["positions"][-1]["note"] == old["note"]
     assert mixed["positions"][-1]["legs"][0]["right"] == "P"
     fits()
+    saved = p.evaluate("localStorage.getItem('option-desk:positions:v2')")
+    posts = []
+    p.on("request", lambda r: posts.append(r.url) if r.method == "POST" else None)
+    p.locator('a[href="/replay/positions"]').click()
+    stage = p.locator("main")
+    select = stage.locator("select")
+    expect(select.locator("option")).to_have_count(6)
+    card = stage.locator(".position-group")
+    dates = stage.locator("button[aria-pressed]").filter(has_text="2026-")
+    for i, (stamp, amount) in enumerate([
+        ("open", "$80"), ("open", "$155"), ("open", "$515"),
+        ("open", "-$7"), ("roll", "$942"), ("skip", None),
+    ]):
+        select.select_option(str(i))
+        expect(card.locator(".stamp")).to_have_class(re.compile("stamp-hold"))
+        dates.nth(1).click()
+        expect(card.locator(".stamp")).to_have_class(re.compile("stamp-" + stamp))
+        if amount:
+            expect(card).to_contain_text(amount)
+        else:
+            expect(card).to_contain_text("没有当前报价" if zh else "No current quote")
+        if i == 3:
+            p.screenshot(path=OUT / f"replays-{lang}.png", full_page=True)
+            dates.nth(2).click()
+            expect(card).to_contain_text("已到首个到期日" if zh else "settlement")
+        expect(card.locator("button")).to_have_count(0)
+        fits()
+    stage.locator('a[href="/replay"]').click()
+    expect(p.locator('a[href^="/replay/"]')).to_have_count(4)
+    assert not posts and p.evaluate("localStorage.getItem('option-desk:positions:v2')") == saved
     ctx.close()
-    print("PASS",lang,width,"calendar fills, collar coverage, edit, P/L, close, import/export, cross-tab sync")
+    print("PASS",lang,width,"calendar fills, collar coverage, edit, P/L, close, import/export, cross-tab sync, mixed book, 6 isolated replays")
 
 
 if __name__ == "__main__":

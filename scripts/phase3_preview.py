@@ -51,6 +51,8 @@ def create_preview(*, phase=3, register=None):
     app.mount("/assets", StaticFiles(directory=dist / "assets"))
     html = re.sub(r'<link\b[^>]*https://fonts\.[^>]*>', '', (dist / "index.html").read_text(encoding="utf-8"))
     notice = f"Phase {phase} · 本地模拟数据 · Offline preview · Spot $100"
+    if phase == 4:
+        notice = "Phase 4 · 本地模拟数据 · Offline preview · 2026-12-01"
     html = html.replace("<body>", '<body data-offline-preview><aside style="background:#1b2b43;color:#d9b773;text-align:center;'
                         'padding:6px;font:13px/1.5 system-ui">' + notice + '</aside>')
 
@@ -72,14 +74,13 @@ def create_preview(*, phase=3, register=None):
         return StreamingResponse(events(tickers, view, "en" if body.get("language") == "en" else "zh"),
                                  media_type="text/event-stream", headers={"Cache-Control": "no-store"})
 
-    if register:
-        register(app)
+    extra_paths = register(app) if register else ()
 
     @app.get("/{path:path}")
     def ui(path: str):
         if path in ("favicon.png", "apple-touch-icon.png"):
             return FileResponse(dist / path)
-        if path not in ("", "general") and not (phase == 4 and path in ("positions", "replay")):
+        if path not in ("", "general") and path not in extra_paths:
             raise HTTPException(404)
         return HTMLResponse(html, headers={
             "Cache-Control": "no-store",

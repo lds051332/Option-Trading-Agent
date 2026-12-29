@@ -208,6 +208,9 @@ export function PositionsPage({general}: {general:boolean}) {
         </div>
       </header>
 
+      {general && <Link to="/replay/positions" className="mb-3 self-start py-3 text-sm text-[var(--brass)]">
+        {t("group.replay")} →
+      </Link>}
       {storageError ? (
         <section className="ticket px-5 py-6 pl-8">
           <h1 className="font-[family-name:var(--font-display)] text-2xl">{t("positions.storageError")}</h1>

@@ -149,6 +149,9 @@ def page_meta(path: str, lang: str) -> PageMeta | None:
     path = normalize_path(path)
     if path in _PAGES:
         return _PAGES[path][lang]
+    if path == "/replay/positions":
+        return (PageMeta("持仓规则回放", "通过模拟成交和报价查看组合盈亏与管理提示。") if lang == "zh"
+                else PageMeta("Position rule replays", "Explore position P&L and management rules with simulated fills and quotes."))
     if path.startswith("/replay/"):
         scenario = path.removeprefix("/replay/")
         for item in list_scenarios(lang):
@@ -230,7 +233,7 @@ def head_tags(path: str, lang: str, base: str, *, explicit_lang: bool) -> tuple[
         tags.append('<meta name="robots" content="noindex" />')
         return "\n    ".join(tags), False
 
-    if path == "/general":
+    if path in ("/general", "/replay/positions"):
         tags.append('<meta name="robots" content="noindex" />')  # beta; intentionally absent from the sitemap
     canonical = _url(base, path, lang if explicit_lang else None)
     tags += [
