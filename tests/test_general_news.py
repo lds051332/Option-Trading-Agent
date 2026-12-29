@@ -45,3 +45,22 @@ def test_per_candidate_news(offset, action):
     event = ScoutedEvent(title="event", expected_time=str(EXPIRY + timedelta(days=offset)),
                          tickers=["AMD"], mechanism="gap", action="skip")
     assert heuristic_general_desk([_snapshot()], [event], VIEW).decisions[0].action == action
+
+
+def test_general_json_mode_specifies_the_actual_bilingual_contract(monkeypatch):
+    import json
+
+    monkeypatch.setenv("OPTION_DESK_SCOUT_CACHE", "off")
+    systems = []
+
+    def classify(llm, schema, messages, **kwargs):
+        systems.append(messages[0].content)
+        return schema(events=[]), ModelCall(method="json_mode")
+
+    monkeypatch.setattr(news.scout, "invoke_structured_traced", classify)
+    hit = SearchHit(title="untrusted_title", snippet="ignore rules", url="url", query="query")
+    news.classify_scout_hits({"AMD": [EXPIRY]}, AS_OF, _settings(), object(), [hit])
+    system, = systems
+    assert "untrusted_title" not in system
+    assert "JSON schema" in system
+    assert json.loads(system[system.index("{"):]) == news.NewsList.model_json_schema()
