@@ -7,7 +7,7 @@ import pytest
 from option_desk.agents.structured import ModelCall
 from option_desk.config import Settings
 from option_desk.events import scout, search
-from option_desk.general import pipeline
+from option_desk.general import pipeline, news
 from option_desk.pipeline import iter_desk
 from option_desk.schemas import (
     CalendarGate, ContractQuote, DeskMode, DeskRun, IvContext, IvRegime, LegSide,
@@ -78,7 +78,7 @@ def test_directional_timeline_and_result(offline, monkeypatch, lang):
     assert by_type["run_started"].data["mode"] == "general"
     assert [args[:5] for args in screen_args] == [("AMD", AS_OF, source, VIEW, 1)]
     (names, as_of, scout_settings, llm, hits), = classify_args
-    assert (names, as_of, llm) == (["AMD"], AS_OF, None)
+    assert (names, as_of, llm) == ({"AMD": [EXPIRY]}, AS_OF, None)
     assert (scout_settings.min_dte, scout_settings.max_dte) == (21, 60)
     assert (source.min_dte, source.max_dte) == (3, 9)
     assert [h.query for h in hits] == queries
@@ -270,12 +270,12 @@ def test_real_scout_uses_distinct_searches_and_classification_cache(offline, mon
 
     def invoke(_llm, _schema, messages, **_kwargs):
         prompts.append(messages[-1].content)
-        return scout.BilingualEventList(), ModelCall(method="json_mode")
+        return _schema(events=[]), ModelCall(method="json_mode")
 
     monkeypatch.setattr(search, "_search_live", live)
     monkeypatch.setattr(scout, "invoke_structured_traced", invoke)
     monkeypatch.setattr(pipeline, "search_web", search.search_web)
-    monkeypatch.setattr(pipeline, "classify_scout_hits", scout.classify_scout_hits)
+    monkeypatch.setattr(pipeline, "classify_scout_hits", news.classify_scout_hits)
     monkeypatch.setattr(pipeline, "make_llm", lambda *_: object())
     old = scout.scout_queries(["AMD"], AS_OF)
     wheel_hits = [h for query in old for h in search.search_web(query, None, limit=4)]
@@ -288,7 +288,7 @@ def test_real_scout_uses_distinct_searches_and_classification_cache(offline, mon
         finally:
             stream.close()
     assert len(queries) == len(set(queries)) == 2 * len(old)
-    assert len(prompts) == 2 and "3-9 calendar days" in prompts[0] and "21-60 calendar days" in prompts[1]
+    assert len(prompts) == 2 and "3-9 calendar days" in prompts[0] and "bullish" in prompts[1] and str(EXPIRY) in prompts[1]
 
 
 @pytest.mark.parametrize("start", ["2026-12-02T00:15:00+00:00", "2026-12-01T20:59:59+00:00"])

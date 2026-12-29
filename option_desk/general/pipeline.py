@@ -11,7 +11,8 @@ from option_desk.agents.structured import ModelCall
 from option_desk.calendar.sessions import NEW_YORK
 from option_desk.chain.market import fetch_market_regime
 from option_desk.config import Settings
-from option_desk.events.scout import classify_scout_hits, scout_queries
+from option_desk.events.scout import scout_queries
+from option_desk.general.news import classify_scout_hits
 from option_desk.events.search import SearchHit, search_web
 from option_desk.general.desk import trace_general_desk
 from option_desk.general.screen import screen_general
@@ -134,14 +135,24 @@ def iter_general_desk(tickers: list[str], as_of: date | None, settings: Settings
         )
 
     events = []
-    names = [snap.ticker for snap in snapshots if snap.candidates]
+    windows = {}
+    for snap in snapshots:
+        expiries = sorted({c.legs[0].quote.expiry for c in snap.candidates if c.legs and not c.blocked_reasons})
+        if expiries:
+            windows[snap.ticker] = expiries
+    names = list(windows)
     if names:
         yield stream_event("scout_search_started", message=t(lang, "pipe_scout_search"))
         scout_settings = settings.model_copy(update={"min_dte": 21, "max_dte": 60})
-        queries = _general_queries(names, as_of, as_of + timedelta(days=scout_settings.max_dte))
+        latest = max(max(ends) for ends in windows.values())
+        through = min(latest, as_of + timedelta(days=60))
+        if latest > through:
+            warnings.append(f"新闻前瞻仅截至 {through}，之后的持有期未覆盖。" if lang == "zh" else
+                            f"News coverage ends {through}, before the last expiry.")
+        queries = _general_queries(names, as_of, through)
         hits = yield from _scout_hits(queries, scout_settings.tavily_api_key, lang)
         yield stream_event("scout_llm_started", message=t(lang, "pipe_scout_llm"))
-        events, scout_warnings, call = classify_scout_hits(names, as_of, scout_settings, llm, hits)
+        events, scout_warnings, call = classify_scout_hits(windows, as_of, scout_settings, llm, hits)
         if call and call.method == "failed":
             scout_warnings = [t(lang, "pipe_general_scout_failed")]
         elif hits and llm is None:

@@ -13,7 +13,8 @@ from option_desk.agents.desk import DeskTrace
 from option_desk.agents.structured import ModelCall, StructuredOutputError, invoke_structured_traced
 from option_desk.chain.quality import breach_exceeds_delta
 from option_desk.config import Settings
-from option_desk.general.profiles import TWO_SIDED
+from option_desk.general.news import event_day
+from option_desk.general.profiles import TWO_SIDED, is_spread
 from option_desk.general.structures import valid_candidate
 from option_desk.general.eligibility import candidate_gate, eligible_kinds, family_of
 from option_desk.i18n import language_instruction, market_label, normalize_lang
@@ -32,6 +33,14 @@ def _L(lang: str, en: str, zh: str) -> str:
 
 def _events_for(ticker: str, events: list[ScoutedEvent]) -> list[ScoutedEvent]:
     return [e for e in events if not e.tickers or ticker in e.tickers]
+
+
+def _candidate_events(snap, candidate, events):
+    if not candidate.legs:
+        return []
+    expiry = candidate.legs[0].quote.expiry
+    return [e for e in _events_for(snap.ticker, events)
+            if (day := event_day(e)) is None or snap.as_of <= day <= expiry]
 
 
 def _regime(snap: TickerSnapshot) -> IvRegime:
@@ -67,7 +76,7 @@ def general_reduce(
     if view.direction == ViewDirection.BULLISH and market and market.label in (MarketLabel.CAUTION, MarketLabel.RISK_OFF):
         label = market_label(market.label, lang)
         reasons.append(_L(lang, f"Market conditions are {label}.", f"市场环境：{label}。"))
-    for event in _events_for(snap.ticker, events):
+    for event in _candidate_events(snap, candidate, events):
         if event.action == EventAction.REDUCE:
             reasons.append(_L(lang, f"Risk-reducing news: {event.title}.", f"新闻提示应降风险：{event.title}。"))
     if candidate.legs:
@@ -163,10 +172,6 @@ def _pick(
     market: MarketRegime | None, remaining: _Allocation,
 ) -> TickerDecision:
     relevant = _events_for(snap.ticker, events)
-    veto = next((e for e in relevant if e.action == EventAction.SKIP), None)
-    if veto:
-        return _skip(snap.ticker, _news_error(veto, lang))
-    spread_only = next((e for e in relevant if e.action == EventAction.SPREAD_ONLY), None)
     kinds = list(eligible_kinds(view.direction, _regime(snap), view.requested_kind))
     candidates = [c for c in snap.candidates if c.kind in kinds]
     if not candidates:
@@ -192,9 +197,6 @@ def _pick(
         options = [c for c in candidates if c.kind == kind and not c.blocked_reasons]
         if not options:
             continue
-        if spread_only and family_of(kind) == "long":
-            last_error = _news_error(spread_only, lang)
-            continue
         # Use the standard variant's risk signals to decide whether to move away from it.
         default = next((c for c in options if c.variant == Variant.STANDARD), options[0])
         reasons = general_reduce(snap, default, market, view, relevant, lang=lang)
@@ -202,6 +204,12 @@ def _pick(
         for variant in order:
             for c in options:
                 if c.variant != variant:
+                    continue
+                veto = next((e for e in _candidate_events(snap, c, relevant)
+                             if e.action == EventAction.SKIP or
+                             (e.action == EventAction.SPREAD_ONLY and not is_spread(kind))), None)
+                if veto:
+                    last_error = _news_error(veto, lang)
                     continue
                 error = _sizing_error(c, lang)
                 if error:
@@ -252,11 +260,11 @@ def _open_error(
     if candidate.kind not in eligible_kinds(view.direction, _regime(snap), view.requested_kind):
         return _L(lang, "Open rejected: strategy is not eligible for this direction and IV regime.",
                   "已拒绝开仓：策略不符合这个方向和 IV 水平。")
-    relevant = _events_for(snap.ticker, events)
+    relevant = _candidate_events(snap, candidate, events)
     veto = next((e for e in relevant if e.action == EventAction.SKIP), None)
     if veto:
         return _news_error(veto, lang)
-    if family_of(candidate.kind) == "long":
+    if not is_spread(candidate.kind):
         spread_only = next((e for e in relevant if e.action == EventAction.SPREAD_ONLY), None)
         if spread_only:
             return _news_error(spread_only, lang)
