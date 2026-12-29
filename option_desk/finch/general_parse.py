@@ -67,6 +67,10 @@ def single_extract(settings, text, timeout):
     return json.loads(response.content)
 
 
+_STOCK_NUMBER = r"(?:\d{1,3}(?:,\d{3})+|\d+)"
+_STOCK_RANGE = r"(?:到|至|或|和|以及|[~–—/、]|or\b|and\b|to\b)"
+
+
 def _holdings(text, symbols, existing):
     """Read explicit ticker blocks. Never copy one stock's shares or basis to another."""
     result = {k: dict(v) for k, v in existing.items() if k in symbols}
@@ -74,6 +78,8 @@ def _holdings(text, symbols, existing):
         return {}
     tickers = "|".join(map(re.escape, sorted(symbols, key=len, reverse=True)))
     markers = list(re.finditer(r"(?<![A-Za-z.])\$?(" + tickers + r")(?![A-Za-z.])", text, re.I))
+    if len({marker[1].upper() for marker in markers}) != len(markers):
+        return {}  # Repeated ticker blocks can contradict each other.
     if len(symbols) == 1:
         blocks = [(symbols[0], text)]
     else:
@@ -84,17 +90,22 @@ def _holdings(text, symbols, existing):
     for symbol, block in blocks:
         entry = result.setdefault(symbol, {})
         if re.search(r"\d\s*股|shares?\b|股数", block, re.I):
-            numbers = re.findall(r"(?<![\d.,\-−])(\d{1,3}(?:,\d{3})+|\d+)\s*(?:股|shares?\b)", block, re.I)
+            matches = list(re.finditer(r"(?<![\d.,])(" + _STOCK_NUMBER + r")\s*(?:股|shares?\b)", block, re.I))
             entry.pop("shares", None)
-            if len(numbers) == 1 and not re.search(r"\d\s*(?:到|至|或|[-–—~]|or\b|to\b)\s*\d", block, re.I):
-                entry["shares"] = int(numbers[0].replace(",", ""))
+            if len(matches) == 1:
+                before = block[:matches[0].start()].rstrip()
+                raw = matches[0][1].replace(",", "")
+                if len(raw) <= 4 and not re.search(r"(?:[-−–—负]|\d\s*" + _STOCK_RANGE + r")$", before, re.I):
+                    entry["shares"] = int(raw)
         if re.search(r"成本|cost|basis", block, re.I):
             entry.pop("cost_basis", None)
             matches = list(re.finditer(r"(?:每股成本|成本价?|cost(?: basis)?|basis)" + CONNECTOR +
-                                       r"\$?\s*(\d+(?:\.\d+)?)", block, re.I))
-            if (len(matches) == 1 and not re.search(FOREIGN, block, re.I)
-                    and not INVALID_TAIL.match(block[matches[0].end():].lstrip())):
-                entry["cost_basis"] = float(matches[0][1])
+                                       r"\$?\s*(" + _STOCK_NUMBER + r"(?:\.\d+)?)", block, re.I))
+            if len(matches) == 1 and not re.search(FOREIGN, block, re.I):
+                tail = block[matches[0].end():].lstrip()
+                if (not INVALID_TAIL.match(tail)
+                        and not re.match(r"(?:[万千]|[kwm]\b|e[+-]?\d|" + _STOCK_RANGE + r"\s*\$?\d)", tail, re.I)):
+                    entry["cost_basis"] = float(matches[0][1].replace(",", ""))
     return result
 
 

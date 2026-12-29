@@ -53,3 +53,21 @@ def test_final_report(direction, kind, lang):
     else:
         assert ("图内模型平衡价" if lang=="zh" else "Model breakevens") in text
         assert "2027-03-01" in text and "unbounded" not in text and "无上限" not in text
+
+@pytest.mark.parametrize("correction", [
+    "- 100股", "− 200 shares", "负100股", "100至 200股", "100 和 200 股", "100股或200股",
+    "成本95和100", "成本100 / 120", "成本100以及120", "cost 95 and 100", "成本1e3", "成本100万",
+])
+def test_ambiguous_holding_correction_must_not_reuse_or_guess(correction):
+    original = parse_turn("NVDA 领口 100股 成本90 现金5万")
+    corrected = parse_turn(correction + " 风险2000", original)
+    assert "holdings" in corrected.errors and corrected.request() is None
+    assert corrected.fields["cash"] == 50000 and corrected.fields["risk_budget"] == 2000
+    assert parse_turn("NVDA 200股 成本90", corrected).request()["view"]["holdings"]["NVDA"]["shares"] == 200
+
+
+def test_stock_basis_with_grouping_and_duplicates():
+    valid = parse_turn("NVDA 领口 1,000股 成本1,200.50 现金5万 风险2000")
+    assert valid.request()["view"]["holdings"]["NVDA"] == {"shares": 1000, "cost_basis": 1200.50}
+    duplicate = parse_turn("持股保护 NVDA 100股 成本90 AMD 100股 成本80 NVDA 200股 成本90 现金5万 风险2000")
+    assert "holdings" in duplicate.errors
