@@ -335,3 +335,21 @@ def test_revalidate_before_io_and_order(offline, monkeypatch):
     assert [d["ticker"] for d in result["run"]["desk"]["decisions"]] == ["BAD", "AMD"]
     assert events[-2].data["desk"] == result["run"]["desk"]
     assert "calendar block" in result["run"]["desk"]["decisions"][1]["why"]
+
+
+@pytest.mark.parametrize("lang,label", [("zh", "新闻搜索覆盖不完整"), ("en", "Partial news coverage")])
+def test_partial_search_disclosed_to_sse_and_saved_run(offline, monkeypatch, lang, label):
+    queries = list(pipeline._general_queries(["AMD"], AS_OF, EXPIRY))
+
+    def lookup(query, *_a, **_kw):
+        if query == queries[1]:
+            return []
+        return [search.SearchHit(query=query, title="Headline", url="https://example.org", snippet="News")]
+
+    monkeypatch.setattr(pipeline, "search_web", lookup)
+    stream = list(iter_desk(["AMD"], AS_OF, _settings(lang)))
+    step = next(e.data for e in stream if e.type == "scout_done")
+    note, = (w for w in step["warnings"] if label in w)
+    assert "4/5" in note
+    assert note in stream[-1].data["run"]["warnings"]
+    assert len([e for e in stream if e.type == "scout_hits"]) == 5

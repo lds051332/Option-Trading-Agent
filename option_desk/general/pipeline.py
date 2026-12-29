@@ -37,9 +37,10 @@ def _general_queries(tickers: list[str], as_of: date, through: date) -> Iterator
 
 def _scout_hits(
     queries: Iterator[str], api_key: str | None, lang: str,
-) -> Generator[StreamEvent, None, list[SearchHit]]:
+) -> Generator[StreamEvent, None, tuple[list[SearchHit], int, int]]:
     """Overlap I/O only. Emit cumulative hits in the order used for the classifier's cache key."""
     hits: list[SearchHit] = []
+    covered = total = 0
     pool = ThreadPoolExecutor(max_workers=_SEARCH_WORKERS, thread_name_prefix="general-scout")
     try:
         # Lazy submission keeps even queued or completed-but-unreported work bounded.
@@ -47,7 +48,10 @@ def _scout_hits(
         pending = deque(islice(jobs, _SEARCH_WORKERS))
         while pending:
             query, future = pending.popleft()
-            hits.extend(future.result())
+            batch = future.result()
+            total += 1
+            covered += bool(batch)
+            hits.extend(batch)
             yield stream_event(
                 "scout_hits", message=t(lang, "pipe_scout_hits", n=len(hits)),
                 query=query, hits=[h.as_dict() for h in hits],
@@ -56,7 +60,7 @@ def _scout_hits(
     finally:
         # On disconnect or exception, cancel unstarted work and join ongoing calls.
         pool.shutdown(wait=True, cancel_futures=True)
-    return hits
+    return hits, covered, total
 
 
 def _public_call(call: ModelCall | None, lang: str) -> dict | None:
@@ -156,13 +160,15 @@ def iter_general_desk(tickers: list[str], as_of: date | None, settings: Settings
             warnings.append(f"新闻前瞻仅截至 {through}，之后的持有期未覆盖。" if lang == "zh" else
                             f"News coverage ends {through}, before the last expiry.")
         queries = _general_queries(names, as_of, through)
-        hits = yield from _scout_hits(queries, scout_settings.tavily_api_key, lang)
+        hits, covered, total = yield from _scout_hits(queries, scout_settings.tavily_api_key, lang)
         yield stream_event("scout_llm_started", message=t(lang, "pipe_scout_llm"))
         events, scout_warnings, call = classify_scout_hits(windows, as_of, scout_settings, llm, hits)
         if call and call.method == "failed":
             scout_warnings = [t(lang, "pipe_general_scout_failed")]
         elif hits and llm is None:
             scout_warnings = [t(lang, "pipe_general_no_classifier")]
+        if 0 < covered < total:
+            scout_warnings = [*scout_warnings, t(lang, "pipe_general_partial_search", n=covered, total=total)]
         warnings.extend(scout_warnings)
         yield stream_event(
             "scout_done", message=t(lang, "pipe_scout_done", n=len(events)) if events else t(lang, "pipe_scout_done_empty"),
