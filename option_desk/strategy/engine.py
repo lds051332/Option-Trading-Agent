@@ -7,7 +7,7 @@ for single-expiry structures. Use value_pnl for calendars and diagonals.
 from __future__ import annotations
 
 from datetime import date
-from math import inf, log, sqrt
+from math import exp, inf, isfinite, log, sqrt
 
 from scipy.stats import norm
 
@@ -168,22 +168,54 @@ def value_pnl(
     stock: StockLeg | None = None,
     r: float = 0.04,
     q: float = 0.0,
+    round_to_cents: bool = True,
 ) -> float:
-    """Dollars if spot is here after days_forward, each leg revalued by Black-Scholes at its own IV."""
+    """Model P/L through the first expiry, measured against entry mids.
+
+    A later date requires the settlement path of the expired legs. Keep full
+    precision when finding roots, and round only the displayed position total.
+    """
+    if (not legs or type(days_forward) is not int or days_forward < 0
+            or type(contracts) is not int or contracts <= 0
+            or type(multiplier) is not int or multiplier <= 0
+            or not all(isfinite(v) for v in (spot, r, q)) or spot < 0
+            or (stock is not None and (not isfinite(stock.cost_basis) or stock.cost_basis < 0))):
+        raise ValueError("Invalid valuation inputs")
+    first = legs[0].quote
     total = 0.0
     for leg in legs:
-        t_years = years_from_dte(leg.quote.dte - days_forward)
-        price = None
-        if t_years > 0:
-            price = option_price(leg.right.value, spot, leg.quote.strike, t_years, leg.quote.iv, r, q)
-        if price is None:
+        quote = leg.quote
+        if (not quote.ticker or quote.ticker != first.ticker
+                or (quote.right is not None and quote.right is not leg.right)
+                or type(leg.ratio) is not int or leg.ratio <= 0
+                or not isfinite(quote.strike) or quote.strike <= 0
+                or not isfinite(quote.mid) or quote.mid < 0):
+            raise ValueError("Inconsistent option leg")
+        if (type(quote.dte) is not int or quote.dte < days_forward
+                or (quote.expiry - first.expiry).days != quote.dte - first.dte):
+            raise ValueError("Inconsistent quote dates or valuation past the first expiry")
+
+        t_years = years_from_dte(quote.dte - days_forward)
+        if t_years == 0:
             price = _intrinsic(leg, spot)
+        else:
+            if not isfinite(quote.iv) or quote.iv <= 0:
+                raise ValueError("A live leg requires positive finite IV")
+            if spot == 0:
+                # At zero the logarithm in d1 is undefined. Use the BS limit.
+                price = quote.strike * exp(-r * t_years) if leg.right is OptionRight.PUT else 0.0
+            else:
+                price = option_price(leg.right.value, spot, quote.strike, t_years, quote.iv, r, q)
+            if price is None or not isfinite(price):
+                raise ValueError("Cannot value live option leg")
         change = (price - leg.quote.mid) * leg.ratio
         total += -change if leg.side is LegSide.SHORT else change
     dollars = total * multiplier * contracts
     if stock is not None:
         dollars += (spot - stock.cost_basis) * multiplier * contracts
-    return round(dollars, 2)
+    if not isfinite(dollars):
+        raise ValueError("Non-finite position value")
+    return round(dollars, 2) if round_to_cents else dollars
 
 
 def probability_of_profit(
