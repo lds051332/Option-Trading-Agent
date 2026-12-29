@@ -51,12 +51,41 @@ def signals(text):
     return kinds, views, rest
 
 
+_LONG_TERM_LEGS = re.compile(
+    r"卖(?:出)?\s*近月?\s*[,，]?\s*买(?:入)?\s*远月?|"
+    r"\b(?:sell|short)\s+(?:the\s+)?(?:near|front)(?:[ -]month)?\s*,?\s*(?:and\s+)?"
+    r"(?:buy|long)\s+(?:the\s+)?(?:far|back)(?:[ -]month)?\b", re.I)
+_REVERSE = re.compile(
+    r"(?<![a-z])(?:reverse|short(?![ -]term\b)|sell(?:ing)?)(?![a-z])|反向|做空|卖", re.I)
+_CALL = re.compile(r"(?<![a-z])calls?(?![a-z])|认购", re.I)
+_PUT = re.compile(r"(?<![a-z])puts?(?![a-z])|认沽", re.I)
+
+
+def unsupported_variant(kind, direction, text: str) -> bool:
+    """Never translate an unsupported leg selection into an unrestricted request."""
+    if kind not in ("CALENDAR", "DIAGONAL", "PROTECTIVE_PUT", "COLLAR"):
+        return False
+    if kind in ("CALENDAR", "DIAGONAL"):
+        text = _LONG_TERM_LEGS.sub(" ", text)
+    if _REVERSE.search(text):
+        return True
+    if kind in ("CALENDAR", "DIAGONAL"):
+        # Calendars choose the right from the book. Diagonals fix it by view.
+        call, put = _CALL.search(text), _PUT.search(text)
+        if kind == "CALENDAR":
+            return bool(call or put)
+        return bool((call and direction != "bullish") or (put and direction != "bearish"))
+    return False
+
+
 def route(text: str) -> str:
     if re.match(r"^\s*(?:什么是|解释一下|科普|what (?:is|are)\b|explain\b)", text, re.I):
         return "guide"
     if UNSUPPORTED.search(text):
         return "unsupported"
     kinds, views, rest = signals(text)
+    if len(kinds) == 1 and len(views) <= 1 and unsupported_variant(next(iter(kinds)), next(iter(views), None), text):
+        return "unsupported"
     wheel = bool(WHEEL.search(rest))
     if wheel and not kinds and re.search(r"卖(?:出)?\s*看[涨跌]期权", text):
         return "wheel"

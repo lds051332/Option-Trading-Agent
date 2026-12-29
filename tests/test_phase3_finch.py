@@ -110,3 +110,29 @@ def test_report_rejects_stale_or_conflicting_charts(direction, kind):
         change(broken.desk.decisions[0])
         text = render_general_run(broken)
         assert "SKIP" in text and "OPEN" not in text and "12345" not in text
+
+
+@pytest.mark.parametrize("variant", [
+    "sell a calendar spread", "short a bullish diagonal spread", "reverse-calendar spread",
+    "卖出 日历价差", "反向 对角价差 看涨", "做空日历价差", "sell 2 calendar spreads",
+    "short collar 100 shares cost 120", "卖出保护性Put 100股 成本120",
+    "put calendar spread", "日历价差只要Put", "bearish call diagonal spread", "看涨对角价差 Put",
+])
+def test_finch_cannot_reverse_or_discard_explicit_strategy_leg(variant):
+    text = f"NVDA {variant} cash 50000 risk 2000"
+    assert route(text) in ("unsupported", "clarify")
+    assert parse_turn(text).request() is None
+
+
+def test_variant_correction_cannot_silently_reuse_standard_strategy():
+    draft = parse_turn("NVDA calendar spread cash 50000")
+    for answer in ("reverse risk 2000", "Put risk 2000", "做空 风险2000"):
+        rejected = parse_turn(answer, draft)
+        assert rejected.request() is None
+        assert parse_turn("risk 2000", rejected).request() is None
+        assert parse_turn("calendar spread risk 2000", rejected).request()
+    assert parse_turn("risk 2000", draft).request()
+    assert parse_turn("NVDA sell near buy far calendar spread cash 50000 risk 2000").request()
+    assert parse_turn("NVDA 卖近月买远月 日历价差 现金5万 风险2000").request()
+    assert parse_turn("NVDA bearish put diagonal spread cash 50000 risk 2000").request()
+    assert parse_turn("NVDA 看涨 Call 对角价差 现金5万 风险2000").request()

@@ -6,7 +6,7 @@ from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, Field
 
 from option_desk.finch import parse
-from option_desk.finch.routing import DIRECTIONS, PHRASES, WHEEL, signals, route
+from option_desk.finch.routing import DIRECTIONS, PHRASES, WHEEL, signals, route, unsupported_variant
 from option_desk.general.validation import GeneralInputError, validate_general_request
 
 AMOUNT = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\s*(?:百万|[万千]|[kwm](?![a-z])))?|[一二两三四五六七八九十]+[万千][一二两三四五六七八九]?千?"
@@ -134,8 +134,13 @@ def parse_turn(text: str, previous: Draft | None = None, *, limit=3, extract=Non
         draft.evidence.pop(key, None)
 
     kinds, views, rest = signals(text)
-    if route(text) in ("clarify", "unsupported") or (previous and WHEEL.search(rest)):
-        draft.errors = ["clarify"]
+    correction = previous and not kinds and not RESET.search(text) and unsupported_variant(
+        fields.get("requested_kind"), next(iter(views), fields.get("direction")), text)
+    intent = route(text)
+    if correction or intent in ("clarify", "unsupported") or (previous and WHEEL.search(rest)):
+        # An amount-only reply must not reactivate a superseded order.
+        conflict = correction or (previous and intent == "unsupported" and fields.get("requested_kind"))
+        draft.errors = ["requested_kind" if conflict else "clarify"]
         return draft
     if RESET.search(text):
         forget("requested_kind")
