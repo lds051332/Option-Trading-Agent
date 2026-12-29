@@ -8,7 +8,7 @@ from option_desk.config import Settings
 from option_desk.general.books import _positive, _tradable
 from option_desk.general.profiles import (
     CREDIT_WING_PCT, MAX_CONTRACTS, MAX_LEG_SPREAD_PCT, MAX_WING_SPREAD_PCT,
-    PROFILES, TemplateProfile,
+    PROFILES, TemplateProfile, TwoSidedProfile,
 )
 from option_desk.i18n import normalize_lang
 from option_desk.schemas import (
@@ -63,6 +63,9 @@ def build_template_candidates(
     if (profile.direction != view.direction or not _positive(spot) or not isfinite(per_ticker_budget)
             or not isfinite(view.cash)):
         return [], []
+
+    if isinstance(profile, TwoSidedProfile):
+        return [], []  # Requires explicit expiry and sizing context.
 
     # If a caller accidentally supplies multiple expiries, never mix legs across them.
     pool = [q for q in quotes if q.ticker == ticker and q.right == profile.right

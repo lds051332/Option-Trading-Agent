@@ -13,6 +13,8 @@ from option_desk.agents.desk import DeskTrace
 from option_desk.agents.structured import ModelCall, StructuredOutputError, invoke_structured_traced
 from option_desk.chain.quality import breach_exceeds_delta
 from option_desk.config import Settings
+from option_desk.general.profiles import TWO_SIDED
+from option_desk.general.structures import valid_candidate
 from option_desk.general.eligibility import candidate_gate, eligible_kinds, family_of
 from option_desk.i18n import language_instruction, market_label, normalize_lang
 from option_desk.payoff import expiration_payoff
@@ -235,6 +237,8 @@ def _open_error(
     snap: TickerSnapshot, candidate: StrategyCandidate, events: list[ScoutedEvent],
     view: TradeView, remaining: _Allocation, lang: str,
 ) -> str | None:
+    if candidate.kind in TWO_SIDED and not valid_candidate(candidate, snap.spot, snap.as_of):
+        return _L(lang, "Invalid structure or economics.", "组合结构或盈亏数据无效。")
     if candidate.blocked_reasons:
         return "; ".join(candidate.blocked_reasons)
     if candidate.kind not in eligible_kinds(view.direction, _regime(snap), view.requested_kind):

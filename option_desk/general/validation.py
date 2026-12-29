@@ -2,7 +2,7 @@
 import sys
 import re
 
-from option_desk.general.profiles import MAX_GENERAL_TICKERS, PROFILES, TWO_SIDED
+from option_desk.general.profiles import MAX_GENERAL_TICKERS, PROFILES
 from option_desk.schemas import StrategyKind, TradeView, ViewDirection
 
 
@@ -13,7 +13,7 @@ class GeneralInputError(ValueError):
 
 
 def direction_for(kind: StrategyKind) -> ViewDirection | None:
-    profile = TWO_SIDED.get(kind) or PROFILES.get(kind)
+    profile = PROFILES.get(kind)
     return profile.direction if profile else None
 
 

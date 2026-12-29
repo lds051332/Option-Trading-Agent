@@ -37,7 +37,7 @@ def _targets(standard: float, conservative: float, band: float = 0.08) -> dict[V
 _K = StrategyKind
 _BULL, _BEAR = ViewDirection.BULLISH, ViewDirection.BEARISH
 _CALL, _PUT = OptionRight.CALL, OptionRight.PUT
-PROFILES: dict[StrategyKind, TemplateProfile] = {
+DIRECTIONAL: dict[StrategyKind, TemplateProfile] = {
     p.kind: p for p in (
         TemplateProfile(_K.BULL_PUT_SPREAD, "credit", _BULL, _PUT, 21, 60, 35, _targets(0.25, 0.16, 0.06)),
         TemplateProfile(_K.BEAR_CALL_SPREAD, "credit", _BEAR, _CALL, 21, 60, 35, _targets(0.25, 0.16, 0.06)),
@@ -78,12 +78,15 @@ TWO_SIDED = {
 }
 
 
+PROFILES: dict[StrategyKind, TemplateProfile | TwoSidedProfile] = {**DIRECTIONAL, **TWO_SIDED}
+
+
 def is_two_sided(direction: ViewDirection) -> bool:
     return direction in (ViewDirection.NEUTRAL, ViewDirection.VOLATILE)
 
 
 def family_of(kind: StrategyKind) -> Family:
-    return (TWO_SIDED.get(kind) or PROFILES[kind]).family
+    return PROFILES[kind].family
 
 
 def is_short_premium(kind: StrategyKind) -> bool:

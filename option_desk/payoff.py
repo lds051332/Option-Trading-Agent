@@ -77,7 +77,11 @@ def expiration_payoff(candidate: StrategyCandidate, spot: float) -> ExpirationPa
     """Chart data for a single-expiry candidate. Never mix different expiries or present an unlimited loss as a dollar cap."""
     structure = structure_for(candidate.kind)
     if structure is None:
-        from option_desk.general.profiles import PROFILES
+        from option_desk.general.profiles import PROFILES, TWO_SIDED
+        from option_desk.general.structures import valid_candidate
+
+        if candidate.kind in TWO_SIDED and not valid_candidate(candidate, spot):
+            return None
 
         if candidate.kind not in PROFILES:  # Do not enable future strategy families by accident.
             return None
