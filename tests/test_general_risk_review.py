@@ -97,3 +97,38 @@ def test_payoff_grid_against_independent_piecewise_formulas():
                 pnl = (amount - min(left, max(0, a-s)) - min(right, max(0, s-b))
                        if iron else max(0, a-s) + max(0, s-b) - amount)
                 assert expiration_pnl(legs, net, float(s), contracts=qty) == float(pnl * scale)
+
+
+@pytest.mark.parametrize("defect", ["two_buys", "stale_roots", "no_bid", "id_collision",
+                                    "wrong_direction", "too_many", "out_of_term"])
+def test_directional_recheck_before_scout_and_final_approval(defect):
+    from option_desk.general.desk import eligible_expiries
+    from option_desk.schemas import LegSide, StrategyKind as K
+    from option_desk.strategy.engine import build_candidate
+    from tests.test_general_desk import VIEW, make_candidate, AS_OF as day
+
+    c = make_candidate(K.BULL_CALL_SPREAD)
+    qty = 1
+    if defect == "two_buys":
+        c.legs[1].side = LegSide.LONG
+    if defect == "wrong_direction":
+        c.legs[1].quote.strike = 120
+    if defect == "no_bid":
+        c.legs[1].quote.bid = 0
+    if defect == "id_collision":
+        c.legs[1].quote.contract_id = c.legs[0].quote.contract_id
+    if defect == "too_many":
+        qty = 51
+    if defect == "out_of_term":
+        for leg in c.legs:
+            leg.quote.dte = 7
+            leg.quote.expiry = day.replace(day=29)
+    c = build_candidate(ticker=c.ticker, kind=c.kind, variant=c.variant, legs=c.legs, contracts=qty,
+                        spot=125.53, capital_required=0)
+    c.capital_required = c.max_loss
+    if defect == "stale_roots":
+        c.breakevens = [42]
+    snap = make_snap(c)
+    view = VIEW.model_copy(update={"risk_budget": 30000})
+    assert stamp([proposal(c)], [snap], view=view).decisions[0].action == "SKIP"
+    assert not eligible_expiries(snap, view)

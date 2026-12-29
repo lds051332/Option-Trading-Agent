@@ -4,9 +4,9 @@ from decimal import Decimal
 from itertools import product
 from math import isfinite
 
-from option_desk.general.books import liquidity_key, usable_quote
+from option_desk.general.books import _tradable, liquidity_key, usable_quote
 from option_desk.general.profiles import (
-    CREDIT_WING_PCT, MAX_CONTRACTS, MAX_LEG_SPREAD_PCT, MAX_WING_SPREAD_PCT,
+    CREDIT_WING_PCT, DIRECTIONAL, MAX_CONTRACTS, MAX_LEG_SPREAD_PCT, MAX_WING_SPREAD_PCT,
     TWO_SIDED, is_short_premium,
 )
 from option_desk.schemas import (
@@ -93,6 +93,45 @@ def valid_candidate(c: StrategyCandidate, spot: float, as_of: date | None = None
             and c.max_loss == loss == c.capital_required and c.max_profit == profit
             and c.net_premium == round(net, 4)
             and c.breakevens == [round(x, 4) for x in engine.breakevens(c.legs, net)])
+
+
+def valid_directional_candidate(c: StrategyCandidate, as_of: date) -> bool:
+    """Validate actual legs independently of the strategy name and reported totals."""
+    profile = DIRECTIONAL[c.kind]
+    single = profile.family == "long"
+    if (c.stock or c.shares_required or c.multiplier != 100 or type(c.contracts) is not int
+            or not 1 <= c.contracts <= MAX_CONTRACTS or c.variant not in profile.primary
+            or len(c.legs) != (1 if single else 2)
+            or len({leg.quote.contract_id for leg in c.legs}) != len(c.legs)):
+        return False
+    expiry = c.legs[0].quote.expiry
+    dte = (expiry - as_of).days
+    if not profile.min_dte <= dte <= profile.max_dte:
+        return False
+    credit = profile.family == "credit"
+    for leg in c.legs:
+        q = leg.quote
+        limit = MAX_WING_SPREAD_PCT if credit and leg.side is BUY else MAX_LEG_SPREAD_PCT
+        if (leg.right is not profile.right or q.right is not leg.right or leg.ratio != 1
+                or not q.contract_id.strip() or q.ticker != c.ticker or q.expiry != expiry or q.dte != dte
+                or not _tradable(q, limit)):
+            return False
+    legs = sorted(c.legs, key=lambda l: l.quote.strike, reverse=profile.right is P)
+    if legs[0].side is not (SELL if credit else BUY):
+        return False
+    if not single:
+        if legs[1].side is not (BUY if credit else SELL):
+            return False
+        a, b = (leg.quote for leg in legs)
+        width = abs(Decimal(str(a.strike)) - Decimal(str(b.strike)))
+        if not 0 < Decimal(str(a.mid)) - Decimal(str(b.mid)) < width:
+            return False
+    net = engine.net_premium(c.legs)
+    profit, loss = engine.payoff_extremes(c.legs, net, contracts=c.contracts)
+    roots = [round(x, 4) for x in engine.breakevens(c.legs, net)]
+    return (c.net_premium == round(net, 4) and c.max_loss == loss == c.capital_required
+            and c.max_profit == profit and (profit is None or profit > 0)
+            and len(roots) == 1 and roots == c.breakevens)
 
 
 def _primaries(pool, spot, target):

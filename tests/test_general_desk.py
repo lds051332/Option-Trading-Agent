@@ -21,6 +21,8 @@ VIEW = TradeView(direction="bullish", risk_budget=2_000, cash=50_000)
 
 
 def make_candidate(kind=K.BULL_PUT_SPREAD, variant=Variant.STANDARD, ticker="NVDA", expiry=EXPIRY):
+    if kind == K.LEAPS_CALL and expiry == EXPIRY:
+        expiry = AS_OF + timedelta(days=450)
     specs = {
         K.BULL_PUT_SPREAD: [("short", "P", 115, 2.10, .25), ("long", "P", 110, 1.20, .17)],
         K.BEAR_CALL_SPREAD: [("short", "C", 130, 2.10, .25), ("long", "C", 135, 1.20, .17)],

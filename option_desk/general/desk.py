@@ -14,8 +14,8 @@ from option_desk.agents.structured import ModelCall, StructuredOutputError, invo
 from option_desk.chain.quality import breach_exceeds_delta
 from option_desk.config import Settings
 from option_desk.general.news import event_day
-from option_desk.general.profiles import DIRECTIONAL, TWO_SIDED, is_spread, is_two_sided
-from option_desk.general.structures import valid_candidate
+from option_desk.general.profiles import TWO_SIDED, is_spread, is_two_sided
+from option_desk.general.structures import valid_candidate, valid_directional_candidate
 from option_desk.general.eligibility import candidate_gate, eligible_kinds, family_of
 from option_desk.i18n import language_instruction, market_label, normalize_lang
 from option_desk.payoff import expiration_payoff
@@ -266,16 +266,7 @@ def _verified(snap, c, view):
     if c.kind in TWO_SIDED:
         return (valid_candidate(c, snap.spot, snap.as_of)
                 and (view.require_earnings or c.legs[0].quote.dte >= 21))
-    profile = DIRECTIONAL[c.kind]
-    if (c.stock or c.multiplier != 100 or len(c.legs) != (1 if profile.family == "long" else 2)
-            or any(leg.quote.ticker != snap.ticker or leg.right != profile.right or leg.ratio != 1
-                   or leg.quote.right != leg.right or leg.quote.expiry != expiry
-                   or leg.quote.dte != (expiry - snap.as_of).days for leg in c.legs)):
-        return False
-    net = engine.net_premium(c.legs)
-    profit, loss = engine.payoff_extremes(c.legs, net, contracts=c.contracts)
-    return (c.net_premium == round(net, 4) and c.max_loss == loss == c.capital_required
-            and c.max_profit == profit and (net > 0 if profile.family == "credit" else net < 0))
+    return valid_directional_candidate(c, snap.as_of)
 
 
 def _open_error(
