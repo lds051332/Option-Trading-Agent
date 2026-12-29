@@ -147,19 +147,27 @@ test('General OPEN requires chart and position to agree on all financial fields'
     kind: 'LONG_CALL', variant: 'standard', contracts: 1, multiplier: 100,
     net_premium: -2.005, max_profit: null, max_loss: 200.50, capital_required: 200.50, breakevens: [102.005],
     legs: [{ side: 'long', ratio: 1, right: 'C', quote: { ticker: 'NVDA', right: 'C',
-      strike: 100, contract_id: 'NVDA-C100', dte: 35, expiry: '2027-01-05', bid: 2, ask: 2.01, mid: 2.005 } }] };
-  const payoff = { kind: candidate.kind, contracts: 1, expiry: '2027-01-05', dte: 35, spot: 100,
+      strike: 100, quote_source: 'nbbo', contract_id: 'NVDA-C100', dte: 35, expiry: '2027-01-05', bid: 2, ask: 2.01, mid: 2.005 } }] };
+  const payoff = { kind: candidate.kind, short_strike: 100, long_strike: 100, breakeven: 102.005,
+    pnl_at_spot: -200.5, contracts: 1, expiry: '2027-01-05', dte: 35, spot: 100,
     credit_per_share: -2.005, max_loss: 200.50, loss_limited: true, max_profit: null,
     max_profit_unbounded: true, breakevens: [102.005], x_min: 95, x_max: 105,
     points: [{spot: 95, pnl: -200.50}, {spot: 100, pnl: -200.50}, {spot: 102.005, pnl: 0}, {spot: 105, pnl: 299.50}] };
-  const load = (change, chart) => {
+  const load = (change, chart, contract_id = 'NVDA-C100') => {
     steps[0].snapshot.candidates = [{...candidate, ...change}];
-    Object.assign(steps[1].desk.decisions[0], { action: 'OPEN', candidate_id: candidate.candidate_id,
+    Object.assign(steps[1].desk.decisions[0], { action: 'OPEN', contract_id, candidate_id: candidate.candidate_id,
       payoff: {...payoff, ...chart} });
     seed(generalKey, { ...oldGeneral, steps });
     return cache.loadGeneralCachedRun('en');
   };
   assert.ok(load({}, {}));
+  assert.equal(load({}, {}, 'another-contract'), null);
+  assert.equal(load({}, {}, null), null);
+  assert.equal(load({}, {points: payoff.points.map((pt,i) => i ? pt : {...pt, pnl: 800})}), null);
+  assert.equal(load({}, {pnl_at_spot: 0}), null);
+  assert.equal(load({legs: [{...candidate.legs[0], quote: {...candidate.legs[0].quote, strike: 99}}]}, {}), null);
+  // Matching summary fields are insufficient when both understate risk.
+  assert.equal(load({capital_required: 50, max_loss: 50}, {max_loss: 50}), null);
   for (const chart of [{credit_per_share: 2}, {max_profit: 100}, {max_profit_unbounded: false},
                        {loss_limited: false}, {spot: 105}, {points: [null]}]) {
     assert.equal(load({}, chart), null);

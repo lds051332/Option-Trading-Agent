@@ -105,3 +105,19 @@ def test_cancel_before_late_success(make_desk):
     task = invoke(desk, "NVDA 买跨 预算2000 现金5万")
     desk.runner.process(task)
     assert closed and desk.poll(task).json()["status"] == "canceled"
+
+
+@pytest.mark.parametrize("kind", PROFILES)
+def test_report_binds_single_expiry_decision_to_engine_chart(kind):
+    p = PROFILES[kind]
+    view = TradeView(direction=p.direction, requested_kind=kind, cash=50000, risk_budget=15000)
+    run = fixture_run(view, "en", "high" if p.family in ("iron", "credit") else "low")
+    d = run.desk.decisions[0]
+    assert d.action == "OPEN" and d.payoff is not None
+    assert "OPEN" in render_general_run(run)
+    for change in ({"contract_id": "another"}, {"payoff": None}):
+        broken = run.model_copy(deep=True)
+        broken.desk.decisions[0] = d.model_copy(update=change)
+        assert "OPEN" not in render_general_run(broken)
+    d.payoff.points[-1].pnl += 1
+    assert "OPEN" not in render_general_run(run)

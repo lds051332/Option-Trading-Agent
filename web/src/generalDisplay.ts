@@ -38,9 +38,8 @@ function inStrikeBand(strike: number, spot: number, low: number, high: number): 
   return pct >= low - 1e-12 && pct <= high + 1e-12;
 }
 
-function validAdvancedLegs(c: StrategyCandidate, d: TickerDecision): boolean {
-  const anchor = c.legs.find(l => l.side === "short") ?? c.legs[0];
-  return d.contract_id === anchor.quote.contract_id && ["standard", "conservative"].includes(c.variant) &&
+function validAdvancedLegs(c: StrategyCandidate): boolean {
+  return ["standard", "conservative"].includes(c.variant) &&
     c.legs.every(({quote: q}) => {
       const mid = q.bid + (q.ask - q.bid) / 2;
       return q.contract_id.trim().length > 0 && q.quote_source === "nbbo" &&
@@ -117,6 +116,45 @@ function validHedge(c: StrategyCandidate, snap: TickerSnapshot, p: ExpirationPay
 }
 
 // Only display executable details for the exact, permitted candidate returned for this ticker.
+// Revalue single-expiry option legs independently of the cached summary and chart.
+// The desk rounds each displayed dollar result to cents and grid prices to 4 decimals.
+function validOptionPayoff(c: StrategyCandidate, p: ExpirationPayoff): boolean {
+  const anchor = c.legs.find(l => l.side === "short") ?? c.legs[0];
+  const long = c.legs.find(l => l.side === "long");
+  if (c.stock || c.shares_required || p.cost_basis != null || c.assignment_cash != null ||
+      c.term_iv_ratio != null || p.short_strike !== anchor.quote.strike || p.long_strike !== long?.quote.strike ||
+      !["standard", "conservative"].includes(c.variant) ||
+      c.candidate_id !== [c.ticker, c.kind, c.variant, p.expiry.replaceAll("-", "")].join("-") ||
+      ![p.breakeven, p.pnl_at_spot, p.x_min, p.x_max].every(Number.isFinite) ||
+      p.breakeven !== c.breakevens[0] || p.x_min < 0 || p.points.length > 1000 ||
+      p.points[0].spot !== p.x_min || p.points.at(-1)?.spot !== p.x_max) return false;
+  const sign = c.legs.map(l => l.side === "long" ? 1 : -1);
+  const strikes = c.legs.map(l => l.quote.strike);
+  const net = c.legs.reduce((v, l, i) => v - sign[i] * l.quote.mid, 0);
+  const size = c.multiplier * c.contracts;
+  const pnl = (s: number) => size * c.legs.reduce((v, l, i) =>
+    v + sign[i] * Math.max(0, (s - strikes[i]) * (l.right === "C" ? 1 : -1)), net);
+  const creditSpread = c.kind === "BULL_PUT_SPREAD" || c.kind === "BEAR_CALL_SPREAD";
+  const iron = strikes.length === 4;
+  const volatility = iron || c.kind === "LONG_STRADDLE" || c.kind === "LONG_STRANGLE";
+  if (c.legs.some(({quote: q, side}) => {
+    const mid = q.bid + (q.ask - q.bid) / 2;
+    const limit = (creditSpread || iron) && side === "long" ? .35 : .2;
+    return q.quote_source !== "nbbo" || q.strike <= 0 || q.bid <= 0 || q.ask < q.bid || q.mid <= 0 ||
+      Math.abs(mid - q.mid) > Math.max(.0000500001, mid * 1e-12) || (q.ask - q.bid) / mid > limit + 1e-12;
+  })) return false;
+  const unlimited = c.legs.reduce((n, l, i) => n + (l.right === "C" ? sign[i] : 0), 0) > 0;
+  const extrema = [0, ...strikes].map(pnl);
+  return (creditSpread || iron ? net > 0 : net < 0) && Math.abs(net - c.net_premium) <= .00005001 &&
+    Math.abs(pnl(p.spot) - p.pnl_at_spot) <= .005001 &&
+    Math.abs(-Math.min(...extrema) - p.max_loss) <= .005001 &&
+    (unlimited ? p.max_profit === null : p.max_profit != null && Math.abs(Math.max(...extrema) - p.max_profit) <= .005001) &&
+    c.breakevens.length === (volatility ? 2 : 1) &&
+    c.breakevens.every((x, i, xs) => x >= 0 && (!i || x > xs[i-1]) && Math.abs(pnl(x)) <= .00005001 * size) &&
+    [...strikes, ...c.breakevens].every(x => p.points.some(pt => Math.abs(pt.spot - x) <= .000051)) &&
+    p.points.every((pt, i) => (!i || pt.spot > p.points[i-1].spot) && Math.abs(pt.pnl - pnl(pt.spot)) <= .005001);
+}
+
 export function selectedCandidate(decision: TickerDecision, snapshot?: TickerSnapshot): StrategyCandidate | undefined {
   if (decision.action !== "OPEN" || !decision.candidate_id || snapshot?.mode !== "general" ||
       decision.ticker !== snapshot.ticker) return undefined;
@@ -134,8 +172,9 @@ export function selectedCandidate(decision: TickerDecision, snapshot?: TickerSna
       new Set(c.legs.map(l => l.quote.contract_id)).size !== c.legs.length) return;
   const term = c.kind === "CALENDAR" || c.kind === "DIAGONAL";
   const hedge = c.kind === "PROTECTIVE_PUT" || c.kind === "COLLAR";
-  if ((term || hedge) && (!Number.isFinite(snapshot.spot) || snapshot.spot <= 0 ||
-      snapshot.calendar?.ticker !== snapshot.ticker || !validAdvancedLegs(c, decision))) return;
+  const anchor = c.legs.find(l => l.side === "short") ?? c.legs[0];
+  if (decision.contract_id !== anchor.quote.contract_id || !Number.isFinite(snapshot.spot) || snapshot.spot <= 0 ||
+      snapshot.calendar?.ticker !== snapshot.ticker || ((term || hedge) && !validAdvancedLegs(c))) return;
   if (term) return validTerm(c, decision, snapshot) ? c : undefined;
   if (decision.term_curves || !p || p.kind !== c.kind || p.contracts !== c.contracts ||
       p.spot !== snapshot.spot ||
@@ -154,7 +193,7 @@ export function selectedCandidate(decision: TickerDecision, snapshot?: TickerSna
     LONG_CALL: "+C", LEAPS_CALL: "+C", LONG_PUT: "+P",
   };
   if (c.legs.map(l => (l.side === "long" ? "+" : "-") + l.right).join("") !== shape[c.kind as GeneralKind]) return;
-  if (hedge && !validHedge(c, snapshot, p)) return;
+  if (!(hedge ? validHedge(c, snapshot, p) : validOptionPayoff(c, p))) return;
   const k = c.legs.map(l => l.quote.strike);
   if (k.length === 4 && !(k[0] < k[1] && k[2] < k[3] &&
       (c.kind === "IRON_CONDOR" ? k[1] < snapshot.spot && snapshot.spot < k[2] : k[1] === k[2]))) return;

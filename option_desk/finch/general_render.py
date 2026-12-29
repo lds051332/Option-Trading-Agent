@@ -4,7 +4,6 @@ from math import isfinite
 
 from option_desk.finch.render import _quote_attribution
 from option_desk.general.desk import _Allocation, _KIND_ZH, _open_error, budget_risk
-from option_desk.general.hedge import HEDGES
 from option_desk.general.term_spreads import TERM
 from option_desk.payoff import expiration_payoff
 from option_desk.schemas import DeskAction, DeskRun, LegSide
@@ -16,13 +15,11 @@ def _usd(n):
 
 def _verified_chart(d, c, snap) -> bool:
     """Keep the report bound to the same contracts, dates and prices as the chart."""
-    if c.kind not in TERM + HEDGES:
-        return True
     anchor = next((l for l in c.legs if l.side == LegSide.SHORT), c.legs[0])
     if d.contract_id != anchor.quote.contract_id:
         return False
     curves = d.term_curves
-    if c.kind in HEDGES:
+    if c.kind not in TERM:
         return curves is None and d.payoff is not None and d.payoff == expiration_payoff(c, snap.spot)
     near, far = (leg.quote for leg in c.legs)
     if (d.payoff is not None or curves is None or curves.candidate_id != c.candidate_id
