@@ -3,14 +3,17 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from datetime import date
+from datetime import date, datetime, timezone
+import re
+
+import pandas as pd
 
 import yfinance as yf
 
-from option_desk.chain.screener import _row_quote, _with_retry
+from option_desk.chain.screener import _last_trade_at, _row_quote, _with_retry
 from option_desk.config import Settings
 from option_desk.general.profiles import MAX_WING_SPREAD_PCT, TemplateProfile
-from option_desk.schemas import ContractQuote
+from option_desk.schemas import ContractQuote, QuoteProvenance
 
 
 # yfinance stores the expiration -> epoch map on the Ticker object itself.
@@ -50,12 +53,27 @@ def pick_expiry(expiries: list[date], as_of: date, profile: TemplateProfile) -> 
     return min(eligible, key=lambda exp: (abs((exp - as_of).days - profile.target_dte), exp), default=None)
 
 
+def _nonstandard(row: pd.Series) -> bool:
+    size = row.get("contractSize")
+    multiplier = row.get("multiplier")
+    adjusted = row.get("adjusted")
+    if pd.notna(size) and str(size).upper() not in ("", "REGULAR", "STANDARD", "100"):
+        return True
+    if pd.notna(multiplier) and str(multiplier) not in ("100", "100.0"):
+        return True
+    if pd.notna(adjusted) and str(adjusted).lower() in ("true", "1", "1.0"):
+        return True
+    # An extra digit on the equity option root indicates an adjusted series.
+    return bool(re.search(r"\d\d{6}[CP]\d{8}$", str(row.get("contractSymbol", ""))))
+
+
 def load_both_sides(
     ticker: str, expiry: date, spot: float, as_of: date, settings: Settings,
 ) -> list[ContractQuote]:
     session = _screen_instruments.get()
     instrument = session[ticker] if session is not None and ticker in session else yf.Ticker(ticker)
     chain = instrument.option_chain(expiry.isoformat())
+    received = datetime.now(timezone.utc)
     wide = settings.model_copy(update={"max_spread_pct": MAX_WING_SPREAD_PCT})
     dte = (expiry - as_of).days
     quotes = []
@@ -63,7 +81,13 @@ def load_both_sides(
         if frame is None or frame.empty:
             continue
         for _, row in frame.iterrows():
+            if _nonstandard(row):
+                continue
             quote = _row_quote(ticker, expiry, dte, row, spot, wide, right=right, as_of=as_of)
             if quote is not None:
+                quote.provenance = QuoteProvenance(
+                    provider="Yahoo Finance (yfinance)", snapshot_received_at=received,
+                    last_trade_at=_last_trade_at(row.get("lastTradeDate")),
+                )
                 quotes.append(quote)
     return quotes

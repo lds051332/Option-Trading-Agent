@@ -75,7 +75,7 @@ def test_network_boundary_loads_each_needed_expiry_once_and_tolerates_bad_chain(
     chains = synthetic_chain(dtes=(35, 400)); calls = Counter(); ends = []
     monkeypatch.setattr(screen, 'fetch_spot', lambda _: 100)
     monkeypatch.setattr(screen, 'list_expiries', lambda _: list(chains))
-    monkeypatch.setattr(screen, 'fetch_closes', lambda _: [])
+    monkeypatch.setattr(screen, 'fetch_completed_closes', lambda _, now: ([], None))
     def load(_, exp, *args):
         calls[exp] += 1
         if (exp - DAY).days == 400:
@@ -113,7 +113,7 @@ def instrument_requests(monkeypatch):
 
     monkeypatch.setattr(chain.yf, 'Ticker', DirectoryCachingTicker)
     monkeypatch.setattr(screen, 'fetch_spot', lambda _: 100)
-    monkeypatch.setattr(screen, 'fetch_closes', lambda _: [])
+    monkeypatch.setattr(screen, 'fetch_completed_closes', lambda _, now: ([], None))
     return requests, expiries
 
 
@@ -132,10 +132,10 @@ def test_directory_reused_within_screen_only(instrument_requests):
 def test_screen_exception_releases_populated_directory(instrument_requests, monkeypatch):
     requests, expiries = instrument_requests
 
-    def fail(_):
+    def fail(_, now):
         raise RuntimeError('failed after listing expiries')
 
-    monkeypatch.setattr(screen, 'fetch_closes', fail)
+    monkeypatch.setattr(screen, 'fetch_completed_closes', fail)
     with pytest.raises(RuntimeError, match='failed after listing expiries'):
         screen.screen_general('XYZ', DAY, SETTINGS, VIEW, 1)
     chain.load_both_sides('XYZ', date.fromisoformat(expiries[0]), 100, DAY, SETTINGS)
@@ -148,3 +148,17 @@ def test_invalid_spot_or_count_rejected(spot, count):
     with pytest.raises(ValueError):
         screen.assemble_general_snapshot(ticker='XYZ', spot=spot, as_of=DAY, view=VIEW, quotes_by_expiry={},
                                          closes=[], calendar=calendar(), settings=SETTINGS, n_tickers=count)
+
+
+def test_stale_daily_closes(monkeypatch):
+    from option_desk.schemas import DailyCloseCoverage
+    from tests.phase2_general_vectors import RECEIVED_AT
+    coverage = DailyCloseCoverage(expected_session=DAY, last_session=DAY - timedelta(days=1))
+    monkeypatch.setattr(screen, "fetch_spot", lambda _: 100)
+    monkeypatch.setattr(screen, "list_expiries", lambda _: [DAY + timedelta(days=35)])
+    monkeypatch.setattr(screen, "load_both_sides", lambda *_: [])
+    clocks = []
+    monkeypatch.setattr(screen, "fetch_completed_closes", lambda _, now: (clocks.append(now) or [], coverage))
+    snap = screen.screen_general("XYZ", DAY, SETTINGS, VIEW, 1, RECEIVED_AT)
+    assert clocks == [RECEIVED_AT] and snap.daily_close_coverage == coverage
+    assert any(str(DAY) in line and str(coverage.last_session) in line for line in snap.notes)

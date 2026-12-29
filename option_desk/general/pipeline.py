@@ -8,6 +8,7 @@ from itertools import islice
 
 from option_desk.agents.llm import make_llm
 from option_desk.agents.structured import ModelCall
+from option_desk.calendar.sessions import NEW_YORK
 from option_desk.chain.market import fetch_market_regime
 from option_desk.config import Settings
 from option_desk.events.scout import classify_scout_hits, scout_queries
@@ -66,7 +67,17 @@ def _public_call(call: ModelCall | None, lang: str) -> dict | None:
     return data
 
 
-def iter_general_desk(tickers: list[str], as_of: date, settings: Settings) -> Iterator[StreamEvent]:
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def iter_general_desk(tickers: list[str], as_of: date | None, settings: Settings) -> Iterator[StreamEvent]:
+    started = _utc_now()
+    today = started.astimezone(NEW_YORK).date()
+    as_of = as_of or today
+    if as_of != today:
+        # Fixed date replays must not include later closes.
+        started = datetime.combine(as_of, datetime.min.time(), NEW_YORK).astimezone(timezone.utc)
     lang = settings.output_language
     view = settings.trade_view
     if view is None:
@@ -102,7 +113,7 @@ def iter_general_desk(tickers: list[str], as_of: date, settings: Settings) -> It
     for ticker in tickers:
         yield stream_event("screen_started", ticker=ticker, message=t(lang, "pipe_general_screen", ticker=ticker))
         try:
-            snap = screen_general(ticker, as_of, settings, view, len(tickers))
+            snap = screen_general(ticker, as_of, settings, view, len(tickers), started)
         except Exception:
             msg = t(lang, "pipe_general_screen_failed", ticker=ticker)
             warnings.append(msg)
@@ -157,7 +168,7 @@ def iter_general_desk(tickers: list[str], as_of: date, settings: Settings) -> It
         changes=decision_changes(traced.proposal, desk, fields=("action", "candidate_id")),
     )
     run = DeskRun(
-        as_of=as_of, fetched_at=snapshots[0].fetched_at if snapshots else datetime.now(timezone.utc),
+        as_of=as_of, fetched_at=started,
         cash=view.cash, snapshots=snapshots, events=events, desk=desk, warnings=warnings,
         llm_label=llm_label, language=lang, mode=DeskMode.GENERAL, view=view, shares=None, cost_basis=None,
         market=market,

@@ -4,7 +4,7 @@ from datetime import date, datetime, time, timezone
 from math import isfinite
 
 from option_desk.calendar.gates import evaluate_calendar
-from option_desk.chain.market import fetch_closes
+from option_desk.chain.market import fetch_completed_closes
 from option_desk.chain.quality import build_iv_context, build_trend_context
 from option_desk.chain.screener import fetch_spot
 from option_desk.config import Settings
@@ -66,7 +66,8 @@ def assemble_general_snapshot(
 
 
 @chain_session()
-def screen_general(ticker: str, as_of: date, settings: Settings, view: TradeView, n_tickers: int) -> TickerSnapshot:
+def screen_general(ticker: str, as_of: date, settings: Settings, view: TradeView, n_tickers: int,
+                   started: datetime | None = None) -> TickerSnapshot:
     fetched = datetime.now(timezone.utc)
     spot = fetch_spot(ticker)
     if not isfinite(spot) or spot <= 0:
@@ -75,7 +76,7 @@ def screen_general(ticker: str, as_of: date, settings: Settings, view: TradeView
         dates = list_expiries(ticker)
     except Exception:
         dates = []  # No expiries is not evidence for an OPEN; emit a snapshot with reasons.
-    closes = fetch_closes(ticker) if dates else []
+    closes, coverage = fetch_completed_closes(ticker, now=started or fetched) if dates else ([], None)
     cache: dict[date, list[ContractQuote]] = {}
 
     def load(exp: date | None) -> None:
@@ -98,4 +99,9 @@ def screen_general(ticker: str, as_of: date, settings: Settings, view: TradeView
     snapshot = assemble_general_snapshot(ticker=ticker, spot=spot, as_of=as_of, view=view,
                                          quotes_by_expiry=cache, closes=closes, calendar=calendar,
                                          settings=settings, n_tickers=n_tickers)
-    return snapshot.model_copy(update={"fetched_at": fetched})
+    if coverage and coverage.last_session != coverage.expected_session:
+        last = coverage.last_session or "—"
+        expected = coverage.expected_session
+        snapshot.notes.append(f"日线截至 {last}，预期 {expected}。" if settings.output_language == "zh" else
+                              f"Daily closes through {last}, expected {expected}.")
+    return snapshot.model_copy(update={"fetched_at": fetched, "daily_close_coverage": coverage})

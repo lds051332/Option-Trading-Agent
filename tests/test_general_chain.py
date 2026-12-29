@@ -66,3 +66,20 @@ def test_synthetic_chain_strike_grid_and_rights():
         assert (strikes[0], strikes[-1]) == (50.0, 150.0)
         assert all(b - a == step for a, b in zip(strikes, strikes[1:]))
         assert len({q.contract_id for q in quotes}) == len(strikes) * 2
+
+
+def test_provenance_and_adjustments(monkeypatch):
+    row = dict(strike=100, bid=2, ask=2.2, impliedVolatility=.4, openInterest=50,
+               lastTradeDate=pd.Timestamp("2026-12-01T18:50Z"))
+    frame = pd.DataFrame([row, dict(row, contractSize="MINI"), dict(row, multiplier=10),
+                          dict(row, adjusted=True), dict(row, contractSymbol="XYZ1270105C00100000")])
+    book = SimpleNamespace(calls=frame, puts=frame)
+    monkeypatch.setattr(chain.yf, "Ticker", lambda _: SimpleNamespace(option_chain=lambda _: book))
+    quotes = chain.load_both_sides("XYZ", START + timedelta(days=35), 100, START, Settings())
+    assert len(quotes) == 2
+    assert len({q.provenance.snapshot_received_at for q in quotes}) == 1
+    for q in quotes:
+        source = q.provenance
+        assert source.snapshot_received_at.utcoffset() == timedelta(0)
+        assert source.market_quote_at is None and "Yahoo" in source.provider
+        assert source.last_trade_at == row["lastTradeDate"]

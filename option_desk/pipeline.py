@@ -61,12 +61,12 @@ def iter_desk(
         lang = normalize_lang(settings.output_language)
         if lang != settings.output_language:
             settings = settings.model_copy(update={"output_language": lang})
-        as_of = as_of or date.today()
         if settings.desk_mode == "general":
             from option_desk.general.pipeline import iter_general_desk
 
             yield from iter_general_desk(tickers, as_of, settings)
             return
+        as_of = as_of or date.today()
 
         warnings: list[str] = []
         snapshots: list[TickerSnapshot] = []

@@ -76,7 +76,7 @@ def test_directional_timeline_and_result(offline, monkeypatch, lang):
     assert queries and all(str(AS_OF) in q and str(EXPIRY) in q for q in queries)
     assert by_type["run_started"].data["view"] == VIEW.model_dump(mode="json")
     assert by_type["run_started"].data["mode"] == "general"
-    assert screen_args == [("AMD", AS_OF, source, VIEW, 1)]
+    assert [args[:5] for args in screen_args] == [("AMD", AS_OF, source, VIEW, 1)]
     (names, as_of, scout_settings, llm, hits), = classify_args
     assert (names, as_of, llm) == (["AMD"], AS_OF, None)
     assert (scout_settings.min_dte, scout_settings.max_dte) == (21, 60)
@@ -289,3 +289,21 @@ def test_real_scout_uses_distinct_searches_and_classification_cache(offline, mon
             stream.close()
     assert len(queries) == len(set(queries)) == 2 * len(old)
     assert len(prompts) == 2 and "3-9 calendar days" in prompts[0] and "21-60 calendar days" in prompts[1]
+
+
+@pytest.mark.parametrize("start", ["2026-12-02T00:15:00+00:00", "2026-12-01T20:59:59+00:00"])
+def test_new_york_day_and_one_cutoff_across_tickers(start, offline, monkeypatch):
+    clock = datetime.fromisoformat(start)
+    seen = []
+    monkeypatch.setattr(pipeline, "_utc_now", lambda: clock)
+
+    def fail(symbol, day, settings, view, count, now):
+        seen.append((day, now))
+        raise ValueError()
+
+    monkeypatch.setattr(pipeline, "screen_general", fail)
+    stream = iter_desk(["ABC", "DEF"], settings=_settings())
+    assert next(stream).data["as_of"] == "2026-12-01"
+    monkeypatch.setattr(pipeline, "_utc_now", lambda: clock + timedelta(days=1))
+    list(stream)
+    assert seen == [(date(2026, 12, 1), clock)] * 2
