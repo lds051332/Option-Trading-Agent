@@ -1,5 +1,5 @@
 import type { MsgKey } from "./i18n";
-import type { GeneralKind, StrategyCandidate, TickerDecision, TickerSnapshot } from "./types";
+import type { ExpirationPayoff, GeneralKind, StrategyCandidate, TickerDecision, TickerSnapshot } from "./types";
 
 type Translate = (key: MsgKey) => string;
 const kinds: Record<GeneralKind, MsgKey> = {
@@ -38,10 +38,24 @@ function inStrikeBand(strike: number, spot: number, low: number, high: number): 
   return pct >= low - 1e-12 && pct <= high + 1e-12;
 }
 
+function validAdvancedLegs(c: StrategyCandidate, d: TickerDecision): boolean {
+  const anchor = c.legs.find(l => l.side === "short") ?? c.legs[0];
+  return d.contract_id === anchor.quote.contract_id && ["standard", "conservative"].includes(c.variant) &&
+    c.legs.every(({quote: q}) => {
+      const mid = q.bid + (q.ask - q.bid) / 2;
+      return q.contract_id.trim().length > 0 && q.quote_source === "nbbo" &&
+        (q.iv_source === "chain" || q.iv_source === "implied") && Number.isFinite(q.iv) && q.iv > 0 &&
+        Number.isFinite(q.delta) && q.delta >= 0 && q.delta <= 1 && q.strike > 0 &&
+        q.bid > 0 && q.ask >= q.bid && q.mid > 0 && Math.abs(mid - q.mid) <= Math.max(.0000500001, mid * 1e-12) &&
+        Number.isFinite(q.spread_pct) && q.spread_pct >= 0 && q.spread_pct <= .2 &&
+        (q.ask - q.bid) / mid <= .2 + 1e-12;
+    });
+}
+
 function validTerm(c: StrategyCandidate, d: TickerDecision, snap: TickerSnapshot): boolean {
   const curves = d.term_curves;
   if (d.payoff || !curves || curves.candidate_id !== c.candidate_id || curves.kind !== c.kind ||
-      curves.spot !== snap.spot || curves.contracts !== c.contracts || c.legs.length !== 2 || c.stock || c.hedge ||
+      curves.spot !== snap.spot || !!c.shares_required || curves.contracts !== c.contracts || c.legs.length !== 2 || c.stock || c.hedge ||
       c.legs[0].side !== "short" || c.legs[1].side !== "long" || c.legs[0].right !== c.legs[1].right ||
       c.max_profit !== null || c.pop != null || c.breakevens.length || !Number.isFinite(c.term_iv_ratio) ||
       !(c.term_iv_ratio! > 0) || !(c.net_premium < 0)) return false;
@@ -56,23 +70,38 @@ function validTerm(c: StrategyCandidate, d: TickerDecision, snap: TickerSnapshot
       (near.right === "C" ? near.strike < far.strike : near.strike > far.strike) ||
       Math.abs(c.net_premium - (near.mid - far.mid)) > 1e-7 ||
       Math.abs(c.max_loss! - Math.ceil(-c.net_premium * size * 100 - 1e-7) / 100) > 1e-6 ||
-      !Number.isFinite(c.assignment_cash) || Math.abs(c.assignment_cash! - reserve) >= .01 ||
+      !Number.isFinite(c.assignment_cash) || Math.abs(c.assignment_cash! - Math.ceil(reserve * 100 - 1e-7) / 100) > 1e-6 ||
       Math.abs(c.capital_required - Math.ceil((reserve + (far.ask - near.bid) * size) * 100 - 1e-7) / 100) > 1e-6 ||
       curves.today?.date !== snap.as_of || curves.front?.date !== near.expiry || curves.far_expiry !== far.expiry ||
       curves.today.points?.length !== curves.front.points?.length) return false;
   return [curves.today, curves.front].every(series =>
     Array.isArray(series.points) && series.points.length >= 2 && series.points.length <= 1000 &&
     series.points.every((p,i) => Number.isFinite(p?.spot) && Number.isFinite(p?.pnl) &&
-      p.spot === curves.today.points[i].spot && (!i || p.spot > series.points[i-1].spot)) &&
-    series.points.some(p => p.spot === snap.spot) && Array.isArray(series.breakevens) &&
-    series.breakevens.every(root => series.points.some(p => p.spot === root && p.pnl === 0)));
+      p.spot >= 0 && p.spot === curves.today.points[i].spot &&
+      (!i || (p.spot > series.points[i-1].spot && p.pnl * series.points[i-1].pnl >= 0))) &&
+    [snap.spot, near.strike, far.strike].every(x => series.points.some(p => p.spot === x)) &&
+    Array.isArray(series.breakevens) && series.breakevens.every((root, i, roots) =>
+      (!i || root > roots[i-1]) && series.points.some(p => p.spot === root && p.pnl === 0)));
 }
 
-function validHedge(c: StrategyCandidate, snap: TickerSnapshot): boolean {
+function validHedge(c: StrategyCandidate, snap: TickerSnapshot, p: ExpirationPayoff): boolean {
   const shares = c.contracts * c.multiplier, h = c.hedge;
   if (!h || c.shares_required !== shares || snap.shares !== shares || snap.cost_basis !== h.cost_basis ||
       !Number.isFinite(h.cost_basis) || h.cost_basis <= 0 || c.stock?.cost_basis !== snap.spot) return false;
   const [put, call] = c.legs.map(l => l.quote);
+  if (c.term_iv_ratio != null || c.assignment_cash != null || put.dte < 21 || put.dte > 60 ||
+      c.candidate_id !== [c.ticker,c.kind,c.variant,put.expiry.replaceAll("-", "")].join("-")) return false;
+  // Rebuild the stock plus option payoff from the strikes. P/L uses spot as
+  // its starting value, while the separate floor and cap use stock cost.
+  const pnl = (s: number) =>
+    (Math.min(call?.strike ?? Infinity, Math.max(s, put.strike)) - snap.spot + c.net_premium) * shares;
+  if (![p.x_min, p.x_max, p.pnl_at_spot, p.breakeven].every(Number.isFinite) ||
+      Math.abs(p.pnl_at_spot - pnl(snap.spot)) > .005001 || c.breakevens.length !== 1 ||
+      c.breakevens[0] !== p.breakeven || Math.abs(p.breakeven - (snap.spot - c.net_premium)) > .00005001 ||
+      p.points[0].spot !== p.x_min || p.points[p.points.length - 1].spot !== p.x_max ||
+      ![snap.spot, p.breakeven, ...c.legs.map(l => l.quote.strike)].every(x =>
+        p.points.some(pt => Math.abs(pt.spot - x) <= .000051)) ||
+      p.points.some((pt,i) => Math.abs(pt.pnl - pnl(pt.spot)) > .005001 || (i && pt.spot < p.points[i-1].spot))) return false;
   const natural = Math.max(0, put.ask - (call?.bid ?? 0));
   const expected = (strike: number, basis: number) => (strike - basis + c.net_premium) * shares;
   return validBudgetRisk(c, (snap.spot - put.strike + put.ask - (call?.bid ?? 0)) * shares) &&
@@ -103,8 +132,11 @@ export function selectedCandidate(decision: TickerDecision, snapshot?: TickerSna
         ![l.quote.bid, l.quote.ask, l.quote.mid, l.quote.strike].every(Number.isFinite) ||
         Date.parse(l.quote.expiry) - Date.parse(snapshot.as_of) !== l.quote.dte * 86400000) ||
       new Set(c.legs.map(l => l.quote.contract_id)).size !== c.legs.length) return;
-  if (c.kind === "CALENDAR" || c.kind === "DIAGONAL") return validTerm(c, decision, snapshot) ? c : undefined;
+  const term = c.kind === "CALENDAR" || c.kind === "DIAGONAL";
   const hedge = c.kind === "PROTECTIVE_PUT" || c.kind === "COLLAR";
+  if ((term || hedge) && (!Number.isFinite(snapshot.spot) || snapshot.spot <= 0 ||
+      snapshot.calendar?.ticker !== snapshot.ticker || !validAdvancedLegs(c, decision))) return;
+  if (term) return validTerm(c, decision, snapshot) ? c : undefined;
   if (decision.term_curves || !p || p.kind !== c.kind || p.contracts !== c.contracts ||
       p.spot !== snapshot.spot ||
       !p.expiry || Date.parse(p.expiry) - Date.parse(snapshot.as_of) !== p.dte * 86400000 ||
@@ -122,7 +154,7 @@ export function selectedCandidate(decision: TickerDecision, snapshot?: TickerSna
     LONG_CALL: "+C", LEAPS_CALL: "+C", LONG_PUT: "+P",
   };
   if (c.legs.map(l => (l.side === "long" ? "+" : "-") + l.right).join("") !== shape[c.kind as GeneralKind]) return;
-  if (hedge && !validHedge(c, snapshot)) return;
+  if (hedge && !validHedge(c, snapshot, p)) return;
   const k = c.legs.map(l => l.quote.strike);
   if (k.length === 4 && !(k[0] < k[1] && k[2] < k[3] &&
       (c.kind === "IRON_CONDOR" ? k[1] < snapshot.spot && snapshot.spot < k[2] : k[1] === k[2]))) return;

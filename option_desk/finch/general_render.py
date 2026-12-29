@@ -1,13 +1,47 @@
 """Text report for the exact final combinations approved by the shared desk."""
 from decimal import Decimal
+from math import isfinite
 
 from option_desk.finch.render import _quote_attribution
 from option_desk.general.desk import _Allocation, _KIND_ZH, _open_error, budget_risk
+from option_desk.general.hedge import HEDGES
+from option_desk.general.term_spreads import TERM
+from option_desk.payoff import expiration_payoff
 from option_desk.schemas import DeskAction, DeskRun, LegSide
 
 
 def _usd(n):
     return f"${n:,.2f}"
+
+
+def _verified_chart(d, c, snap) -> bool:
+    """Keep the report bound to the same contracts, dates and prices as the chart."""
+    if c.kind not in TERM + HEDGES:
+        return True
+    anchor = next((l for l in c.legs if l.side == LegSide.SHORT), c.legs[0])
+    if d.contract_id != anchor.quote.contract_id:
+        return False
+    curves = d.term_curves
+    if c.kind in HEDGES:
+        return curves is None and d.payoff is not None and d.payoff == expiration_payoff(c, snap.spot)
+    near, far = (leg.quote for leg in c.legs)
+    if (d.payoff is not None or curves is None or curves.candidate_id != c.candidate_id
+            or curves.kind != c.kind or curves.spot != snap.spot or curves.contracts != c.contracts
+            or curves.today.date != snap.as_of or curves.front.date != near.expiry or curves.far_expiry != far.expiry):
+        return False
+    grid = [p.spot for p in curves.today.points]
+    if (not 2 <= len(grid) <= 1000 or grid != sorted(set(grid)) or grid[0] < 0
+            or grid != [p.spot for p in curves.front.points]
+            or not {snap.spot, near.strike, far.strike}.issubset(grid)):
+        return False
+    for curve in (curves.today, curves.front):
+        if any(not isfinite(p.spot) or not isfinite(p.pnl) for p in curve.points):
+            return False
+        zeros = {p.spot for p in curve.points if p.pnl == 0}
+        if (curve.breakevens != sorted(set(curve.breakevens)) or not zeros.issuperset(curve.breakevens)
+                or any(a.pnl * b.pnl < 0 for a, b in zip(curve.points, curve.points[1:]))):
+            return False
+    return True
 
 
 def render_general_run(run: DeskRun) -> str:
@@ -38,8 +72,9 @@ def render_general_run(run: DeskRun) -> str:
             continue
         snaps = [s for s in run.snapshots if s.ticker == d.ticker]
         matches = [c for s in snaps for c in s.candidates if c.candidate_id == d.candidate_id and c.ticker == d.ticker]
-        if len(snaps) != 1 or len(matches) != 1 or _open_error(
-                snaps[0], matches[0], run.events, view, remaining, run.language):
+        if (len(snaps) != 1 or len(matches) != 1 or snaps[0].as_of != run.as_of
+                or _open_error(snaps[0], matches[0], run.events, view, remaining, run.language)
+                or not _verified_chart(d, matches[0], snaps[0])):
             lines.append(f"{d.ticker} · SKIP · " + tr("Unverified combination.", "无法核实组合。"))
             continue
         c = matches[0]
@@ -63,11 +98,9 @@ def render_general_run(run: DeskRun) -> str:
             best = tr("model-dependent", "取决于估值情景")
             lines.append(f"{tr('Near/far IV', '近远月 IV 比')} {c.term_iv_ratio:.3f} · "
                          f"{tr('Exercise cash', '行权预留')} {_usd(c.assignment_cash)}")
-            curves = d.term_curves
-            if curves and curves.candidate_id == c.candidate_id and curves.contracts == c.contracts:
-                for curve in (curves.today, curves.front):
-                    roots = " / ".join(f"${root:.4f}" for root in curve.breakevens) or "—"
-                    lines.append(f"{curve.date} · {tr('Model breakevens in chart', '图内模型平衡价')} {roots}")
+            for curve in (d.term_curves.today, d.term_curves.front):
+                roots = " / ".join(f"${root:.4f}" for root in curve.breakevens) or "—"
+                lines.append(f"{curve.date} · {tr('Model breakevens in chart', '图内模型平衡价')} {roots}")
         if c.hedge:
             cap = _usd(c.hedge.cap_pnl) if c.hedge.cap_pnl is not None else tr("unbounded", "无上限")
             lines.append(f"{c.shares_required} {tr('shares', '股')} · {tr('cost/share', '每股成本')} "

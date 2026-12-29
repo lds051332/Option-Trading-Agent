@@ -88,3 +88,25 @@ def test_diagonal_can_complete_other_fields_before_direction(turns, expected):
     view = parse_turn(turns[-1], draft).request()["view"]
     assert view["requested_kind"] == "DIAGONAL" and view["direction"] == expected
     assert view["cash"] == 50000 and view["risk_budget"] == 2000
+
+
+@pytest.mark.parametrize("direction,kind", CASES)
+def test_report_rejects_stale_or_conflicting_charts(direction, kind):
+    view, settings, snap, *_ = setup_case(direction, kind)
+    result = trace_general_desk([snap], [], view, settings, None).output
+    run = DeskRun(as_of=AS_OF, fetched_at=RECEIVED_AT, cash=view.cash, view=view, snapshots=[snap],
+                  desk=result, events=[], mode="general", language="en")
+    assert "OPEN" in render_general_run(run)
+    changes = [lambda d: setattr(d, "contract_id", "other-contract")]
+    if direction == "hedge":
+        changes += [lambda d: setattr(d.payoff, "pnl_at_spot", 12345),
+                    lambda d: setattr(d.payoff.points[0], "pnl", 12345)]
+    else:
+        changes += [lambda d: setattr(d.term_curves.front, "date", AS_OF),
+                    lambda d: setattr(d.term_curves, "spot", 101),
+                    lambda d: d.term_curves.today.breakevens.append(12345)]
+    for change in changes:
+        broken = run.model_copy(deep=True)
+        change(broken.desk.decisions[0])
+        text = render_general_run(broken)
+        assert "SKIP" in text and "OPEN" not in text and "12345" not in text

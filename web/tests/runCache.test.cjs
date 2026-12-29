@@ -173,21 +173,25 @@ test('Time spread cache checks both expiries, common grid, risk and exercise res
   const steps = completed('NVDA', 'general');
   const id = 'NVDA-CALENDAR-standard-near-far';
   const leg = (side, contract_id, expiry, dte, mid) => ({ side, ratio: 1, right: 'C', quote: {
-    ticker: 'NVDA', right: 'C', contract_id, strike: 100, expiry, dte, mid, bid: mid-.05, ask: mid+.05 } });
+    ticker: 'NVDA', right: 'C', contract_id, strike: 100, expiry, dte, mid, bid: mid-.05, ask: mid+.05,
+    iv:.4, iv_source:'chain', quote_source:'nbbo', delta:.5, spread_pct:.1/mid } });
   const c = { candidate_id: id, ticker:'NVDA', kind:'CALENDAR', variant:'standard', contracts:1, multiplier:100,
     net_premium:-2, capital_required:10210, assignment_cash:10000, risk_required:210, max_loss:200, max_profit:null,
     term_iv_ratio:1.1, breakevens:[], legs:[leg('short','near','2027-01-05',35,3),leg('long','far','2027-03-01',90,5)] };
-  const curve = date => ({ date, points:[{spot:85,pnl:-100},{spot:100,pnl:50},{spot:115,pnl:-90}], breakevens:[] });
+  const curve = date => ({ date, points:[{spot:85,pnl:-100},{spot:95,pnl:0},{spot:100,pnl:50},{spot:105,pnl:0},{spot:115,pnl:-90}], breakevens:[95,105] });
   const term = {kind:c.kind,candidate_id:id,contracts:1,spot:100,far_expiry:'2027-03-01',
     today:curve('2026-12-01'),front:curve('2027-01-05')};
   steps[0].snapshot.candidates.push(c);
-  Object.assign(steps[1].desk.decisions[0], {action:'OPEN',candidate_id:id,term_curves:term});
+  Object.assign(steps[1].desk.decisions[0], {action:'OPEN',candidate_id:id,contract_id:'near',term_curves:term});
   const data = {...oldGeneral, steps, direction:'neutral', requestedKind:'CALENDAR', targetPrice:undefined};
   seed(generalKey, data);
   assert.ok(cache.loadGeneralCachedRun('en'));
   for (const mutate of [
     (r, c, t) => t.front.date = t.far_expiry, (r,c,t) => t.today.points[0].spot = 50,
     (r,c,t) => t.front.breakevens = [101], (r,c,t) => t.contracts = 2,
+    (r,c) => c.legs[0].quote.ask = .01, (r,c) => c.legs[1].quote.iv = 0,
+    (r,c) => c.legs[1].quote.quote_source = 'last', r => r.steps[1].desk.decisions[0].contract_id = 'far',
+    (r,c,t) => t.front.breakevens.push(95), (r,c,t) => t.front.points[1].pnl = 10000,
     r => r.riskBudget = 209.99, (r,c) => c.risk_required = 200, (r,c) => delete c.risk_required,
     (r,c) => c.assignment_cash = 1, (r,c) => c.max_loss = 1, r => r.cash = 10000,
     r => r.direction = 'bullish', r => delete r.requestedKind,
@@ -207,6 +211,39 @@ test('Hedge cache cannot silently change a position or mismatch shares and cost'
   for (const holdings of [undefined, {AMD:{shares:100,cost_basis:90}}, {NVDA:{shares:150,cost_basis:90}},
                           {NVDA:{shares:100,cost_basis:-1}}]) {
     seed(generalKey, {...data,holdings});
+    assert.equal(cache.loadGeneralCachedRun('en'), null);
+  }
+});
+
+
+test('Stock protection cache checks every payoff point, including the cost and spot anchors', () => {
+  const steps = completed('NVDA', 'general');
+  const id = 'NVDA-PROTECTIVE_PUT-standard-20270105';
+  const q = {ticker:'NVDA', right:'P', contract_id:'NVDA-P95', expiry:'2027-01-05', dte:35, strike:95,
+    bid:1.95, ask:2.05, mid:2, iv:.4, iv_source:'chain', quote_source:'nbbo', delta:.35, spread_pct:.05};
+  const c = {candidate_id:id, ticker:'NVDA', kind:'PROTECTIVE_PUT', variant:'standard', contracts:1,
+    multiplier:100, shares_required:100, stock:{cost_basis:100}, hedge:{cost_basis:90,floor_pnl:300,cap_pnl:null},
+    net_premium:-2, risk_required:705, capital_required:205, max_loss:700, max_profit:null, breakevens:[102],
+    legs:[{side:'long',right:'P',ratio:1,quote:q}]};
+  const p = {kind:c.kind, contracts:1, expiry:q.expiry, dte:35, spot:100, cost_basis:100, credit_per_share:-2,
+    max_loss:700, loss_limited:true, max_profit:null, max_profit_unbounded:true, breakevens:[102], breakeven:102,
+    x_min:90, x_max:105, pnl_at_spot:-200, points:[{spot:90,pnl:-700},{spot:95,pnl:-700},
+      {spot:100,pnl:-200},{spot:102,pnl:0},{spot:105,pnl:300}]};
+  Object.assign(steps[0].snapshot, {shares:100,cost_basis:90,candidates:[c]});
+  Object.assign(steps[1].desk.decisions[0], {action:'OPEN',candidate_id:id,contract_id:q.contract_id,payoff:p});
+  const data = {...oldGeneral, steps, direction:'hedge', targetPrice:undefined,
+    requestedKind:'PROTECTIVE_PUT', holdings:{NVDA:{shares:100,cost_basis:90}}};
+  seed(generalKey, data);
+  assert.ok(cache.loadGeneralCachedRun('en'));
+  for (const mutate of [
+    (p,c) => p.points[0].pnl = 9000, (p,c) => p.pnl_at_spot = 200, (p,c) => p.points.splice(1,1),
+    (p,c) => c.risk_required = 700, (p,c) => c.legs[0].quote.iv_source = 'floored',
+    (p,c) => c.hedge.floor_pnl = -700, (p,c) => c.legs[0].quote.bid = 4,
+    (p,c) => p.breakevens = c.breakevens = [75],
+  ]) {
+    const row = structuredClone(data);
+    mutate(row.steps[1].desk.decisions[0].payoff, row.steps[0].snapshot.candidates[0]);
+    seed(generalKey, row);
     assert.equal(cache.loadGeneralCachedRun('en'), null);
   }
 });

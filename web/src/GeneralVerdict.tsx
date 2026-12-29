@@ -39,8 +39,8 @@ export function GeneralVerdict({ desk, snapshots }: { desk: DeskOutput; snapshot
       const c = selectedCandidate(d, snapshots.find(s => s.ticker === d.ticker));
       return <article key={d.ticker} className="mt-4 min-w-0 border-t border-[var(--hairline)] pt-4">
         <div className="flex items-start justify-between gap-3"><h3 className="text-lg">{d.ticker}{c && ` · ${generalKind(c.kind, t)}`}</h3>
-          <span className={`stamp shrink-0 ${d.action === 'OPEN' ? 'stamp-open' : 'stamp-skip'}`}>{d.action}</span></div>
-        <p className="mt-2 text-sm">{d.why}</p>
+          <span className={`stamp shrink-0 ${c ? 'stamp-open' : 'stamp-skip'}`}>{c ? "OPEN" : "SKIP"}</span></div>
+        {(c || d.action === "SKIP") && <p className="mt-2 text-sm">{d.why}</p>}
         {c ? <><p className="mt-2 break-all text-xs text-[var(--mute)]">{t("general.ruleId")}: {c.candidate_id} · {t(`general.${c.variant}`)}</p>
           <LegTable candidate={c} /><Metrics c={c} />
           {d.term_curves && <TermChart curves={d.term_curves} key={c.candidate_id} />}
