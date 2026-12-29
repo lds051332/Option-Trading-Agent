@@ -39,6 +39,8 @@ from option_desk.positions.evaluate import (
     RuleSettings,
     evaluate_positions,
 )
+from option_desk.positions.group_quotes import evaluate_groups
+from option_desk.positions.groups import Group
 from option_desk.positions.market import is_us_equity_rth
 from option_desk.positions.roll import collect_roll_candidates
 from option_desk.schemas import ContractQuote, TradeView
@@ -79,6 +81,7 @@ class RunBody(BaseModel):
 
 class PositionEvaluateItem(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
+    legs: None = None
 
     id: str
     ticker: str
@@ -100,12 +103,19 @@ class PositionRuleBody(BaseModel):
 
 
 class EvaluateBody(BaseModel):
-    positions: list[PositionEvaluateItem]
+    positions: list[PositionEvaluateItem | Group]
     settings: PositionRuleBody = Field(default_factory=PositionRuleBody)
 
 
 class RollBody(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+    strategy: Literal["CSP", "COVERED_CALL"] | None = None
+
+    @model_validator(mode="after")
+    def wheel_only(self):
+        if self.strategy and (self.strategy == "CSP") != (self.option_type == "PUT"):
+            raise ValueError("Inconsistent Wheel strategy")
+        return self
 
     ticker: str
     option_type: Literal["PUT", "CALL"] = Field(alias="optionType")
@@ -441,8 +451,15 @@ def create_app() -> FastAPI:
                 "fetchedAt": fetched_at.isoformat(),
                 "marketOpen": market_open,
             }
+        groups = [item for item in body.positions if isinstance(item, Group)]
+        if groups and not get_settings().general_enabled:
+            raise HTTPException(404, t(lang, "web_general_disabled"))
+        if len({item.id for item in body.positions}) != len(body.positions):
+            raise HTTPException(422, "Duplicate position ID")
         parsed: list[PositionInput] = []
         for item in body.positions:
+            if isinstance(item, Group):
+                continue
             ticker = _one_ticker(item.ticker, lang)
             parsed.append(
                 PositionInput(
@@ -462,9 +479,13 @@ def create_app() -> FastAPI:
             near_expiry_dte=body.settings.near_expiry_dte,
             near_expiry_profit_target=body.settings.near_expiry_profit_target,
         )
-        results = evaluate_positions(parsed, rules=rules, now=fetched_at)
+        results = evaluate_positions(parsed, rules=rules, now=fetched_at) if parsed else []
+        by_id = {item.position_id: _evaluation_payload(item) for item in results}
+        if groups:
+            grouped = evaluate_groups(groups, now=fetched_at, rules=rules, settings=get_settings())
+            by_id.update({item["positionId"]: item for item in grouped})
         return {
-            "evaluations": [_evaluation_payload(item) for item in results],
+            "evaluations": [by_id[item.id] for item in body.positions],
             "fetchedAt": fetched_at.isoformat(),
             "marketOpen": market_open,
         }

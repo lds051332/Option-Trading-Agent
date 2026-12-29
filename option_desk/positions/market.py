@@ -1,13 +1,12 @@
 from __future__ import annotations
 
-from datetime import datetime, time
-from zoneinfo import ZoneInfo
+from datetime import datetime
 
-NY = ZoneInfo("America/New_York")
+from option_desk.calendar.sessions import NEW_YORK as NY, _equity_schedule
 
 
 def is_us_equity_rth(now: datetime | None = None) -> bool:
     current = now.astimezone(NY) if now is not None else datetime.now(NY)
-    if current.weekday() >= 5:
-        return False
-    return time(9, 30) <= current.time() < time(16, 0)
+    calendar, sessions = _equity_schedule(current.year)
+    day = current.date()
+    return day in sessions and calendar.session_open(day) <= current < calendar.session_close(day)
