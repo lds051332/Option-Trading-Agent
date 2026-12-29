@@ -9,6 +9,11 @@ from option_desk.schemas import CalendarGate, IvRegime, TradeView, StrategyKind,
 
 _K = StrategyKind
 _PREFERENCES = {
+    ViewDirection.HEDGE: {
+        IvRegime.LOW: (_K.PROTECTIVE_PUT,),
+        IvRegime.NORMAL: (_K.COLLAR,),
+        IvRegime.HIGH: (_K.COLLAR,),
+    },
     ViewDirection.BULLISH: {
         IvRegime.LOW: (_K.LONG_CALL, _K.BULL_CALL_SPREAD, _K.LEAPS_CALL),
         IvRegime.NORMAL: (_K.BULL_CALL_SPREAD, _K.BULL_PUT_SPREAD, _K.LEAPS_CALL),
@@ -34,6 +39,10 @@ _PREFERENCES = {
 
 def eligible_kinds(direction: ViewDirection, regime: IvRegime,
                    requested_kind: StrategyKind | None = None) -> tuple[StrategyKind, ...]:
+    if requested_kind == _K.CALENDAR and direction == ViewDirection.NEUTRAL:
+        return (_K.CALENDAR,)
+    if requested_kind == _K.DIAGONAL and direction in (ViewDirection.BULLISH, ViewDirection.BEARISH):
+        return (_K.DIAGONAL,)
     bucket = IvRegime.HIGH if regime == IvRegime.RICH else regime
     if bucket == IvRegime.UNKNOWN and not is_two_sided(direction):
         bucket = IvRegime.NORMAL
@@ -42,9 +51,11 @@ def eligible_kinds(direction: ViewDirection, regime: IvRegime,
 
 
 def exclusion_reason(view: TradeView, regime: IvRegime, lang: str) -> str:
+    if eligible_kinds(view.direction, regime, view.requested_kind):
+        return ""
     if not eligible_kinds(view.direction, regime):
         if view.direction == ViewDirection.NEUTRAL:
-            return _L(lang, "Low IV does not support selling volatility.", "低 IV 不卖波动，暂不支持日历价差。")
+            return _L(lang, "Low IV does not support selling volatility.", "低 IV 不卖波动，可单独选择日历价差。")
         return _L(lang, "High IV makes buying volatility too expensive.", "IV 偏高，买波动成本过高。")
     if view.requested_kind and not eligible_kinds(view.direction, regime, view.requested_kind):
         name = view.requested_kind.value
@@ -71,6 +82,10 @@ def candidate_gate(
                                f"持有期覆盖 {n} 个已知财报日，后续可能公布更多。"))
         return blocked, warnings, False
 
+    if family == "term":
+        from option_desk.general.term_spreads import term_gate
+        blocked, warnings = term_gate(calendar, as_of, expiry, lang)
+        earnings = []  # Already checked with the verified window.
     if family in ("iron", "long_vol"):
         window = known_window(calendar, as_of)
         if require_earnings and not covers_event(calendar, as_of, expiry):

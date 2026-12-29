@@ -5,7 +5,7 @@ from typing import Literal
 
 from option_desk.schemas import OptionRight, StrategyKind, Variant, ViewDirection
 
-Family = Literal["credit", "debit", "long", "iron", "long_vol"]
+Family = Literal["credit", "debit", "long", "iron", "long_vol", "term", "hedge"]
 
 
 @dataclass(frozen=True)
@@ -60,7 +60,7 @@ MAX_GENERAL_TICKERS = 3
 @dataclass(frozen=True)
 class TwoSidedProfile:
     kind: StrategyKind
-    family: Literal["iron", "long_vol"]
+    family: Literal["iron", "long_vol", "term", "hedge"]
     direction: ViewDirection
     min_dte: int = 21
     max_dte: int = 60
@@ -86,11 +86,15 @@ def is_two_sided(direction: ViewDirection) -> bool:
 
 
 def family_of(kind: StrategyKind) -> Family:
+    if kind in (_K.CALENDAR, _K.DIAGONAL):
+        return "term"
+    if kind in (_K.PROTECTIVE_PUT, _K.COLLAR):
+        return "hedge"
     return PROFILES[kind].family
 
 
 def is_short_premium(kind: StrategyKind) -> bool:
-    return family_of(kind) in ("credit", "iron")
+    return family_of(kind) in ("credit", "iron", "term")
 
 
 def is_spread(kind: StrategyKind) -> bool:

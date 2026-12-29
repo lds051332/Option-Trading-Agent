@@ -1,0 +1,97 @@
+from collections import Counter
+from datetime import timedelta
+
+import pytest
+
+from option_desk.config import Settings
+from option_desk.general import desk, pipeline, screen
+from option_desk.general.earnings import calendar_evidence
+from option_desk.general.validation import GeneralInputError, validate_general_request
+from option_desk.schemas import DeskRun, ScoutedEvent, StrategyKind as K
+from tests.general_fixtures import synthetic_chain
+from tests.phase2_general_vectors import AS_OF, CLOSES
+
+CASES = [("neutral", "CALENDAR"), ("bullish", "DIAGONAL"), ("bearish", "DIAGONAL"),
+         ("hedge", "PROTECTIVE_PUT"), ("hedge", "COLLAR")]
+
+
+def setup_case(direction, kind, *, ticker="XYZ", cash=50000, risk_budget=4000, lang="en"):
+    holdings = {ticker: {"shares": 200, "cost_basis": 118}} if direction == "hedge" else {}
+    _, view = validate_general_request(tickers=[ticker], direction=direction, requested_kind=kind, holdings=holdings,
+                                       cash=cash, risk_budget=risk_budget)
+    settings = Settings(_env_file=None, output_language=lang, desk_mode="general", trade_view=view)
+    closes = CLOSES["low" if kind == "PROTECTIVE_PUT" else "normal"]
+    chains = synthetic_chain(dtes=(35, 90), ticker=ticker)
+    gate = calendar_evidence(ticker, AS_OF, [], [], {})
+    snap = screen.assemble_general_snapshot(ticker=ticker, spot=100, as_of=AS_OF, view=view,
+        quotes_by_expiry=chains, closes=closes, calendar=gate, settings=settings, n_tickers=1)
+    return view, settings, snap, chains, closes
+
+
+@pytest.mark.parametrize("direction,kind", CASES)
+def test_phase3_offline_pipeline(monkeypatch, direction, kind):
+    view, settings, snap, chains, closes = setup_case(direction, kind)
+    requests = Counter()
+    def fetch(ticker, d, *args):
+        requests[d] += 1
+        return chains[d]
+    monkeypatch.setattr(screen, "fetch_spot", lambda _: 100)
+    monkeypatch.setattr(screen, "list_expiries", lambda _: list(chains))
+    monkeypatch.setattr(screen, "fetch_completed_closes", lambda *a, **k: (closes, None))
+    monkeypatch.setattr(screen, "fetch_evidence", lambda *_: snap.calendar)
+    monkeypatch.setattr(screen, "load_both_sides", fetch)
+    monkeypatch.setattr(pipeline, "make_llm", lambda *_: None)
+    monkeypatch.setattr(pipeline, "fetch_market_regime", lambda *_: None)
+    monkeypatch.setattr(pipeline, "search_web", lambda *a, **k: [])
+    monkeypatch.setattr(pipeline, "classify_scout_hits", lambda *_: ([], [], None))
+    result = list(pipeline.iter_general_desk(["XYZ"], AS_OF, settings))[-1]
+    run = DeskRun.model_validate(result.data["run"])
+    d, = run.desk.decisions
+    assert d.action == "OPEN" and d.candidate_id == snap.candidates[0].candidate_id
+    assert all(c.kind == kind and c.strategy_score for c in run.snapshots[0].candidates)
+    assert desk.eligible_expiries(snap, view) == [AS_OF + timedelta(days=35)]
+    assert DeskRun.model_validate_json(run.model_dump_json()) == run
+    if direction != "hedge":
+        assert d.payoff is None and d.term_curves.candidate_id == d.candidate_id
+        assert "Close before" in d.why and "reserve" in d.why
+        assert requests == Counter({exp: 1 for exp in chains})
+        assert "model-dependent" in desk.general_prompt([snap], [], view)
+    else:
+        assert d.payoff is not None and not d.term_curves and d.payoff.cost_basis == 100
+        assert d.payoff.max_loss == snap.candidates[0].max_loss
+        assert list(requests.values()) == [1] and "Floor vs. cost" in d.why
+
+
+@pytest.mark.parametrize("direction,kind", CASES)
+def test_model_cannot_bypass_check_or_invent_numbers(direction, kind):
+    view, _, snap, _, _ = setup_case(direction, kind)
+    proposal = desk.heuristic_general_desk([snap], [], view)
+    proposal.used_llm = True
+    d = proposal.decisions[0]
+    d.why = "fictional 9999"
+    def stamp(events=None):
+        return desk.enforce_general_rules(proposal, [snap], events or [], view).decisions[0]
+    assert stamp().action == "OPEN" and "9999" not in stamp().why
+    for action in ("skip", "spread_only"):
+        event = ScoutedEvent(title="test", action=action, mechanism="gap", tickers=["XYZ"])
+        assert stamp([event]).action == "SKIP"
+    d.candidate_id = "invented"
+    assert stamp().action == "SKIP"
+    d.candidate_id = snap.candidates[0].candidate_id
+    snap.candidates[0].capital_required += 1
+    assert stamp().action == "SKIP"
+
+
+def test_no_substitution_and_aggregate_cash():
+    with pytest.raises(GeneralInputError):
+        setup_case("neutral","DIAGONAL")
+    with pytest.raises(GeneralInputError):
+        setup_case("bullish","CALENDAR")
+    for kind in (K.COLLAR, K.PROTECTIVE_PUT):
+        assert not desk.eligible_kinds("hedge", "low" if kind == K.COLLAR else "normal", kind)
+    view, _, one, _, _ = setup_case("neutral","CALENDAR", cash=15000)
+    _, _, two, _, _ = setup_case("neutral","CALENDAR", cash=15000, ticker="ABC")
+    picks = desk.heuristic_general_desk([one, two], [], view)
+    assert [d.action for d in picks.decisions] == ["OPEN","SKIP"]
+    one.calendar = calendar_evidence("XYZ", AS_OF, [AS_OF + timedelta(days=35)], [], {})
+    assert not desk.eligible_expiries(one, view)

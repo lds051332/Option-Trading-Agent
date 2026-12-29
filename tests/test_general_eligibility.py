@@ -30,7 +30,7 @@ def test_only_limited_risk_kinds_are_enabled():
                              K.BULL_PUT_SPREAD, K.BEAR_CALL_SPREAD}
     for direction in ViewDirection:
         for regime in IvRegime:
-            assert set(eligible_kinds(direction, regime)) <= PROFILES.keys()
+            assert set(eligible_kinds(direction, regime)) <= PROFILES.keys() | {K.COLLAR, K.PROTECTIVE_PUT}
 
 
 def gate(kind, start, end, **events):

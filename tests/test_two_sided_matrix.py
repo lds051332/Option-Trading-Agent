@@ -12,8 +12,11 @@ def test_matrix_and_requested_intersection(direction, regime):
     expected = MATRIX[direction][REGIMES.index(regime)]
     args = (ViewDirection(direction), IvRegime(regime))
     assert eligible_kinds(*args) == expected
+    # Keep the default Phase 2 matrix fixed. Cross-expiry spreads require an explicit request.
+    opt_in = {"neutral": "CALENDAR", "bullish": "DIAGONAL", "bearish": "DIAGONAL"}
     for kind in StrategyKind:
-        assert eligible_kinds(*args, kind) == ((kind,) if kind in expected else ())
+        allowed = kind in expected or kind == opt_in.get(direction)
+        assert eligible_kinds(*args, kind) == ((kind,) if allowed else ())
 
 
 @pytest.mark.parametrize("direction,regime,kind,_", EMPTY_MATRIX_CASES)

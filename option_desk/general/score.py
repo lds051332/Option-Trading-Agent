@@ -12,6 +12,15 @@ def score_strategy(
 ) -> StrategyScore:
     family = family_of(candidate.kind)
     legs = candidate.legs
+    liquidity = min(quality.clamp((quality._spread_score(leg.quote) + quality._liq_score(leg.quote)) / 2) for leg in legs)
+    if family == "term":
+        # No common expiration. Do not score an invented maximum profit or POP.
+        fit = quality.clamp(50 + 100 * (candidate.term_iv_ratio - 1))
+        return StrategyScore(total=round((fit + liquidity) / 2), iv_fit=fit, liquidity=liquidity)
+    if family == "hedge":
+        # Compare reduction in protected downside with unhedged stock exposure.
+        protection = quality.clamp(100 * (1 - candidate.max_loss / (spot * candidate.shares_required)))
+        return StrategyScore(total=round((protection + liquidity) / 2), liquidity=liquidity)
     dte = legs[0].quote.dte
     em = quality.expected_move_pct(sum(leg.quote.iv for leg in legs) / len(legs), dte)
     sign = 1 if direction is ViewDirection.BULLISH else -1
@@ -64,7 +73,6 @@ def score_strategy(
     pop = quality.clamp(candidate.pop * 100) if candidate.pop is not None else None
     slope = {"credit": 100, "iron": 100, "long_vol": -100, "long": -100, "debit": -50}[family]
     iv_fit = None if iv_hv_ratio is None else quality.clamp(50 + (iv_hv_ratio - 1) * slope)
-    liquidity = min(quality.clamp((quality._spread_score(leg.quote) + quality._liq_score(leg.quote)) / 2) for leg in legs)
     available = [(value, w) for value, w in ((pop, 25), (rr_score, 25), (move_score, 20), (iv_fit, 15), (liquidity, 15)) if value is not None]
     total = quality.clamp(sum(value * w for value, w in available) / sum(w for _, w in available))
     return StrategyScore(total=total, pop=pop, reward_risk=rr_score, move=move_score, iv_fit=iv_fit,

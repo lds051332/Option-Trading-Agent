@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+from datetime import date as Date
 from enum import Enum
 from typing import Literal
 
@@ -410,6 +411,25 @@ class PayoffPoint(BaseModel):
     pnl: float
 
 
+class ScenarioCurve(BaseModel):
+    """Numerical breakevens within the displayed price window only."""
+
+    date: Date
+    breakevens: list[float]
+    points: list[PayoffPoint]
+
+
+class TermCurves(BaseModel):
+    # This is a model scenario. Never use the plot extrema as loss limits.
+    candidate_id: str | None = None
+    contracts: int
+    kind: StrategyKind
+    spot: float
+    far_expiry: Date
+    today: ScenarioCurve
+    front: ScenarioCurve
+
+
 class ExpirationPayoff(BaseModel):
     structure: Structure | None = None
     kind: StrategyKind | None = None
@@ -435,6 +455,7 @@ class ExpirationPayoff(BaseModel):
 
 
 class TickerDecision(DeskLLMDecision):
+    term_curves: TermCurves | None = Field(default=None, exclude_if=lambda v: v is None)
     payoff: ExpirationPayoff | None = None
     candidate_id: str | None = None
 

@@ -15,6 +15,8 @@ class GeneralInputError(ValueError):
 def direction_for(kind: StrategyKind) -> ViewDirection | None:
     if kind in (StrategyKind.COLLAR, StrategyKind.PROTECTIVE_PUT):
         return ViewDirection.HEDGE
+    if kind == StrategyKind.CALENDAR:
+        return ViewDirection.NEUTRAL
     profile = PROFILES.get(kind)
     return profile.direction if profile else None
 
@@ -79,6 +81,8 @@ def validate_general_request(
             expected = direction_for(StrategyKind(requested_kind))
         except (ValueError, TypeError):
             expected = None
+        if requested_kind == StrategyKind.DIAGONAL and direction in ("bullish", "bearish"):
+            expected = direction
         if expected is None or expected != direction:
             errors["requested_kind"] = "kind_invalid"
     if errors:

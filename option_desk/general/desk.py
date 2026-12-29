@@ -14,6 +14,9 @@ from option_desk.agents.structured import ModelCall, StructuredOutputError, invo
 from option_desk.chain.quality import breach_exceeds_delta
 from option_desk.config import Settings
 from option_desk.general.news import event_day
+from option_desk.general.hedge import HEDGES, valid_hedge
+from option_desk.general.term_spreads import TERM, valid_term
+from option_desk.strategy.term import term_curves
 from option_desk.general.profiles import TWO_SIDED, is_spread, is_two_sided
 from option_desk.general.structures import valid_candidate, valid_directional_candidate
 from option_desk.general.eligibility import candidate_gate, eligible_kinds, family_of
@@ -107,7 +110,8 @@ def _positive(value: float | None) -> bool:
 def _sizing_error(candidate: StrategyCandidate, lang: str) -> str | None:
     if candidate.contracts < 1:
         return _L(lang, "Open rejected: fewer than one contract.", "已拒绝开仓：张数不足一张。")
-    if not _positive(candidate.max_loss) or not _positive(candidate.capital_required):
+    zero_debit = candidate.kind == StrategyKind.COLLAR and candidate.capital_required == 0
+    if not _positive(candidate.max_loss) or not (zero_debit or _positive(candidate.capital_required)):
         return _L(lang, "Open rejected: maximum loss and required capital must both be finite and positive.",
                   "已拒绝开仓：最大亏损和所需资金必须是有限正数。")
     if not candidate.legs:
@@ -150,6 +154,8 @@ def _news_error(event: ScoutedEvent, lang: str) -> str:
 
 
 _KIND_ZH = {
+    StrategyKind.CALENDAR: "日历价差", StrategyKind.DIAGONAL: "对角价差",
+    StrategyKind.PROTECTIVE_PUT: "保护性 Put", StrategyKind.COLLAR: "领口",
     StrategyKind.IRON_CONDOR: "铁鹰", StrategyKind.IRON_BUTTERFLY: "铁蝶",
     StrategyKind.LONG_STRADDLE: "买跨式", StrategyKind.LONG_STRANGLE: "买宽跨式",
     StrategyKind.BULL_PUT_SPREAD: "牛市看跌价差", StrategyKind.BEAR_CALL_SPREAD: "熊市看涨价差",
@@ -165,6 +171,15 @@ def _open_why(c: StrategyCandidate, snap: TickerSnapshot, reasons: list[str], la
     why = _L(lang, f"Open {c.contracts} × {c.variant.value} {c.kind.value} ({strikes}, expires {expiry}); "
              f"maximum loss ${c.max_loss:,.2f}.",
              f"选择 {c.contracts} 组{variant}{_KIND_ZH[c.kind]}（{strikes}，到期日 {expiry}），最大亏损 ${c.max_loss:,.2f}。")
+    if c.kind in TERM:
+        far = c.legs[1].quote.expiry
+        why += _L(lang, f" Long expiry {far}. Exercise reserve ${c.assignment_cash:,.2f}.",
+                  f" 远月到期日 {far}，行权预留 ${c.assignment_cash:,.2f}。")
+    if c.kind in HEDGES:
+        why += _L(lang, f" Covers {c.shares_required} shares. Floor vs. cost ${c.hedge.floor_pnl:,.2f}.",
+                  f" 保护 {c.shares_required} 股，相对成本最低盈亏 ${c.hedge.floor_pnl:,.2f}。")
+    if c.kind in TERM + HEDGES:
+        reasons = [*c.warnings, *reasons]
     if c.kind in TWO_SIDED:
         _, warnings, _ = candidate_gate(c.kind, snap.as_of, expiry, snap.calendar, lang)
         if c.contracts == 1:
@@ -261,6 +276,13 @@ def _verified(snap, c, view):
             or _find_candidate(snap, c.candidate_id) is not c or not c.legs):
         return False
     expiry = c.legs[0].quote.expiry
+    if (c.hedge is not None and c.kind not in HEDGES) or (c.term_iv_ratio is not None and c.kind not in TERM):
+        return False
+    if c.kind in TERM:
+        return valid_term(c, snap.spot, snap.as_of, view.direction)
+    if c.kind in HEDGES:
+        return (valid_hedge(c, view, snap.spot, snap.as_of) and snap.shares == c.shares_required
+                and snap.cost_basis == c.hedge.cost_basis)
     if c.candidate_id != engine.make_candidate_id(snap.ticker, c.kind, c.variant, expiry):
         return False
     if c.kind in TWO_SIDED:
@@ -335,7 +357,17 @@ def enforce_general_rules(
             cleaned.append(_skip(d.ticker, _L(lang, "Open rejected: this candidate does not exist.", "已拒绝开仓：这个候选不存在。")))
             continue
         error = _open_error(snap, candidate, events, view, None, lang)
-        if not error and candidate.kind in TWO_SIDED:
+        if not error and candidate.kind in HEDGES:
+            reasons = general_reduce(snap, candidate, market, view, events, lang=lang)
+            if reasons and candidate.variant == Variant.STANDARD:
+                alternative = next((alt for alt in snap.candidates if alt.kind == candidate.kind
+                                    and alt.variant == Variant.CONSERVATIVE
+                                    and not _open_error(snap, alt, events, view, remaining, lang)
+                                    and alt.max_loss < candidate.max_loss), None)
+                if alternative:
+                    candidate = alternative
+            d = d.model_copy(update={"why": _open_why(candidate, snap, reasons, lang)})
+        if not error and (candidate.kind in TWO_SIDED or candidate.kind in TERM):
             reasons = general_reduce(snap, candidate, market, view, events, lang=lang)
             if reasons and candidate.variant == Variant.STANDARD:
                 smaller = next((alt for alt in snap.candidates
@@ -362,19 +394,24 @@ def enforce_general_rules(
                                             "模型没有给出这个标的的决策，默认跳过。")))
     ordered = {d.ticker: d for d in cleaned}
     note = output.portfolio_note
-    if output.used_llm and is_two_sided(view.direction):
+    if output.used_llm and (is_two_sided(view.direction) or view.requested_kind in TERM or view.direction == "hedge"):
         note = _L(lang, "Risk and capital checked for the final positions.", "已按最终组合核对风险与资金。")
     return output.model_copy(update={"decisions": [ordered[t] for t in by_ticker], "portfolio_note": note})
 
 
-def attach_general_payoffs(output: DeskOutput, snapshots: list[TickerSnapshot]) -> DeskOutput:
+def attach_general_payoffs(output: DeskOutput, snapshots: list[TickerSnapshot], *, r=.04, q=0.) -> DeskOutput:
     by_ticker = {s.ticker: s for s in snapshots}
     decisions = []
     for d in output.decisions:
         snap = by_ticker.get(d.ticker)
         candidate = _find_candidate(snap, d.candidate_id) if snap and d.action == DeskAction.OPEN else None
         payoff = expiration_payoff(candidate, snap.spot) if candidate is not None else None
-        decisions.append(d.model_copy(update={"payoff": payoff}))
+        curves = None
+        if candidate is not None and candidate.kind in TERM:
+            curves = term_curves(candidate.legs, as_of=snap.as_of, spot=snap.spot, contracts=candidate.contracts,
+                                 x_min=.60 * snap.spot, x_max=1.40 * snap.spot, r=r, q=q)
+            curves.candidate_id = candidate.candidate_id
+        decisions.append(d.model_copy(update={"payoff": payoff, "term_curves": curves}))
     return output.model_copy(update={"decisions": decisions})
 
 
@@ -420,18 +457,24 @@ def _dollars(value: float | None, missing: str = "n/a") -> str:
 def _candidate_brief(c: StrategyCandidate) -> str:
     expiry = c.legs[0].quote.expiry if c.legs else "n/a"
     dte = c.legs[0].quote.dte if c.legs else "n/a"
+    missing = "model-dependent" if c.kind in TERM else "unbounded"
     legs = " | ".join(
         f"{leg.side.value} {leg.right.value}{leg.quote.strike:g} mid={leg.quote.mid:.2f} "
-        f"delta={leg.quote.delta:.2f} iv={leg.quote.iv:.2f}" for leg in c.legs
+        f"delta={leg.quote.delta:.2f} iv={leg.quote.iv:.2f}"
+        + (f" expiry={leg.quote.expiry}" if c.kind in TERM else "") for leg in c.legs
     )
     breakevens = ",".join(f"{x:.2f}" for x in c.breakevens) or "n/a"
     pop = f"{c.pop:.2f}" if c.pop is not None else "n/a"
     lines = [
         f"  [{c.candidate_id}] family={family_of(c.kind)} exp={expiry} dte={dte} contracts={c.contracts}",
         f"    legs: {legs or 'none'}",
-        f"    net={c.net_premium:+.3f}/sh max_profit={_dollars(c.max_profit, 'unbounded')} "
+        f"    net={c.net_premium:+.3f}/sh max_profit={_dollars(c.max_profit, missing)} "
         f"max_loss={_dollars(c.max_loss)} breakevens={breakevens} pop={pop} capital={_dollars(c.capital_required)}",
     ]
+    if c.kind in TERM:
+        lines.append(f"    near/far IV ratio={c.term_iv_ratio} exercise reserve={_dollars(c.assignment_cash)}")
+    if c.hedge:
+        lines.append(f"    shares={c.shares_required} basis={c.hedge.cost_basis} floor vs cost={c.hedge.floor_pnl}")
     score = c.strategy_score
     score_text = "n/a"
     if score:
@@ -498,8 +541,13 @@ def trace_general_desk(
     else:
         started = time.perf_counter()
         try:
+            instructions = GENERAL_SYSTEM
+            if view.requested_kind in TERM:
+                instructions += "Close before front expiry. Maximum profit and POP are unknown. Reserve exercise cash."
+            elif view.direction == "hedge":
+                instructions += "Hedge risk uses spot. Distinguish cost-basis P/L. No extra shares may be assumed."
             messages = [
-                SystemMessage(content=GENERAL_SYSTEM + language_instruction(lang)),
+                SystemMessage(content=instructions + language_instruction(lang)),
                 HumanMessage(content=general_prompt(snapshots, events, view, market)),
             ]
             parsed, call = invoke_structured_traced(
@@ -521,4 +569,5 @@ def trace_general_desk(
                 recovered = _L(lang, "An earlier model attempt failed; the retry succeeded.", "此前模型调用失败，重试已成功。")
                 call = call.model_copy(update={"error": recovered})
     stamped = enforce_general_rules(proposal, snapshots, events, view, lang, market, n_tickers=n_tickers)
-    return DeskTrace(output=attach_general_payoffs(stamped, snapshots), proposal=proposal, call=call)
+    return DeskTrace(output=attach_general_payoffs(stamped, snapshots, r=settings.risk_free_rate,
+                                                  q=settings.dividend_yield), proposal=proposal, call=call)

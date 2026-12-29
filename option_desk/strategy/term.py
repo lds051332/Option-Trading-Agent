@@ -3,28 +3,10 @@ from datetime import date as Date
 from functools import lru_cache
 from math import isfinite
 
-from pydantic import BaseModel
 from scipy.optimize import brentq, minimize_scalar
 
-from option_desk.schemas import LegSide, OptionLeg, PayoffPoint, StrategyKind
+from option_desk.schemas import LegSide, OptionLeg, PayoffPoint, ScenarioCurve, StrategyKind, TermCurves
 from option_desk.strategy.engine import CONTRACT_MULTIPLIER, value_pnl
-
-
-class ScenarioCurve(BaseModel):
-    """Numerical breakevens within the displayed price window only."""
-
-    date: Date
-    breakevens: list[float]
-    points: list[PayoffPoint]
-
-
-class TermCurves(BaseModel):
-    # This is a model scenario. Never use the plot extrema as loss limits.
-    kind: StrategyKind
-    spot: float
-    far_expiry: Date
-    today: ScenarioCurve
-    front: ScenarioCurve
 
 
 def _roots(value, grid):
@@ -91,5 +73,5 @@ def term_curves(
         return ScenarioCurve(date=day, breakevens=roots, points=points)
 
     kind = StrategyKind.CALENDAR if near.strike == far.strike else StrategyKind.DIAGONAL
-    return TermCurves(kind=kind, spot=spot, far_expiry=far.expiry, today=curve(as_of, today_roots),
+    return TermCurves(contracts=contracts, kind=kind, spot=spot, far_expiry=far.expiry, today=curve(as_of, today_roots),
                       front=curve(near.expiry, front_roots))

@@ -83,7 +83,8 @@ def expiration_payoff(candidate: StrategyCandidate, spot: float) -> ExpirationPa
         if candidate.kind in TWO_SIDED and not valid_candidate(candidate, spot):
             return None
 
-        if candidate.kind not in PROFILES:  # Do not enable future strategy families by accident.
+        from option_desk.general.hedge import HEDGES
+        if candidate.kind not in PROFILES and candidate.kind not in HEDGES:  # Do not enable future strategy families by accident.
             return None
     legs, stock = candidate.legs, candidate.stock
     if not legs or candidate.contracts <= 0 or len({leg.quote.expiry for leg in legs}) != 1:

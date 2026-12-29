@@ -15,6 +15,8 @@ from option_desk.general.chain import chain_session, list_expiries, load_both_si
 from option_desk.general.eligibility import candidate_gate, eligible_kinds, exclusion_reason
 from option_desk.general.profiles import MAX_CANDIDATES_PER_TICKER, PROFILES, is_two_sided
 from option_desk.general.score import score_strategy
+from option_desk.general.hedge import HEDGES, hedge_candidates
+from option_desk.general.term_spreads import TERM, term_candidates, term_expiries
 from option_desk.general.templates import build_template_candidates
 from option_desk.i18n import t
 from option_desk.schemas import CalendarGate, ContractQuote, DeskMode, IvRegime, StrategyKind, TickerSnapshot, TradeView
@@ -36,7 +38,9 @@ def assemble_general_snapshot(
     dates = list(quotes_by_expiry) if directory is None else directory
     lang = settings.output_language
     notes, candidates = [], []
-    paired = is_two_sided(view.direction)
+    term = view.requested_kind in TERM
+    hedge = view.direction == "hedge"
+    paired = is_two_sided(view.direction) and not term
     if paired:
         anchor = select_expiry(dates, as_of, view, calendar)
         book = [q for q in quotes_by_expiry.get(anchor, []) if q.ticker == ticker and q.expiry == anchor
@@ -67,21 +71,29 @@ def assemble_general_snapshot(
                      "Near-term IV/HV unavailable; using normal-IV strategy order.")
     regime = iv.regime if iv else IvRegime.UNKNOWN
     for kind in eligible_kinds(view.direction, regime, view.requested_kind):
-        exp = anchor if paired else pick_expiry(dates, as_of, PROFILES[kind])
-        if paired and not book:
-            continue
-        if exp is None or not quotes_by_expiry.get(exp):
-            notes.append(f"{kind.value}：窗口内无可用到期日或报价。" if lang == "zh" else
-                         f"{kind.value}: no available expiry or quotes in the target window.")
-            continue
-        variants, skipped = build_template_candidates(
-            ticker=ticker, spot=spot, view=view, kind=kind, quotes=quotes_by_expiry[exp],
-            per_ticker_budget=Decimal(str(view.risk_budget)) / n_tickers,
-            settings=settings, as_of=as_of, expiry=exp,
-        )
+        if kind in TERM:
+            books = ExpiryBooks(ticker, as_of, lambda exp: quotes_by_expiry.get(exp, []))
+            variants, skipped = term_candidates(books, dates, spot, view, calendar, n_tickers, lang)
+        elif kind in HEDGES:
+            variants, skipped = hedge_candidates(kind, ticker, spot, as_of, anchor,
+                                                  quotes_by_expiry.get(anchor, []), view, n_tickers, lang)
+        else:
+            exp = anchor if paired else pick_expiry(dates, as_of, PROFILES[kind])
+            if paired and not book:
+                continue
+            if exp is None or not quotes_by_expiry.get(exp):
+                notes.append(f"{kind.value}：窗口内无可用到期日或报价。" if lang == "zh" else
+                             f"{kind.value}: no available expiry or quotes in the target window.")
+                continue
+            variants, skipped = build_template_candidates(
+                ticker=ticker, spot=spot, view=view, kind=kind, quotes=quotes_by_expiry[exp],
+                per_ticker_budget=Decimal(str(view.risk_budget)) / n_tickers,
+                settings=settings, as_of=as_of, expiry=exp,
+            )
         notes.extend(skipped)
         for candidate in variants:
-            blocked, warnings, _ = candidate_gate(kind, as_of, exp, calendar, lang, view.require_earnings)
+            blocked, warnings, _ = candidate_gate(kind, as_of, candidate.legs[0].quote.expiry, calendar, lang, view.require_earnings)
+            warnings = list(dict.fromkeys([*candidate.warnings, *warnings]))
             score = score_strategy(candidate, spot=spot, direction=view.direction,
                                    iv_hv_ratio=iv.iv_hv_ratio if iv else None, closes=closes)
             if paired and candidate.greeks:
@@ -100,6 +112,8 @@ def assemble_general_snapshot(
         ticker=ticker, spot=spot, as_of=as_of, fetched_at=datetime.combine(as_of, time.min, timezone.utc),
         mode=DeskMode.GENERAL, buckets={}, candidates=candidates[:MAX_CANDIDATES_PER_TICKER],
         calendar=calendar.model_copy(update={"hard_skip": False, "hard_reasons": []}),
+        shares=view.holdings[ticker].shares if hedge and ticker in view.holdings else None,
+        cost_basis=view.holdings[ticker].cost_basis if hedge and ticker in view.holdings else None,
         iv_context=iv, trend_context=build_trend_context(spot, closes), notes=list(dict.fromkeys(notes)),
     )
 
@@ -116,7 +130,16 @@ def screen_general(ticker: str, as_of: date, settings: Settings, view: TradeView
     books = ExpiryBooks(ticker, as_of, lambda exp: load_both_sides(ticker, exp, spot, as_of, settings))
     cache = books.quotes
 
-    if is_two_sided(view.direction):
+    if view.requested_kind in TERM:
+        calendar = fetch_evidence(ticker, as_of)
+        near, far = term_expiries(dates, as_of)
+        if near and far and not candidate_gate(view.requested_kind, as_of, near, calendar, settings.output_language)[0]:
+            books.load(near)
+            books.load(far)
+    elif view.direction == "hedge":
+        calendar = fetch_evidence(ticker, as_of)
+        books.load(_anchor(dates, as_of))
+    elif is_two_sided(view.direction):
         calendar = fetch_evidence(ticker, as_of)
         books.load(select_expiry(dates, as_of, view, calendar))
     else:
