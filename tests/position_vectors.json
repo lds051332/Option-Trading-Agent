@@ -1,0 +1,17 @@
+[
+  ["BULL_PUT_SPREAD","-P+P",[95,90],[3,1]],
+  ["BEAR_CALL_SPREAD","-C+C",[105,110],[3,1]],
+  ["BULL_CALL_SPREAD","+C-C",[100,105],[4,2]],
+  ["BEAR_PUT_SPREAD","+P-P",[100,95],[4,2]],
+  ["LONG_CALL","+C",[100],[3]],
+  ["LONG_PUT","+P",[100],[3]],
+  ["LEAPS_CALL","+C",[90],[14]],
+  ["IRON_CONDOR","+P-P-C+C",[90,95,105,110],[1,2,2,1]],
+  ["IRON_BUTTERFLY","+P-P-C+C",[95,100,100,105],[1,3,3,1]],
+  ["LONG_STRADDLE","+P+C",[100,100],[3,3]],
+  ["LONG_STRANGLE","+P+C",[95,105],[2,2]],
+  ["CALENDAR","-C+C",[100,100],[3,5]],
+  ["DIAGONAL","-P+P",[95,100],[2,6]],
+  ["PROTECTIVE_PUT","+P",[95],[2]],
+  ["COLLAR","+P-C",[95,105],[2,3]]
+]
