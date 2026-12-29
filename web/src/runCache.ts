@@ -1,6 +1,6 @@
 import { selectedCandidate } from "./generalDisplay";
 import { isGeneralDirection, validGeneralBudget, validGeneralTickers, validTargetPrice, strategyChoices, validHoldings } from "./generalInput";
-import type { AdvancedKind, DeskMode, GeneralDirection, Holdings, TimelineStep } from "./types";
+import type { AdvancedKind, DeskMode, DeskRun, GeneralDirection, Holdings, TickerDecision, TickerSnapshot, TimelineStep } from "./types";
 
 type WheelCachedRun = {
   v: 2;
@@ -105,6 +105,68 @@ export function saveCachedRun(run: Omit<WheelCachedRun, "v" | "savedAt">): Wheel
   }
 }
 
+type GeneralRequest = Omit<GeneralCachedRun, "steps" | "error" | "userPrompt" | "savedAt" | "v" | "mode">;
+
+const kinds: Record<GeneralDirection, string[]> = {
+  bullish: ["BULL_CALL_SPREAD", "BULL_PUT_SPREAD", "LONG_CALL", "LEAPS_CALL", "DIAGONAL"],
+  bearish: ["BEAR_CALL_SPREAD", "BEAR_PUT_SPREAD", "LONG_PUT", "DIAGONAL"],
+  neutral: ["IRON_CONDOR", "IRON_BUTTERFLY", "CALENDAR"],
+  volatile: ["LONG_STRADDLE", "LONG_STRANGLE"],
+  hedge: ["COLLAR", "PROTECTIVE_PUT"],
+};
+
+function verifiedDecisions(run: GeneralRequest, decisions: TickerDecision[], snapshots: TickerSnapshot[]): boolean {
+  if (!Array.isArray(decisions) || decisions.length !== run.tickers.length) return false;
+  if (new Set(snapshots.map(s => s.ticker)).size !== snapshots.length) return false;
+  for (const s of snapshots) {
+    if (s.mode !== "general" || !run.tickers.includes(s.ticker) || !Number.isFinite(s.spot) ||
+        !s.calendar || !Array.isArray(s.notes) || !Array.isArray(s.candidates)) return false;
+    for (const c of s.candidates) {
+      if (!Array.isArray(c.legs) || !c.legs.length || !Array.isArray(c.breakevens) ||
+          ![c.net_premium, c.capital_required, ...c.breakevens].every(Number.isFinite) ||
+          c.legs.some(l => !l.quote || ![l.quote.strike, l.quote.bid, l.quote.ask, l.quote.mid].every(Number.isFinite))) return false;
+    }
+  }
+  let cashCents = 0;
+  for (const ticker of run.tickers) {
+    const d = decisions.find(d => d.ticker === ticker);
+    if (!d || typeof d.why !== "string") return false;
+    if (d.action === "SKIP") continue;
+    const c = selectedCandidate(d, snapshots.find(s => s.ticker === ticker));
+    // Multiply integer cents before scaling back to avoid rounding a three-way split down.
+    if (!c || !kinds[run.direction].includes(c.kind) ||
+        Math.round((c.risk_required ?? c.max_loss!) * 100) * run.tickers.length / 100 > run.riskBudget ||
+        (run.requestedKind && c.kind !== run.requestedKind) || (!!c.term_iv_ratio && !run.requestedKind) ||
+        (c.kind === "DIAGONAL" && c.legs[0].right !== (run.direction === "bullish" ? "C" : "P")) ||
+        (run.direction === "hedge") !== !!c.hedge ||
+        (c.hedge && (run.holdings?.[ticker]?.shares !== c.shares_required ||
+                     run.holdings?.[ticker]?.cost_basis !== c.hedge.cost_basis))) return false;
+    cashCents += Math.round(c.capital_required * 100);
+    if (cashCents / 100 > run.cash) return false;
+  }
+  return true;
+}
+
+// Check the terminal payload in isolation. Earlier progress events must never supply
+// an omitted contract or a different request's budget for a recordable position.
+export function matchesGeneralResult(input: GeneralRequest, run: DeskRun): boolean {
+  try {
+    const v = run.view;
+    if (!v || run.mode !== "general" || run.language !== input.language || run.cash !== input.cash ||
+        v.cash !== input.cash || v.risk_budget !== input.riskBudget || v.direction !== input.direction ||
+        (v.requested_kind ?? undefined) !== input.requestedKind ||
+        (v.require_earnings ?? false) !== (input.requireEarnings ?? false) ||
+        (v.target_price ?? undefined) !== input.targetPrice ||
+        Object.keys(v.holdings ?? {}).length !== Object.keys(input.holdings ?? {}).length ||
+        input.tickers.some(t => v.holdings?.[t]?.shares !== input.holdings?.[t]?.shares ||
+          v.holdings?.[t]?.cost_basis !== input.holdings?.[t]?.cost_basis) ||
+        !Array.isArray(run.snapshots) || run.snapshots.some(s => s.as_of !== run.as_of)) return false;
+    return verifiedDecisions(input, run.desk.decisions, run.snapshots);
+  } catch {
+    return false;
+  }
+}
+
 // A general run has no Wheel delta, lots or basis. Never synthesize these to fit a shared cache.
 function parseGeneral(raw: string, language: string): GeneralCachedRun | null {
   try {
@@ -122,34 +184,8 @@ function parseGeneral(raw: string, language: string): GeneralCachedRun | null {
           !["bullish", "bearish"].includes(run.direction) || !validTargetPrice(run.targetPrice)))) return null;
     run.steps = run.steps.filter(s => s.status !== "running");
     const decisions = run.steps.find(s => s.id === "desk" && s.status === "done")?.desk?.decisions;
-    if (!Array.isArray(decisions) || decisions.length !== run.tickers.length) return null;
     const snapshots = run.steps.flatMap(s => s.snapshot ? [s.snapshot] : []);
-    if (new Set(snapshots.map(s => s.ticker)).size !== snapshots.length) return null;
-    for (const s of snapshots) {
-      if (s.mode !== "general" || !run.tickers.includes(s.ticker) || !Number.isFinite(s.spot) ||
-          !s.calendar || !Array.isArray(s.notes) || !Array.isArray(s.candidates)) return null;
-      for (const c of s.candidates) {
-        if (!Array.isArray(c.legs) || !c.legs.length || !Array.isArray(c.breakevens) ||
-            ![c.net_premium, c.capital_required, ...c.breakevens].every(Number.isFinite) ||
-            c.legs.some(l => !l.quote || ![l.quote.strike, l.quote.bid, l.quote.ask, l.quote.mid].every(Number.isFinite))) return null;
-      }
-    }
-    let cashCents = 0;
-    for (const ticker of run.tickers) {
-      const d = decisions.find(d => d.ticker === ticker);
-      if (!d || typeof d.why !== "string") return null;
-      if (d.action === "SKIP") continue;
-      const c = selectedCandidate(d, snapshots.find(s => s.ticker === ticker));
-      // Multiply integer cents before scaling back to avoid rounding a three-way split down.
-      if (!c || Math.round((c.risk_required ?? c.max_loss!) * 100) * run.tickers.length / 100 > run.riskBudget ||
-          (run.requestedKind && c.kind !== run.requestedKind) || (!!c.term_iv_ratio && !run.requestedKind) ||
-          (c.kind === "DIAGONAL" && c.legs[0].right !== (run.direction === "bullish" ? "C" : "P")) ||
-          (run.direction === "hedge") !== !!c.hedge ||
-          (c.hedge && (run.holdings?.[ticker]?.shares !== c.shares_required ||
-                       run.holdings?.[ticker]?.cost_basis !== c.hedge.cost_basis))) return null;
-      cashCents += Math.round(c.capital_required * 100);
-      if (cashCents / 100 > run.cash) return null;
-    }
+    if (!decisions || !verifiedDecisions(run, decisions, snapshots)) return null;
     return run;
   } catch {
     return null;

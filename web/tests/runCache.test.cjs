@@ -161,6 +161,19 @@ test('General OPEN requires chart and position to agree on all financial fields'
     return cache.loadGeneralCachedRun('en');
   };
   assert.ok(load({}, {}));
+  seed(generalKey, { ...oldGeneral, steps, direction: "bearish" });
+  assert.equal(cache.loadGeneralCachedRun("en"), null);
+  const run = {mode:"general", language:"en", cash:50000, as_of:"2026-12-01",
+    view:{cash:50000, risk_budget:2000, direction:"bullish", target_price:150},
+    snapshots:[steps[0].snapshot], desk:steps[1].desk};
+  assert.ok(cache.matchesGeneralResult(oldGeneral, run));
+  for (const patch of [{cash:5000}, {language:"zh"}, {as_of:"2026-12-02"}, {snapshots:[]},
+                       {view:{...run.view,risk_budget:100}}, {view:{...run.view,direction:"bearish"}},
+                       {view:{...run.view,target_price:100}}, {snapshots:[...run.snapshots,...run.snapshots]}]) {
+    assert.equal(cache.matchesGeneralResult(oldGeneral,{...run,...patch}),false);
+  }
+  assert.equal(cache.matchesGeneralResult({...oldGeneral,riskBudget:100},
+    {...run,view:{...run.view,risk_budget:100}}), false);
   assert.equal(load({}, {}, 'another-contract'), null);
   assert.equal(load({}, {}, null), null);
   assert.equal(load({}, {points: payoff.points.map((pt,i) => i ? pt : {...pt, pnl: 800})}), null);

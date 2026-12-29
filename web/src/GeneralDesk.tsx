@@ -9,7 +9,7 @@ import { finishGeneralRun } from "./generalStream";
 import { dateLocale } from "./i18n";
 import { LangSwitch, useI18n } from "./locale";
 import { Link } from "./router";
-import { clearGeneralCache, formatCachedAt, loadGeneralCachedRun, saveGeneralCachedRun } from "./runCache";
+import { clearGeneralCache, formatCachedAt, loadGeneralCachedRun, matchesGeneralResult, saveGeneralCachedRun } from "./runCache";
 import type { Defaults, DeskRun, TimelineStep } from "./types";
 
 export function GeneralDesk({ defaults }: { defaults: Defaults }) {
@@ -40,12 +40,11 @@ export function GeneralDesk({ defaults }: { defaults: Defaults }) {
         ...((input.direction === "bullish" || input.direction === "bearish") && input.tickers.length === 1 && input.targetPrice != null ? { target_price: input.targetPrice } : {}),
         language: lang }, { signal: ac.signal })) {
         if (ac.signal.aborted) throw new DOMException('Stopped', 'AbortError');
+        if (finished) throw new Error(t('general.incomplete'));
         if (e.type === 'run_error') throw new Error(e.message);
         if (e.type === 'run_finished') {
           const run = e.data.run as DeskRun | undefined;
-          if (!run || run.mode !== 'general' || !Array.isArray(run.snapshots) || !Array.isArray(run.desk?.decisions)
-              || run.desk.decisions.length !== input.tickers.length
-              || input.tickers.some(sym => !run.desk.decisions.some(d => d.ticker === sym))) throw new Error(t('general.incomplete'));
+          if (!run || !matchesGeneralResult({...input, language: lang}, run)) throw new Error(t('general.incomplete'));
           latest = finishGeneralRun(latest, run, e.message); finished = true;
         } else { latest = applyEvent(latest, e); }
         setSteps(latest);
