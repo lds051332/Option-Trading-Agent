@@ -214,13 +214,23 @@ class TaskService:
         )
 
         with self._admission:
-            if contract_test or is_capability_probe(text):
+            existing = self._store.get_by_invocation(invocation_id)
+            if existing:
+                return 202, json.loads(existing.accepted)
+            intent = "probe" if contract_test or is_capability_probe(text) else route(text)
+            if intent == "probe":
                 task.status = COMPLETED
                 task.message = render_capabilities(language, self._config.max_tickers)
                 task.progress_percent = 100
                 task.completed_at = utc_stamp(now)
-            elif (intent := route(text)) != "wheel":
-                # General admission stays closed until the versioned worker is ready.
+            elif intent == "general" and self._config.general_enabled:
+                if busy := self._overloaded(now):
+                    return busy
+                task.params = {"version": 2, "mode": "general", "phase": "parse", "draft": None, "request": None}
+                task.started_on = _local_day(now)
+                task.progress_percent = 0
+                task.progress_stage = ft(language, "stage_queued")
+            elif intent != "wheel":
                 task.status = COMPLETED
                 task.message = notice(intent, language)
                 task.progress_percent = 100
@@ -269,14 +279,15 @@ class TaskService:
         give_up_at = min(task.updated_at + INPUT_IDLE_SECONDS, task.deadline_at - INPUT_GIVE_UP_SECONDS)
         if task.status != INPUT_REQUIRED or now < give_up_at:
             return task
-        result = parse_texts(task.texts, self._config.max_tickers)
-        lang = result.request.language
+        lang = task.language
+        pending = (task.questions or [{}])[0].get("question", "")
         failed = self._store.transition(
             task.merchant_task_id,
             {INPUT_REQUIRED},
             status=FAILED,
             error_code="insufficient_input",
-            error_message=ft(lang, "err_unanswered") + "\n" + question_text(result, self._config.max_tickers),
+            error_message=ft(lang, "err_unanswered") + "\n" + pending,
+            expected_sequence=task.sequence, texts=[], params=None,
             questions=None,
             language=lang,
         )
@@ -291,7 +302,7 @@ class TaskService:
             return None
         task = self._give_up_unanswered(task)
         if task.status in OPEN and self._clock() > task.deadline_at:
-            task = self._store.transition(merchant_task_id, OPEN, status=EXPIRED) or self._store.get_task(
+            task = self._store.transition(merchant_task_id, OPEN, status=EXPIRED, texts=[], params=None) or self._store.get_task(
                 merchant_task_id
             )
         return snapshot(task)
@@ -309,15 +320,30 @@ class TaskService:
             task = self._store.get_task(merchant_task_id)
             if task is None:
                 raise RequestRejected(404, "task_not_found")
+            task = self._give_up_unanswered(task)
             now = self._clock()
             if task.status in OPEN and now > task.deadline_at:
-                self._store.transition(merchant_task_id, OPEN, status=EXPIRED)
+                self._store.transition(merchant_task_id, OPEN, status=EXPIRED, texts=[], params=None)
                 raise RequestRejected(409, "task_terminal")
             if task.status in TERMINAL:
                 raise RequestRejected(409, "task_terminal")
             if task.status != INPUT_REQUIRED:
                 raise RequestRejected(409, "task_not_awaiting_input")
 
+            if task.params is not None:
+                if task.params.get("version") != 2 or task.params.get("mode") != "general":
+                    raise RequestRejected(409, "invalid_task")
+                if self._store.count_running() >= self._config.max_concurrency + self._config.max_queue:
+                    raise RequestRejected(429, "queue_full")
+                queued = self._store.transition(
+                    merchant_task_id, {INPUT_REQUIRED}, expected_sequence=task.sequence, now=now,
+                    status=QUEUED, texts=[text], questions=None, progress_percent=0,
+                    progress_stage=ft(task.language, "stage_queued"), finch_task_id=finch_task_id or task.finch_task_id,
+                )
+                if not queued:
+                    raise RequestRejected(409, "task_not_awaiting_input")
+                self._runner.submit(merchant_task_id)
+                return {"protocol_version": PROTOCOL_VERSION, "status": "accepted", "merchant_task_id": merchant_task_id}
             texts = [*task.texts, text]
             result = parse_texts(texts, self._config.max_tickers)
             lang = result.request.language
@@ -371,7 +397,7 @@ class TaskService:
         task = self._store.get_task(merchant_task_id)
         if task is None:
             raise RequestRejected(404, "task_not_found")
-        canceled = self._store.transition(merchant_task_id, OPEN, status=CANCELED)
+        canceled = self._store.transition(merchant_task_id, OPEN, status=CANCELED, texts=[], params=None, questions=None)
         if canceled is None:
             raise RequestRejected(409, "task_terminal")
         log.info("finch task %s canceled", merchant_task_id)

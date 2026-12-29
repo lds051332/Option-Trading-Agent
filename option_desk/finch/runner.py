@@ -9,9 +9,10 @@ from datetime import date, datetime, timezone
 
 from option_desk.config import apply_run_overrides, get_settings
 from option_desk.finch.config import FinchConfig
+from option_desk.finch.general_worker import GeneralJob
 from option_desk.finch.parse import MAX_CASH, DeskRequest
 from option_desk.finch.render import render_run
-from option_desk.finch.store import COMPLETED, EXPIRED, FAILED, RUNNING, WORKING, Store
+from option_desk.finch.store import COMPLETED, EXPIRED, FAILED, QUEUED, RUNNING, WORKING, Store
 from option_desk.finch.text import ft
 from option_desk.pipeline import iter_desk
 from option_desk.schemas import DeskRun
@@ -83,9 +84,17 @@ class Runner:
         self._clock = clock
         self._queue: queue.Queue[str] = queue.Queue()
 
-    def start(self) -> None:
+    def recover(self) -> None:
+        """Single-process startup only, before creating any workers."""
         for merchant_task_id in self._store.resumable_ids():
+            task = self._store.get_task(merchant_task_id)
+            if task and task.status == WORKING:
+                self._store.transition(merchant_task_id, {WORKING}, expected_sequence=task.sequence,
+                                       status=QUEUED, now=self._clock())
             self._queue.put(merchant_task_id)
+
+    def start(self) -> None:
+        self.recover()
         for index in range(self._config.max_concurrency):
             threading.Thread(target=self._work, name=f"finch-desk-{index}", daemon=True).start()
 
@@ -111,9 +120,17 @@ class Runner:
             finally:
                 self._queue.task_done()
 
+    def _analyze_general(self, job, names, view):
+        # Until the shared pipeline and report are connected, fail closed.
+        job.fail()
+
     def process(self, merchant_task_id: str) -> None:
         task = self._store.get_task(merchant_task_id)
-        if task is None or task.status not in RUNNING:
+        if task is None or task.status != QUEUED:
+            return
+        data = task.params
+        if not isinstance(data, dict) or "version" in data or data.get("mode") not in ("put", "call"):
+            GeneralJob(self, task).process()
             return
         if self._clock() > task.deadline_at:
             self._store.transition(merchant_task_id, RUNNING, status=EXPIRED)
@@ -122,7 +139,7 @@ class Runner:
         lang = request.language
         started = self._store.transition(
             merchant_task_id,
-            RUNNING,
+            {QUEUED}, expected_sequence=task.sequence,
             status=WORKING,
             progress_percent=5,
             progress_stage=ft(lang, "stage_starting"),

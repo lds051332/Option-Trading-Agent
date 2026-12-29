@@ -193,7 +193,8 @@ class Store:
             ).fetchone()
         return _row_to_task(row) if row else None
 
-    def transition(self, merchant_task_id: str, allowed: frozenset[str] | set[str], **fields: Any) -> Task | None:
+    def transition(self, merchant_task_id: str, allowed: frozenset[str] | set[str], *,
+                   expected_sequence: int | None = None, now: float | None = None, **fields: Any) -> Task | None:
         """Update fields and bump sequence only while the task is still in an allowed status."""
         unknown = set(fields) - _MUTABLE
         if unknown:
@@ -206,8 +207,12 @@ class Store:
             "sequence = sequence + 1, updated_at = ? "
             f"WHERE merchant_task_id = ? AND status IN ({status_marks})"
         )
+        values.extend([time.time() if now is None else now, merchant_task_id, *allowed])
+        if expected_sequence is not None:
+            sql += " AND sequence = ?"
+            values.append(expected_sequence)
         with self._lock:
-            cursor = self._db.execute(sql, (*values, time.time(), merchant_task_id, *allowed))
+            cursor = self._db.execute(sql, values)
             if cursor.rowcount != 1:
                 return None
             row = self._db.execute(
