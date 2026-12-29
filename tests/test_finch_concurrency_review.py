@@ -89,3 +89,32 @@ def test_poll_at_exact_deadline(make_desk):
     key = invoke(desk, deadline=datetime.fromtimestamp(now + 1, timezone.utc))
     now += 1
     assert desk.poll(key).json()["status"] == "expired"
+
+
+def test_recover_analyze_does_not_rewind_or_allow_stale_writes(make_desk, monkeypatch):
+    from option_desk.finch.general_worker import GeneralJob
+    from option_desk.finch.runner import Runner
+    from option_desk.stream import stream_event
+
+    desk = make_desk(web_general=True, finch_general=True)
+    task = invoke(desk, "看涨 NVDA 现金5万 预算2000")
+    monkeypatch.setattr(desk.runner, "_analyze_general", lambda *args: None)
+    desk.runner.process(task)
+    interrupted = desk.store.transition(task, {"working"}, progress_percent=80, progress_stage="desk")
+    assert interrupted.params["phase"] == "analyze"
+    old_job = GeneralJob(desk.runner, interrupted)
+    observed = []
+
+    def replay(*args, **kwargs):
+        for event in ("regime_started", "screen_started", "scout_search_started", "desk_started"):
+            row = desk.store.get_task(task)
+            assert not old_job.update(status="completed", message="wrong round")
+            observed.append((row.progress_percent, row.progress_stage))
+            yield stream_event(event)
+        yield stream_event("run_error")
+
+    runner = Runner(desk.store, desk.runner._config, pipeline=replay)
+    runner.recover()
+    runner.process(task)
+    assert observed == [(80, "desk")] * 4
+    assert desk.store.get_task(task).status == "failed"

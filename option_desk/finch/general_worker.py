@@ -48,9 +48,13 @@ class GeneralJob:
                     error_message=message or ft(self.lang, "err_analysis"))
 
     def process(self):
+        # A resumed analysis is still in the same input round. A new answer
+        # explicitly resets progress to zero in TaskService.supplement.
+        previous = self.task.progress_percent or 0
+        stage = self.task.progress_stage if previous >= 5 else None
         claimed = self.store.transition(self.task_id, {QUEUED}, expected_sequence=self.task.sequence,
-                                        now=self.clock(), status=WORKING, progress_percent=5,
-                                        progress_stage=ft(self.lang, "stage_starting"))
+                                        now=self.clock(), status=WORKING, progress_percent=max(previous, 5),
+                                        progress_stage=stage or ft(self.lang, "stage_starting"))
         if not claimed:
             return
         self.task = claimed

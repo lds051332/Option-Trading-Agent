@@ -143,6 +143,8 @@ class Runner:
                     run = DeskRun.model_validate(event.data["run"])
                     break
                 if step := progress.step(event):
+                    if step[0] < (job.task.progress_percent or 0):
+                        continue
                     if not job.update(progress_percent=step[0], progress_stage=step[1]):
                         return
         finally:
