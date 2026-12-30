@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
+from datetime import date
+from threading import Event
 from functools import partial
 from urllib.parse import urlsplit
 
@@ -41,7 +44,31 @@ def _tavily_search(query: str, api_key: str, limit: int) -> list[SearchHit]:
     return hits
 
 
-def _enable_yahoo_mobile_results(client) -> None:
+def _valid_source(title, url) -> bool:
+    if not isinstance(title, str) or not title.strip() or not isinstance(url, str):
+        return False
+    try:
+        link = urlsplit(url)
+        return link.scheme in ("http", "https") and bool(link.hostname) and not any(c.isspace() for c in url)
+    except ValueError:
+        return False
+
+
+def _alternate_dates(query: str) -> str:
+    # Preserve the whole topic and both endpoints, including the macro query's as-of date.
+    months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+
+    def expand(match):
+        try:
+            day = date.fromisoformat(match[0])
+        except ValueError:
+            return match[0]
+        return f"{months[day.month - 1]} {day.day} {day.year}"
+
+    return re.sub(r"\b[0-9]{4}-[0-9]{2}-[0-9]{2}\b", expand, query)
+
+
+def _enable_yahoo_mobile_results(client, empty_page: Event | None = None) -> None:
     """DDGS 9.x only matches desktop results. Extend this client's Yahoo parser."""
     # DDGS caches its engines per client. Do not patch classes shared with
     # Wheel or other workers. On a different DDGS API retain normal routing.
@@ -70,6 +97,18 @@ def _enable_yahoo_mobile_results(client) -> None:
         }
         engine.items_xpath = engine.items_xpath + " | " + mobile
         engine.elements_xpath = updated
+        if empty_page is not None:
+            # DDGS maps a non-200 response and an empty page to the same exception.
+            # Only the latter reaches the parser with an explicit no-results notice.
+            extract = engine.extract_results
+
+            def capture(page):
+                results = extract(page)
+                if not results and "we did not find results for" in page.lower():
+                    empty_page.set()
+                return results
+
+            engine.extract_results = capture
     except (AttributeError, KeyError, TypeError):
         return
 
@@ -78,27 +117,31 @@ def _ddgs_search(query: str, limit: int, *, general: bool = False) -> list[Searc
     from ddgs import DDGS
 
     with DDGS() as ddgs:
+        empty_page = Event()
         if general:
-            _enable_yahoo_mobile_results(ddgs)
+            _enable_yahoo_mobile_results(ddgs, empty_page)
         # DDGS truncates merged results before we can reject missing links.
         # Isolate the primary source so a slow or malformed batch cannot
         # displace its hits. Keep the same topic and window on every route.
         routes = (
-            ("text", "yahoo"),
-            ("news", None),
-            ("text", "brave"),
-            ("text", "duckduckgo,google,startpage,mojeek,wikipedia,grokipedia"),
-        ) if general else (("text", None),)
-        for method, backend in routes:
+            ("text", "yahoo", query),
+            ("news", None, query),
+            ("text", "yahoo", _alternate_dates(query)),
+            ("text", "brave", query),
+            ("text", "duckduckgo,google,startpage,mojeek,wikipedia,grokipedia", query),
+        ) if general else (("text", None, query),)
+        for index, (method, backend, phrase) in enumerate(routes):
+            if index and backend == "yahoo" and (not empty_page.is_set() or phrase == query):
+                continue
             hits = []
             try:
                 kwargs = {"backend": backend} if backend else {}
-                for item in getattr(ddgs, method)(query, max_results=limit, **kwargs):
+                for item in getattr(ddgs, method)(phrase, max_results=limit, **kwargs):
+                    if not isinstance(item, dict):
+                        continue
                     url = item.get("href") or item.get("url") or ""
-                    if general:
-                        link = urlsplit(url)
-                        if link.scheme not in ("http", "https") or not link.hostname or not (item.get("title") or "").strip():
-                            continue
+                    if general and not _valid_source(item.get("title"), url):
+                        continue
                     hits.append(SearchHit(title=item.get("title") or "", url=url,
                                           snippet=(item.get("body") or item.get("snippet") or "")[:500],
                                           query=query))
@@ -112,7 +155,11 @@ def _ddgs_search(query: str, limit: int, *, general: bool = False) -> list[Searc
 def _search_live(query: str, tavily_api_key: str | None, limit: int, *, general: bool = False) -> list[SearchHit]:
     if tavily_api_key:
         try:
-            return _tavily_search(query, tavily_api_key, limit)
+            hits = _tavily_search(query, tavily_api_key, limit)
+            if not general:
+                return hits
+            if usable := [hit for hit in hits if _valid_source(hit.title, hit.url)]:
+                return usable
         except Exception:
             pass
     try:
@@ -123,7 +170,7 @@ def _search_live(query: str, tavily_api_key: str | None, limit: int, *, general:
 
 def search_web(query: str, tavily_api_key: str | None, limit: int = 5, *, general: bool = False) -> list[SearchHit]:
     """Same query on the same market day returns the cached hits. Empty results are not cached."""
-    key = cache.cache_key("general-search-v2" if general else "search", query, limit, cache.market_day())
+    key = cache.cache_key("general-search-v3" if general else "search", query, limit, cache.market_day())
     cached = cache.get(key)
     if cached is not None:
         return [SearchHit(**item) for item in cached]

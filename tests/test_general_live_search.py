@@ -110,3 +110,45 @@ def test_mobile_nested_cards_never_merge_sibling_titles_links_or_descriptions():
             ("First", "https://one.example/", "Details"),
             ("Second", "https://two.example/", "Other"),
         ]
+
+
+@pytest.mark.parametrize("empty", [True, False])
+def test_confirmed_empty_page_only_retries_once_with_identical_topic_and_dates(monkeypatch, empty):
+    from ddgs.ddgs import DDGS
+
+    seen = []
+    query = "SNDK Azure OR AI capex from 2026-12-30 through 2027-02-05"
+    def lookup(self, q, *, max_results, backend):
+        if backend != "yahoo":
+            return []
+        seen.append(q)
+        yahoo, = self._get_engines("text", "yahoo")
+        if len(seen) == 1:
+            if empty:
+                yahoo.extract_results("<div>We did not find results for: SNDK</div>")
+            raise RuntimeError("No results found.")
+        return [dict(title="Cloud spending", href="https://example.org/news", body="Article")]
+
+    monkeypatch.setattr(DDGS, "text", lookup)
+    monkeypatch.setattr(DDGS, "news", lambda *a, **k: [])
+    hits = search._ddgs_search(query, 4, general=True)
+    if empty:
+        assert seen == [query, "SNDK Azure OR AI capex from Dec 30 2026 through Feb 5 2027"]
+        assert len(hits) == 1 and hits[0].query == query
+    else:
+        assert not hits and seen == [query]
+
+
+def test_bad_item_cannot_discard_valid_source_or_poison_general_cache(monkeypatch, tmp_path):
+    monkeypatch.setenv("OPTION_DESK_SCOUT_CACHE", str(tmp_path / "cache.sqlite"))
+    monkeypatch.setattr(search, "_tavily_search", lambda *a: [search.SearchHit("", "javascript:void(0)", "", "Q")])
+    calls = []
+    def text(self, query, **kwargs):
+        calls.append(query)
+        return [dict(title="bad", href="https://["), None, dict(title="ok", href="https://example.org/1")]
+    from ddgs.ddgs import DDGS
+    monkeypatch.setattr(DDGS, "text", text)
+    monkeypatch.setattr(DDGS, "news", lambda *a, **k: [])
+    for _ in range(2):
+        assert search.search_general_web("Q", "test-key") == [search.SearchHit("ok", "https://example.org/1", "", "Q")]
+    assert calls == ["Q"]
