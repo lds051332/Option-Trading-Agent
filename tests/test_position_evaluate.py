@@ -106,3 +106,14 @@ def test_wheel_open_mark_and_roll_require_one_exact_book(monkeypatch):
         assert result.contract is None and result.management.action is None, change
         assert result.mark_pnl is result.estimated_close_pnl is None
         assert load_open_contract_quote("NVDA", q.expiry, q.strike, "P", 180, day, None) is None
+
+
+def test_capture_display_rounding_must_not_trigger_either_close_rule():
+    item = PositionInput("threshold", "NVDA", "CSP", "PUT", _quote().expiry, 170, 1, 4)
+    for dte, target, mark in [(5, .75, 1.), (2, .5, 2.)]:
+        for move, expected in [(.0001, "HOLD"), (0, "CLOSE"), (-.0001, "CLOSE")]:
+            q = _quote().model_copy(update=dict(dte=dte, mid=mark + move, bid=mark - .02, ask=mark + .02 + move * 2))
+            result, = evaluate_positions([item], as_of=date(2026, 9, 18 - dte),
+                                         spot_lookup=lambda _: 180, quote_lookup=lambda *_: [q])
+            assert result.profit_capture == target
+            assert result.management.action == expected, (dte, move)

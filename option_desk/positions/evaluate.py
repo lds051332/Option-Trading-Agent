@@ -9,7 +9,7 @@ from option_desk.config import Settings, get_settings
 from option_desk.positions.calculations import (
     calculate_estimated_close_pnl,
     calculate_mark_pnl,
-    calculate_profit_capture,
+    capture_ratio,
 )
 from option_desk.positions.management import ManagementResult, get_management_recommendation
 from option_desk.positions.market import is_us_equity_rth
@@ -163,7 +163,7 @@ def evaluate_positions(
             continue
 
         close_px = estimated_close_price(contract)
-        capture = calculate_profit_capture(item.entry_premium, contract.mid)
+        capture = capture_ratio(item.entry_premium, contract.mid)
         mark_pnl = calculate_mark_pnl(item.entry_premium, contract.mid, item.contracts)
         close_pnl = calculate_estimated_close_pnl(item.entry_premium, close_px, item.contracts)
         itm = _is_itm(item.strategy, float(spot), item.strike) if spot is not None else None
@@ -192,7 +192,7 @@ def evaluate_positions(
                 estimated_close_price=close_px,
                 mark_pnl=mark_pnl,
                 estimated_close_pnl=close_pnl,
-                profit_capture=capture,
+                profit_capture=round(capture, 4) if capture is not None else None,
                 itm=itm,
                 management=management,
                 warnings=warnings,

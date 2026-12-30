@@ -1,10 +1,19 @@
 from __future__ import annotations
 
+from decimal import Decimal
 
-def calculate_profit_capture(entry_premium: float, mark: float) -> float | None:
+
+def capture_ratio(entry_premium: float, mark: float) -> float | None:
+    """Keep the unrounded ratio for rule comparisons, including exact decimal thresholds."""
     if entry_premium <= 0:
         return None
-    return round((entry_premium - mark) / entry_premium, 4)
+    entry = Decimal(str(entry_premium))
+    return float((entry - Decimal(str(mark))) / entry)
+
+
+def calculate_profit_capture(entry_premium: float, mark: float) -> float | None:
+    ratio = capture_ratio(entry_premium, mark)
+    return round(ratio, 4) if ratio is not None else None
 
 
 def calculate_mark_pnl(entry_premium: float, mark: float, contracts: int) -> float:
