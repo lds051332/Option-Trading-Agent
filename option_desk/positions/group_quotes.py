@@ -1,10 +1,9 @@
 """One request's exact-contract quotes. No cached quotes cross requests."""
 from datetime import datetime
 from functools import cache
-from math import isfinite
 
 from option_desk.calendar.sessions import NEW_YORK
-from option_desk.chain.screener import fetch_spot
+from option_desk.chain.screener import fetch_spot, usable_spot
 from option_desk.config import Settings
 from option_desk.general.chain import chain_session, load_both_sides
 from option_desk.positions.groups import Group, RuleSettings, mark_group
@@ -23,7 +22,7 @@ def evaluate_groups(groups: list[Group], *, now: datetime, settings: Settings, r
     def price(symbol):
         try:
             spot = (spot_lookup or fetch_spot)(symbol)
-            return spot if isfinite(spot) and 0 < spot <= 1e9 else None
+            return spot if usable_spot(spot) else None
         except Exception:
             return None
 

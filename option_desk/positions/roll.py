@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 
 from option_desk.calendar.sessions import NEW_YORK
-from option_desk.chain.screener import fetch_spot, load_call_quotes, load_put_quotes
+from option_desk.chain.screener import fetch_spot, load_call_quotes, load_put_quotes, usable_spot
 from option_desk.config import Settings, get_settings
 from option_desk.positions.quotes import estimated_close_price as close_mark
 from option_desk.positions.quotes import load_open_contract_quote, usable_book
@@ -75,6 +75,8 @@ def collect_roll_candidates(
     as_of = as_of or datetime.now(NEW_YORK).date()
     symbol = ticker.upper()
     spot = fetch_spot(symbol)
+    if not usable_spot(spot):
+        return [], None, None
     right = "C" if option_type == "CALL" else "P"
     if right == "C":
         quotes = load_call_quotes(symbol, spot, as_of, settings)
@@ -92,7 +94,6 @@ def collect_roll_candidates(
         q for q in quotes
         if q.ticker == symbol and q.right == right and q.dte == (q.expiry - as_of).days > 0
         and q.contract_id != current.contract_id and symbols[q.contract_id] == strikes[q.expiry, q.strike] == 1
-        and abs(q.mid - (q.bid + q.ask) / 2) <= .000050001
     ]
     target = settings.standard_delta if target_delta is None else target_delta
     return (

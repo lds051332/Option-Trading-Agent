@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 
 from option_desk.calendar.sessions import NEW_YORK
-from option_desk.chain.screener import fetch_spot
+from option_desk.chain.screener import fetch_spot, usable_spot
 from option_desk.config import Settings, get_settings
 from option_desk.positions.calculations import (
     calculate_estimated_close_pnl,
@@ -110,17 +110,16 @@ def evaluate_positions(
     market_open = is_us_equity_rth(fetched_at)
 
     spots: dict[str, float | None] = {}
-    ticker_errors: dict[str, str] = {}
     quote_cache: dict[tuple[str, date, str], list[ContractQuote] | None] = {}
 
     for item in positions:
         symbol = item.ticker.upper()
-        if symbol in spots or symbol in ticker_errors:
+        if symbol in spots:
             continue
         try:
-            spots[symbol] = (spot_lookup or fetch_spot)(symbol)
-        except Exception as exc:
-            ticker_errors[symbol] = str(exc)
+            spot = (spot_lookup or fetch_spot)(symbol)
+            spots[symbol] = spot if usable_spot(spot) else None
+        except Exception:
             spots[symbol] = None
 
     out: list[PositionEvaluation] = []
@@ -128,7 +127,7 @@ def evaluate_positions(
         symbol = item.ticker.upper()
         warnings: list[str] = []
         spot = spots.get(symbol)
-        if symbol in ticker_errors:
+        if spot is None:
             out.append(
                 _empty_eval(
                     item,
@@ -144,7 +143,7 @@ def evaluate_positions(
         if cache_key not in quote_cache:
             try:
                 quote_cache[cache_key] = (quote_lookup or load_expiry_quotes)(
-                    symbol, item.expiry, float(spot or 0), as_of, settings, right
+                    symbol, item.expiry, spot, as_of, settings, right
                 )
             except Exception:
                 quote_cache[cache_key] = None
@@ -166,7 +165,7 @@ def evaluate_positions(
         capture = capture_ratio(item.entry_premium, contract.mid)
         mark_pnl = calculate_mark_pnl(item.entry_premium, contract.mid, item.contracts)
         close_pnl = calculate_estimated_close_pnl(item.entry_premium, close_px, item.contracts)
-        itm = _is_itm(item.strategy, float(spot), item.strike) if spot is not None else None
+        itm = _is_itm(item.strategy, spot, item.strike)
         management = get_management_recommendation(
             quote_available=True,
             profit_capture=capture,

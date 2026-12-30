@@ -149,7 +149,7 @@ def load_expiry_quotes(
 def usable_book(q: ContractQuote) -> bool:
     return (q.quote_source == QuoteSource.NBBO and bool(q.contract_id.strip())
             and all(isfinite(v) and v > 0 for v in (q.strike, q.bid, q.mid, q.ask))
-            and q.bid <= q.ask and q.bid - .000050001 <= q.mid <= q.ask + .000050001
+            and q.bid <= q.ask and abs(q.mid - (q.bid + q.ask) / 2) <= .000050001
             and 0 <= q.delta <= 1)
 
 

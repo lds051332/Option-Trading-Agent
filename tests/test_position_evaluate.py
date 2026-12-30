@@ -11,7 +11,7 @@ def _quote() -> ContractQuote:
         expiry=date(2026, 9, 18),
         dte=5,
         strike=170,
-        bid=0.40,
+        bid=0.38,
         ask=0.46,
         mid=0.42,
         last=0.43,
@@ -99,7 +99,7 @@ def test_wheel_open_mark_and_roll_require_one_exact_book(monkeypatch):
     item = PositionInput("p", "NVDA", "CSP", "PUT", q.expiry, q.strike, 1, 1.8)
     for change in ({"strike": 170.05}, {"strike": 171}, {"ticker": "AMD"}, {"right": "C"},
                    {"expiry": day}, {"dte": 4}, {"contract_id": ""}, {"bid": 0}, {"ask": .3},
-                   {"quote_source": QuoteSource.LAST}, {"mid": float("nan")}, None):
+                   {"quote_source": QuoteSource.LAST}, {"mid": float("nan")}, {"mid": .40}, None):
         book = [q, q] if change is None else [q.model_copy(update=change)]
         monkeypatch.setattr("option_desk.positions.quotes.load_expiry_quotes", lambda *_: book)
         result, = evaluate_positions([item], as_of=day, spot_lookup=lambda _: 180, quote_lookup=lambda *_: book)
@@ -117,3 +117,27 @@ def test_capture_display_rounding_must_not_trigger_either_close_rule():
                                          spot_lookup=lambda _: 180, quote_lookup=lambda *_: [q])
             assert result.profit_capture == target
             assert result.management.action == expected, (dte, move)
+
+
+def test_invalid_spot_never_triggers_itm_or_requests_a_chain(monkeypatch):
+    from option_desk.positions import roll
+
+    day = date(2026, 9, 13)
+    q = _quote()
+    item = PositionInput("spot", "NVDA", "CSP", "PUT", q.expiry, q.strike, 1, 1.8)
+    chains = []
+
+    def lookup(*args):
+        chains.append(args)
+        return [q]
+
+    monkeypatch.setattr(roll, "load_put_quotes", lookup)
+    monkeypatch.setattr(roll, "load_open_contract_quote", lambda *_: q)
+    for bad in (-1, 0, None, float("nan"), float("inf"), 1e10):
+        result, = evaluate_positions([item], as_of=day, spot_lookup=lambda _: bad, quote_lookup=lookup)
+        assert result.underlying_spot is None and result.contract is None
+        assert result.management.action is None and "QUOTE_UNAVAILABLE" in result.warnings
+        monkeypatch.setattr(roll, "fetch_spot", lambda _: bad)
+        assert roll.collect_roll_candidates(ticker="NVDA", option_type="PUT", expiry=q.expiry, strike=170,
+                                            contracts=1, as_of=day) == ([], None, None)
+    assert chains == []

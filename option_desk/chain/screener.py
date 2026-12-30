@@ -3,6 +3,7 @@ from __future__ import annotations
 import time
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+from math import isfinite
 from typing import Callable, TypeVar
 
 import pandas as pd
@@ -178,6 +179,10 @@ def _with_retry(fn: Callable[[], T], attempts: int = 3, pause: float = 0.7) -> T
     raise last
 
 
+def usable_spot(value: float | None) -> bool:
+    return value is not None and isfinite(value) and 0 < value <= 1e9
+
+
 def _spot_from_fast_info(instrument) -> float | None:
     """yfinance FastInfo can KeyError on currentTradingPeriod; never let that abort screening."""
     try:
@@ -191,11 +196,12 @@ def _spot_from_fast_info(instrument) -> float | None:
             value = fast.get(key) if hasattr(fast, "get") else getattr(fast, key, None)
         except Exception:
             value = None
-        if value:
-            try:
-                return float(value)
-            except (TypeError, ValueError):
-                continue
+        try:
+            price = float(value)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if usable_spot(price):
+            return price
     return None
 
 
@@ -208,7 +214,10 @@ def fetch_spot(ticker: str) -> float:
         hist = instrument.history(period="5d")
         if hist.empty:
             raise ValueError(f"No spot price for {ticker}")
-        return float(hist["Close"].iloc[-1])
+        price = float(hist["Close"].iloc[-1])
+        if not usable_spot(price):
+            raise ValueError(f"Invalid spot price for {ticker}")
+        return price
 
     return _with_retry(_once)
 
