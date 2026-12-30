@@ -194,7 +194,6 @@ export async function evaluatePositions(
 
 export async function fetchRollCandidates(
   position: Position,
-  estimatedClosePrice: number | null,
   targetDelta?: number,
   options?: { signal?: AbortSignal },
 ): Promise<RollCandidatesResponse> {
@@ -210,7 +209,6 @@ export async function fetchRollCandidates(
       expiry: position.expiry,
       strike: position.strike,
       contracts: position.contracts,
-      estimatedClosePrice,
       targetDelta,
     }),
   });

@@ -60,3 +60,27 @@ def test_roll_does_not_recommend_on_missing_current_or_last_only(monkeypatch):
     assert not find_roll_candidates([_quote(quote_source=QuoteSource.LAST), _quote(ask=0), _quote(mid=3)],
                                     current_expiry=date(2026, 9, 18), current_strike=170, target_delta=.2,
                                     estimated_close_price=2, contracts=1)
+
+
+def test_roll_net_uses_fresh_current_ask_and_only_matching_books(monkeypatch):
+    from option_desk.positions import roll
+
+    day = date(2026, 9, 18)
+    expiry = date(2026, 9, 20)
+    current = _quote(contract_id="old", expiry=expiry, dte=2, right="P", bid=2.0, mid=2.05, ask=2.1)
+    nxt = _quote(right="P")
+    monkeypatch.setattr(roll, "fetch_spot", lambda _: 180)
+    monkeypatch.setattr(roll, "load_open_contract_quote", lambda *_: current)
+    quotes = [nxt]
+    monkeypatch.setattr(roll, "load_put_quotes", lambda *_: quotes)
+    def collect():
+        return roll.collect_roll_candidates(ticker="NVDA", option_type="PUT", expiry=expiry, strike=170,
+                                            contracts=2, as_of=day, estimated_close_price=1.45)[0]
+    row, = collect()
+    assert (row.estimated_net_per_share, row.estimated_net) == (-.15, -30)
+    for change in ({"ticker": "AMD"}, {"right": "C"}, {"dte": 8}, {"contract_id": "old"},
+                   {"expiry": day, "dte": 0}, {"mid": 1.91}):
+        quotes[:] = [nxt.model_copy(update=change)]
+        assert collect() == [], change
+    quotes[:] = [nxt, nxt.model_copy(update={"contract_id": "duplicate"})]
+    assert collect() == []

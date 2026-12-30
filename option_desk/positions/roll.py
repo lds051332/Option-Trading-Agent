@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime
 
@@ -82,7 +83,17 @@ def collect_roll_candidates(
     current = load_open_contract_quote(symbol, expiry, strike, right, spot, as_of, settings)
     if current is None:
         return [], None, spot
-    close_px = estimated_close_price if estimated_close_price is not None else close_mark(current)
+    # The optional client estimate belongs to an earlier valuation. Never combine
+    # it with a newly fetched candidate chain, even for older clients.
+    close_px = close_mark(current)
+    symbols = Counter(q.contract_id for q in quotes)
+    strikes = Counter((q.expiry, q.strike) for q in quotes)
+    quotes = [
+        q for q in quotes
+        if q.ticker == symbol and q.right == right and q.dte == (q.expiry - as_of).days > 0
+        and q.contract_id != current.contract_id and symbols[q.contract_id] == strikes[q.expiry, q.strike] == 1
+        and abs(q.mid - (q.bid + q.ask) / 2) <= .000050001
+    ]
     target = settings.standard_delta if target_delta is None else target_delta
     return (
         find_roll_candidates(

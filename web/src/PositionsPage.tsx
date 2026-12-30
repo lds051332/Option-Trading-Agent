@@ -949,9 +949,7 @@ function RollDialog({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [picked, setPicked] = useState<RollCandidate | null>(null);
-  const [closePrice, setClosePrice] = useState(
-    evaluation?.estimatedClosePrice != null ? String(evaluation.estimatedClosePrice) : "",
-  );
+  const [closePrice, setClosePrice] = useState("");
   const [newPremium, setNewPremium] = useState("");
   const [fees, setFees] = useState("0");
   const field =
@@ -961,11 +959,13 @@ function RollDialog({
     let cancelled = false;
     (async () => {
       try {
-        const result = await fetchRollCandidates(position, evaluation?.estimatedClosePrice ?? null);
+        const result = await fetchRollCandidates(position);
         if (cancelled) return;
-        setCandidates(result.candidates);
+        const quotes = result.current ? result.candidates : [];
+        setCandidates(quotes);
         setCurrent(result.current);
-        const rec = result.candidates.find((item) => item.recommended) ?? result.candidates[0] ?? null;
+        setClosePrice(result.current ? String(result.current.ask) : "");
+        const rec = quotes.find((item) => item.recommended) ?? quotes[0] ?? null;
         setPicked(rec);
         if (rec) setNewPremium(String(rec.contract.mid));
       } catch (err) {
@@ -977,7 +977,7 @@ function RollDialog({
     return () => {
       cancelled = true;
     };
-  }, [position, evaluation?.estimatedClosePrice, t]);
+  }, [position, t]);
 
   return (
     <Modal variant="position-dialog" close={onCancel} title={t("positions.rollCandidates")}>
@@ -1012,6 +1012,12 @@ function RollDialog({
         {!loading && candidates.length === 0 ? (
           <p className="mt-3 text-sm text-[var(--mute)]">{t("positions.noCandidates")}</p>
         ) : null}
+        {current && candidates.length > 0 && (
+          <p className="mt-2 text-sm text-[var(--mute)]">
+            {lang === "zh" ? "净额按新合约中点减原合约最新卖价估算，未扣费用。" :
+              "Estimated net uses the new midpoint less the refreshed ask to close, before fees."}
+          </p>
+        )}
         <ul className="mt-3 space-y-2">
           {candidates.map((item) => {
             const selected = picked?.contract.contract_id === item.contract.contract_id;
@@ -1053,6 +1059,7 @@ function RollDialog({
             min={0}
             step="any"
             value={closePrice}
+            disabled={loading || !picked}
             onChange={(e) => setClosePrice(e.target.value)}
           />
         </label>
@@ -1064,6 +1071,7 @@ function RollDialog({
             required
             min={0}
             step="any"
+            disabled={loading || !picked}
             value={newPremium}
             onChange={(e) => setNewPremium(e.target.value)}
           />
