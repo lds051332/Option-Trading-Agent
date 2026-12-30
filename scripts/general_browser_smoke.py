@@ -96,6 +96,8 @@ class OfflineRoutes:
             return route.abort('blockedbyclient')
         if req.method == 'GET' and url.path == '/api/me':
             return route.fulfill(json={**ME, 'general': self.enabled})
+        if req.method == 'GET' and url.path == '/api/demos':
+            return route.fulfill(json={'scenarios': []})
         if req.method == 'POST' and url.path == '/api/runs' and self.enabled:
             body = req.post_data_json
             self.runs.append(body)
@@ -116,6 +118,9 @@ class OfflineRoutes:
 def layout(page, tables=False):
     assert page.evaluate('document.documentElement.scrollWidth === innerWidth'), 'page overflows viewport'
     if tables:
+        collapsed = page.locator('details.run-trail:not([open]) > summary')
+        if collapsed.count():
+            collapsed.click()
         assert page.locator('.general-scroll').evaluate_all('''els => els.length && els.every(el => {
           el.scrollLeft = 40; const moved = el.scrollLeft > 0; el.scrollLeft = 0;
           return moved && el.getBoundingClientRect().right <= innerWidth;
@@ -185,7 +190,10 @@ def run_case(page, routes, lang, bullish):
     expect(verdict.get_by_role('heading', level=3)).to_contain_text(strategy)
     expect(verdict.locator('table tbody')).to_contain_text(('NVDA260206C' if bullish else 'QQQ260206P')+'00100000')
     expect(verdict.locator('.payoff-plot')).to_be_visible()
-    assert verdict.locator('.payoff-line').get_attribute('d').count('L') == 3
+    paths = verdict.locator('.payoff-line')
+    expect(paths).to_have_count(2)
+    up, down = paths.evaluate_all("els => els.map(el => el.getAttribute('d'))")
+    assert up == down and up.count('L') == 3, (up, down)
     profit = ('无上限' if zh else 'Unbounded') if bullish else '$9,800'
     be = '102' if bullish else '98'
     assert verdict.locator('.payoff-stats dd').all_inner_texts() == [profit, be, '$200', ('净支出' if zh else 'Net debit')+' $2']
@@ -223,12 +231,12 @@ def main():
         print('Chrome', browser.version, '375x812; all requests fulfilled locally or blocked')
         for path in ('/', '/general'):
             page.goto(ORIGIN+path)
-            expect(page.locator('a.home-gate-cash')).to_be_visible()
+            expect(page.locator('.mode-tabs a[href="/put"]')).to_be_visible()
             expect(page).to_have_url(ORIGIN+'/')
             expect(page.locator('a[href="/general"], .general-form')).to_have_count(0)
         routes.enabled = True
         page.reload()
-        page.locator('.home-gate-general').click()
+        page.locator('nav.nav-list a[href="/general"]').click()
         expect(page).to_have_url(ORIGIN+'/general')
         print('PASS flag off home/direct redirect; flag on home entry')
         for lang in ('en', 'zh'):
@@ -243,7 +251,7 @@ def main():
         expect(page.get_by_text('OFFLINE zh/bearish', exact=True)).to_have_count(0)
         for mode in ('put', 'call'):
             page.goto(ORIGIN+'/')
-            page.locator(f'.home-gate[href="/{mode}"]').click()
+            page.locator(f'.mode-tabs a[href="/{mode}"]').click()
             expect(page).to_have_url(ORIGIN+'/'+mode)
             expect(page.locator('#ticker')).to_be_visible()
             check_focus_exit(page.locator('#ticker'))
@@ -329,8 +337,8 @@ def main():
         edit = page.get_by_role("button", name=re.compile("修改参数|Edit inputs"))
         edit.click()
         form.locator("[type=submit]").click()
-        page.locator("header a[href='/']").first.click()
-        page.locator(".home-gate-general").click()
+        page.locator("nav.nav-list a[href='/']").click()
+        page.locator('nav.nav-list a[href="/general"]').click()
         expect(form).to_be_visible()
         assert page.evaluate("window.aborts === 2")
         form.get_by_role("spinbutton").first.fill("1000")

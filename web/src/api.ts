@@ -1,4 +1,4 @@
-import type { AdvancedKind, Defaults, GeneralDirection, Holdings, StreamEvent } from "./types";
+import type { GeneralKind, Defaults, GeneralDirection, Holdings, StreamEvent } from "./types";
 import { getLang, tx } from "./i18n";
 import type {
   BookItem,
@@ -137,7 +137,7 @@ export async function* startRun(
     mode: "general";
     tickers: string[];
     direction: GeneralDirection;
-    requested_kind?: AdvancedKind;
+    requested_kind?: GeneralKind;
     holdings?: Holdings;
     risk_budget: number;
     cash: number;

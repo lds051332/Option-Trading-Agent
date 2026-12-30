@@ -1,6 +1,23 @@
 import { selectedCandidate } from "./generalDisplay";
-import { isGeneralDirection, validGeneralBudget, validGeneralTickers, validTargetPrice, strategyChoices, validHoldings } from "./generalInput";
-import type { AdvancedKind, DeskMode, DeskRun, GeneralDirection, Holdings, TickerDecision, TickerSnapshot, TimelineStep } from "./types";
+import {
+  isGeneralDirection,
+  validGeneralBudget,
+  validGeneralTickers,
+  validTargetPrice,
+  strategyChoices,
+  validHoldings,
+} from "./generalInput";
+import type {
+  GeneralKind,
+  DeskMode,
+  DeskRun,
+  DeskOutput,
+  GeneralDirection,
+  Holdings,
+  TickerDecision,
+  TickerSnapshot,
+  TimelineStep,
+} from "./types";
 
 type WheelCachedRun = {
   v: 2;
@@ -21,7 +38,7 @@ export type GeneralCachedRun = Omit<WheelCachedRun, "mode" | "ticker" | "delta" 
   mode: "general";
   tickers: string[];
   direction: GeneralDirection;
-  requestedKind?: AdvancedKind;
+  requestedKind?: GeneralKind;
   holdings?: Holdings;
   riskBudget: number;
   requireEarnings?: boolean;
@@ -29,6 +46,46 @@ export type GeneralCachedRun = Omit<WheelCachedRun, "mode" | "ticker" | "delta" 
 };
 
 export type CachedRun = WheelCachedRun | GeneralCachedRun;
+type Inputs = Pick<WheelCachedRun, "ticker" | "mode" | "language" | "cash" | "shares" | "costBasis">;
+
+// Only render a final recommendation for this request, both live and from local storage.
+function matchesDecision(desk: DeskOutput | undefined, input: Inputs) {
+  if (!Array.isArray(desk?.decisions) || desk.decisions.length !== 1) return false;
+  const decision = desk.decisions[0];
+  if (decision?.ticker !== input.ticker) return false;
+  if (decision.action !== "OPEN") return decision.action === "SKIP" || decision.action === "CLOSE_EARLY";
+  const payoff = decision.payoff;
+  if (
+    !payoff ||
+    payoff.structure !== decision.structure ||
+    !Number.isInteger(payoff.contracts) ||
+    payoff.contracts < 1
+  )
+    return false;
+  if (input.mode === "call") {
+    return (
+      payoff.structure === "COVERED_CALL" &&
+      payoff.contracts * 100 <= input.shares &&
+      payoff.cost_basis === input.costBasis
+    );
+  }
+  return (
+    payoff.structure === "BULL_PUT_SPREAD" ||
+    (payoff.structure === "CSP" &&
+      Math.round(payoff.short_strike * 100 * payoff.contracts * 100) <= Math.round(input.cash * 100))
+  );
+}
+
+export function matchesRun(run: DeskRun | undefined, input: Inputs): run is DeskRun {
+  if (run?.mode !== input.mode || run.language !== input.language) return false;
+  if (
+    input.mode === "put"
+      ? run.cash !== input.cash
+      : run.shares !== input.shares || run.cost_basis !== input.costBasis
+  )
+    return false;
+  return matchesDecision(run.desk, input);
+}
 
 const VERSION = 2 as const;
 
@@ -82,8 +139,10 @@ export function loadCachedRun(mode: "put" | "call", language: string): WheelCach
   try {
     const raw = window.localStorage.getItem(storageKey(mode, language));
     if (!raw) return null;
-    const run = parseWheel(raw);
-    return run?.mode === mode && run.language === language ? run : null;
+    const cached = parseWheel(raw);
+    if (!cached || cached.mode !== mode || cached.language !== language || cached.error) return null;
+    const step = cached.steps.find((s) => s.id === "desk" && s.status === "done");
+    return matchesDecision(step?.desk, cached) ? cached : null;
   } catch {
     return null;
   }
@@ -96,7 +155,8 @@ export function saveCachedRun(run: Omit<WheelCachedRun, "v" | "savedAt">): Wheel
     steps: run.steps.filter((step) => step.status !== "running"),
     savedAt: new Date().toISOString(),
   };
-  if (payload.steps.length === 0) return null;
+  const step = payload.steps.find((s) => s.id === "desk" && s.status === "done");
+  if (payload.error || !matchesDecision(step?.desk, payload)) return null;
   try {
     window.localStorage.setItem(storageKey(run.mode, run.language), JSON.stringify(payload));
     return payload;
@@ -107,40 +167,59 @@ export function saveCachedRun(run: Omit<WheelCachedRun, "v" | "savedAt">): Wheel
 
 type GeneralRequest = Omit<GeneralCachedRun, "steps" | "error" | "userPrompt" | "savedAt" | "v" | "mode">;
 
-const kinds: Record<GeneralDirection, string[]> = {
-  bullish: ["BULL_CALL_SPREAD", "BULL_PUT_SPREAD", "LONG_CALL", "LEAPS_CALL", "DIAGONAL"],
-  bearish: ["BEAR_CALL_SPREAD", "BEAR_PUT_SPREAD", "LONG_PUT", "DIAGONAL"],
-  neutral: ["IRON_CONDOR", "IRON_BUTTERFLY", "CALENDAR"],
-  volatile: ["LONG_STRADDLE", "LONG_STRANGLE"],
-  hedge: ["COLLAR", "PROTECTIVE_PUT"],
-};
-
-function verifiedDecisions(run: GeneralRequest, decisions: TickerDecision[], snapshots: TickerSnapshot[]): boolean {
+function verifiedDecisions(
+  run: GeneralRequest,
+  decisions: TickerDecision[],
+  snapshots: TickerSnapshot[],
+): boolean {
   if (!Array.isArray(decisions) || decisions.length !== run.tickers.length) return false;
-  if (new Set(snapshots.map(s => s.ticker)).size !== snapshots.length) return false;
+  if (new Set(snapshots.map((s) => s.ticker)).size !== snapshots.length) return false;
   for (const s of snapshots) {
-    if (s.mode !== "general" || !run.tickers.includes(s.ticker) || !Number.isFinite(s.spot) ||
-        !s.calendar || !Array.isArray(s.notes) || !Array.isArray(s.candidates)) return false;
+    if (
+      s.mode !== "general" ||
+      !run.tickers.includes(s.ticker) ||
+      !Number.isFinite(s.spot) ||
+      !s.calendar ||
+      !Array.isArray(s.notes) ||
+      !Array.isArray(s.candidates)
+    )
+      return false;
     for (const c of s.candidates) {
-      if (!Array.isArray(c.legs) || !c.legs.length || !Array.isArray(c.breakevens) ||
-          ![c.net_premium, c.capital_required, ...c.breakevens].every(Number.isFinite) ||
-          c.legs.some(l => !l.quote || ![l.quote.strike, l.quote.bid, l.quote.ask, l.quote.mid].every(Number.isFinite))) return false;
+      if (
+        !Array.isArray(c.legs) ||
+        !c.legs.length ||
+        !Array.isArray(c.breakevens) ||
+        ![c.net_premium, c.capital_required, ...c.breakevens].every(Number.isFinite) ||
+        c.legs.some(
+          (l) => !l.quote || ![l.quote.strike, l.quote.bid, l.quote.ask, l.quote.mid].every(Number.isFinite),
+        )
+      )
+        return false;
     }
   }
   let cashCents = 0;
   for (const ticker of run.tickers) {
-    const d = decisions.find(d => d.ticker === ticker);
+    const d = decisions.find((d) => d.ticker === ticker);
     if (!d || typeof d.why !== "string") return false;
     if (d.action === "SKIP") continue;
-    const c = selectedCandidate(d, snapshots.find(s => s.ticker === ticker));
+    const c = selectedCandidate(
+      d,
+      snapshots.find((s) => s.ticker === ticker),
+    );
     // Multiply integer cents before scaling back to avoid rounding a three-way split down.
-    if (!c || !kinds[run.direction].includes(c.kind) ||
-        Math.round((c.risk_required ?? c.max_loss!) * 100) * run.tickers.length / 100 > run.riskBudget ||
-        (run.requestedKind && c.kind !== run.requestedKind) || (!!c.term_iv_ratio && !run.requestedKind) ||
-        (c.kind === "DIAGONAL" && c.legs[0].right !== (run.direction === "bullish" ? "C" : "P")) ||
-        (run.direction === "hedge") !== !!c.hedge ||
-        (c.hedge && (run.holdings?.[ticker]?.shares !== c.shares_required ||
-                     run.holdings?.[ticker]?.cost_basis !== c.hedge.cost_basis))) return false;
+    if (
+      !c ||
+      !strategyChoices(run.direction).some((kind) => kind === c.kind) ||
+      (Math.round((c.risk_required ?? c.max_loss!) * 100) * run.tickers.length) / 100 > run.riskBudget ||
+      (run.requestedKind && c.kind !== run.requestedKind) ||
+      (!!c.term_iv_ratio && !run.requestedKind) ||
+      (c.kind === "DIAGONAL" && c.legs[0].right !== (run.direction === "bullish" ? "C" : "P")) ||
+      (run.direction === "hedge") !== !!c.hedge ||
+      (c.hedge &&
+        (run.holdings?.[ticker]?.shares !== c.shares_required ||
+          run.holdings?.[ticker]?.cost_basis !== c.hedge.cost_basis))
+    )
+      return false;
     cashCents += Math.round(c.capital_required * 100);
     if (cashCents / 100 > run.cash) return false;
   }
@@ -152,15 +231,27 @@ function verifiedDecisions(run: GeneralRequest, decisions: TickerDecision[], sna
 export function matchesGeneralResult(input: GeneralRequest, run: DeskRun): boolean {
   try {
     const v = run.view;
-    if (!v || run.mode !== "general" || run.language !== input.language || run.cash !== input.cash ||
-        v.cash !== input.cash || v.risk_budget !== input.riskBudget || v.direction !== input.direction ||
-        (v.requested_kind ?? undefined) !== input.requestedKind ||
-        (v.require_earnings ?? false) !== (input.requireEarnings ?? false) ||
-        (v.target_price ?? undefined) !== input.targetPrice ||
-        Object.keys(v.holdings ?? {}).length !== Object.keys(input.holdings ?? {}).length ||
-        input.tickers.some(t => v.holdings?.[t]?.shares !== input.holdings?.[t]?.shares ||
-          v.holdings?.[t]?.cost_basis !== input.holdings?.[t]?.cost_basis) ||
-        !Array.isArray(run.snapshots) || run.snapshots.some(s => s.as_of !== run.as_of)) return false;
+    if (
+      !v ||
+      run.mode !== "general" ||
+      run.language !== input.language ||
+      run.cash !== input.cash ||
+      v.cash !== input.cash ||
+      v.risk_budget !== input.riskBudget ||
+      v.direction !== input.direction ||
+      (v.requested_kind ?? undefined) !== input.requestedKind ||
+      (v.require_earnings ?? false) !== (input.requireEarnings ?? false) ||
+      (v.target_price ?? undefined) !== input.targetPrice ||
+      Object.keys(v.holdings ?? {}).length !== Object.keys(input.holdings ?? {}).length ||
+      input.tickers.some(
+        (t) =>
+          v.holdings?.[t]?.shares !== input.holdings?.[t]?.shares ||
+          v.holdings?.[t]?.cost_basis !== input.holdings?.[t]?.cost_basis,
+      ) ||
+      !Array.isArray(run.snapshots) ||
+      run.snapshots.some((s) => s.as_of !== run.as_of)
+    )
+      return false;
     return verifiedDecisions(input, run.desk.decisions, run.snapshots);
   } catch {
     return false;
@@ -171,20 +262,31 @@ export function matchesGeneralResult(input: GeneralRequest, run: DeskRun): boole
 function parseGeneral(raw: string, language: string): GeneralCachedRun | null {
   try {
     const run = JSON.parse(raw) as GeneralCachedRun;
-    if (run.v !== VERSION || run.mode !== "general" || run.language !== language ||
-        !validGeneralTickers(run.tickers) || !isGeneralDirection(run.direction) ||
-        (run.direction === "hedge" ? !validHoldings(run.tickers, run.holdings) : run.holdings !== undefined) ||
-        (run.requestedKind !== undefined && !strategyChoices(run.direction).includes(run.requestedKind)) ||
-        !validGeneralBudget(run.cash, run.riskBudget) || typeof run.savedAt !== "string" ||
-        (run.userPrompt != null && typeof run.userPrompt !== "string") || run.error != null ||
-        !Array.isArray(run.steps) || !run.steps.every(isStep) ||
-        (run.requireEarnings !== undefined && typeof run.requireEarnings !== "boolean") ||
-        (run.requireEarnings && run.direction !== "volatile") ||
-        (run.targetPrice !== undefined && (run.tickers.length !== 1 ||
-          !["bullish", "bearish"].includes(run.direction) || !validTargetPrice(run.targetPrice)))) return null;
-    run.steps = run.steps.filter(s => s.status !== "running");
-    const decisions = run.steps.find(s => s.id === "desk" && s.status === "done")?.desk?.decisions;
-    const snapshots = run.steps.flatMap(s => s.snapshot ? [s.snapshot] : []);
+    if (
+      run.v !== VERSION ||
+      run.mode !== "general" ||
+      run.language !== language ||
+      !validGeneralTickers(run.tickers) ||
+      !isGeneralDirection(run.direction) ||
+      (run.direction === "hedge" ? !validHoldings(run.tickers, run.holdings) : run.holdings !== undefined) ||
+      (run.requestedKind !== undefined && !strategyChoices(run.direction).includes(run.requestedKind)) ||
+      !validGeneralBudget(run.cash, run.riskBudget) ||
+      typeof run.savedAt !== "string" ||
+      (run.userPrompt != null && typeof run.userPrompt !== "string") ||
+      run.error != null ||
+      !Array.isArray(run.steps) ||
+      !run.steps.every(isStep) ||
+      (run.requireEarnings !== undefined && typeof run.requireEarnings !== "boolean") ||
+      (run.requireEarnings && run.direction !== "volatile") ||
+      (run.targetPrice !== undefined &&
+        (run.tickers.length !== 1 ||
+          !["bullish", "bearish"].includes(run.direction) ||
+          !validTargetPrice(run.targetPrice)))
+    )
+      return null;
+    run.steps = run.steps.filter((s) => s.status !== "running");
+    const decisions = run.steps.find((s) => s.id === "desk" && s.status === "done")?.desk?.decisions;
+    const snapshots = run.steps.flatMap((s) => (s.snapshot ? [s.snapshot] : []));
     if (!decisions || !verifiedDecisions(run, decisions, snapshots)) return null;
     return run;
   } catch {
@@ -206,8 +308,12 @@ export function loadGeneralCachedRun(language: string): GeneralCachedRun | null 
 }
 
 export function saveGeneralCachedRun(run: Omit<GeneralCachedRun, "v" | "savedAt">): GeneralCachedRun | null {
-  const payload: GeneralCachedRun = { ...run, v: VERSION, savedAt: new Date().toISOString(),
-    steps: run.steps.filter((s) => s.status !== "running") };
+  const payload: GeneralCachedRun = {
+    ...run,
+    v: VERSION,
+    savedAt: new Date().toISOString(),
+    steps: run.steps.filter((s) => s.status !== "running"),
+  };
   if (run.tickers.length !== 1) delete payload.targetPrice;
   if (!payload.steps.length) return null;
   try {
@@ -219,7 +325,11 @@ export function saveGeneralCachedRun(run: Omit<GeneralCachedRun, "v" | "savedAt"
 }
 
 export function clearGeneralCache(language: string): void {
-  try { window.localStorage.removeItem(storageKey("general", language)); } catch { /* Storage is optional. */ }
+  try {
+    window.localStorage.removeItem(storageKey("general", language));
+  } catch {
+    /* Storage is optional. */
+  }
 }
 
 export function formatCachedAt(iso: string, locale: string): string {
@@ -231,4 +341,12 @@ export function formatCachedAt(iso: string, locale: string): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+export function clearCachedRun(mode: "put" | "call", language: string) {
+  try {
+    window.localStorage.removeItem(storageKey(mode, language));
+  } catch {
+    // Browser storage may be disabled.
+  }
 }

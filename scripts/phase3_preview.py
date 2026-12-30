@@ -27,11 +27,19 @@ def events(tickers, view, lang):
     for ticker in tickers:
         yield stream_event("screen_started", ticker=ticker).to_sse()
         gate = calendar_evidence(ticker, AS_OF, [AS_OF + timedelta(days=12)] if view.require_earnings else [], [], {})
-        low = view.require_earnings or view.requested_kind == "PROTECTIVE_PUT"
+        # Select a fixed history for demos that require a particular IV regime.
+        # Eligibility, fills, reserves and the risk gates still run in the real screener.
+        regime = "normal"
+        if view.require_earnings or view.requested_kind in {
+            "LONG_CALL", "LONG_PUT", "LEAPS_CALL", "LONG_STRADDLE", "PROTECTIVE_PUT",
+        }:
+            regime = "low"
+        elif view.requested_kind == "IRON_BUTTERFLY":
+            regime = "high"
         snap = assemble_general_snapshot(
             ticker=ticker, spot=100, as_of=AS_OF, view=view,
             quotes_by_expiry=synthetic_chain(ticker=ticker, dtes=(35, 90, 400)),
-            closes=CLOSES["low" if low else "normal"], calendar=gate, settings=settings, n_tickers=len(tickers),
+            closes=CLOSES[regime], calendar=gate, settings=settings, n_tickers=len(tickers),
         )
         snaps.append(snap)
         yield stream_event("screen_done", ticker=ticker, snapshot=snap.model_dump(mode="json")).to_sse()
@@ -44,18 +52,14 @@ def events(tickers, view, lang):
     yield stream_event("run_finished", run=run.model_dump(mode="json")).to_sse()
 
 
-def create_preview(*, phase=3, register=None):
+def create_preview(*, phase=3, register=None, wheel=None):
     dist = Path(__file__).resolve().parents[1] / "web" / "dist"
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
     app.mount("/assets", StaticFiles(directory=dist / "assets"))
-    html = re.sub(r'<link\b[^>]*https://fonts\.[^>]*>', '', (dist / "index.html").read_text(encoding="utf-8"))
     notice = f"Phase {phase} · 本地模拟数据 · Offline preview · Spot $100"
     if phase == 4:
-        notice = "Phase 4 · 本地模拟数据 · Offline preview · 2026-12-01"
-    html = html.replace("<body>", '<body data-offline-preview><aside style="background:#1b2b43;color:#d9b773;text-align:center;'
-                        'padding:6px;font:13px/1.5 system-ui">' + notice + '</aside>')
-
+        notice = "Phase 4 · 本地模拟数据 · Offline preview · 2026-12-01 · Spot $100"
     @app.get("/api/me")
     def me():
         return dict(ok=True, tickers=["NVDA"], cash=50000, delta=.15, shares=100, cost_basis=75,
@@ -63,6 +67,8 @@ def create_preview(*, phase=3, register=None):
 
     @app.post("/api/runs")
     def run(body: dict):
+        if wheel and body.get("mode") in ("call", "put"):
+            return wheel(body)
         if body.get("mode") != "general":
             raise HTTPException(403, "General desk offline preview only.")
         keys = ("tickers", "cash", "risk_budget", "direction", "target_price",
@@ -82,6 +88,9 @@ def create_preview(*, phase=3, register=None):
             return FileResponse(dist / path)
         if path not in ("", "general") and path not in extra_paths:
             raise HTTPException(404)
+        html = re.sub(r'<link\b[^>]*https://fonts\.[^>]*>', '', (dist / "index.html").read_text(encoding="utf-8"))
+        html = html.replace("<body>", '<body data-offline-preview data-sample-date="' + AS_OF.isoformat() + '"><aside style="background:#1b2b43;color:#d9b773;text-align:center;'
+                            'padding:6px;font:13px/1.5 system-ui">' + notice + '</aside>')
         return HTMLResponse(html, headers={
             "Cache-Control": "no-store",
             "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "

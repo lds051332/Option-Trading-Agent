@@ -1,11 +1,12 @@
 """Offline regression against scripts.phase4_preview. Uses disposable Chrome contexts."""
 import json
 import re
+import os
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-BASE = "http://127.0.0.1:5175"
+BASE = f"http://127.0.0.1:{int(os.getenv('PREVIEW_PORT', '5175'))}"
 OUT = Path(__file__).resolve().parents[1] / "reports"
 
 
@@ -73,7 +74,8 @@ def check(browser, lang, width):
     assert len(pricing) == 1 and "local note" not in str(pricing)
     expect(button("Roll","滚仓")).to_have_count(0)
     fits()
-    expect(p.locator("header img").first).to_have_attribute("src", re.compile("^/assets/"))
+    expect(p.locator(".wordmark:visible svg")).to_be_visible()
+    expect(p.locator('link[rel="icon"]')).to_have_attribute("href", re.compile("^/(?:assets/|favicon)"))
     assert p.evaluate("Array.from(document.images).every(i=>i.complete && i.naturalWidth>0)")
     p.screenshot(path=OUT / f"positions-{lang}.png",full_page=True)
     with p.expect_download() as dl:
@@ -203,11 +205,93 @@ def check_migration(browser):
     print("PASS lazy v1 migration, quota recovery, empty close, original bytes, cross-tab take-profit settings")
 
 
+def check_filters(browser):
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, service_workers="block")
+    ctx.route("**/*", lambda r: r.continue_() if r.request.url.startswith(BASE + "/") else r.abort())
+    p = ctx.new_page()
+    p.set_default_timeout(6000)
+    errors = []
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    p.goto(BASE + "/general?lang=zh")
+    p.locator(".toolbar .tool:visible").click()
+    expect(p.locator("html")).to_have_attribute("data-theme", "dark")
+    examples = p.locator(".preview-choices button")
+    expect(examples).to_have_count(6)
+    examples.first.click()
+    form = p.locator(".general-form")
+    kinds = set()
+    for direction in ("bullish", "bearish", "neutral", "volatile", "hedge"):
+        if direction == "hedge":
+            examples.last.click()
+        form.locator(f'input[value="{direction}"]').check()
+        kinds_in_menu = form.locator("select option").evaluate_all("opts=>opts.map(o=>o.value).filter(Boolean)")
+        for kind in kinds_in_menu:
+            form.locator("select").select_option(kind)
+            form.locator('input[min="100"][step="any"]').fill("15000")
+            with p.expect_request("**/api/runs") as sent:
+                form.locator("[type=submit]").click()
+            assert sent.value.post_data_json["requested_kind"] == kind
+            article = p.locator(".general-verdict article")
+            expect(article).to_be_visible()
+            assert article.locator(".stamp-open").count(), (kind, article.inner_text()[:240])
+            expect(article.get_by_role("img")).to_be_visible()
+            assert p.evaluate("scrollY===0 && document.documentElement.scrollWidth<=innerWidth"), kind
+            article.locator(".group-actions button").click()
+            expect(p.locator(".group-dialog [name=opened]")).to_have_value("2026-12-01")
+            assert p.locator(".group-dialog").evaluate("el=>el.scrollWidth<=el.clientWidth"), kind
+            assert p.locator(".group-dialog input:not([type=checkbox])").evaluate_all(
+                "fields => fields.length > 0 && fields.every(field => field.validity.valid)"
+            ), kind
+            p.keyboard.press("Escape")
+            expect(p.locator(".group-dialog")).to_have_count(0)
+            p.locator(".request-strip .muted-btn").click()
+            expect(form.locator("select")).to_have_value(kind)
+            kinds.add(kind)
+    assert len(kinds) == 15 and not errors, (kinds, errors)
+    assert p.evaluate("localStorage.getItem('option-desk:positions:v2')") is None
+    ctx.close()
+    print("PASS 15 strategy filters, both diagonals, mobile dark mode, prefill and cancel")
+
+
+def check_wheel(browser):
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, service_workers="block")
+    ctx.route("**/*", lambda r: r.continue_() if r.request.url.startswith(BASE + "/") else r.abort())
+    p = ctx.new_page()
+    p.set_default_timeout(6000)
+    errors = []
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    for mode in ("put", "call"):
+        p.goto(BASE + f"/{mode}?lang=zh")
+        p.locator("form [type=submit]").first.click()
+        expect(p.locator(".stamp-open")).to_be_visible()
+        stats = p.locator(".payoff-stats")
+        expect(stats).to_contain_text("股价跌到 $0 时")
+        expect(stats).to_contain_text("每张净权利金")
+        assert "无上限" not in stats.inner_text()
+        assert p.evaluate("scrollY===0 && document.documentElement.scrollWidth<=innerWidth")
+        p.get_by_role("button",name="加入我的持仓").click()
+        expect(p.locator("dialog input[type=date]").last).to_have_value("2026-12-01")
+        p.locator("dialog input[type=checkbox]").check()
+        p.locator("dialog [type=submit]").click()
+        expect(p.locator("dialog")).to_have_count(0)
+    p.locator('nav a[href="/positions"]').click()
+    expect(p.locator("article")).to_have_count(2)
+    with p.expect_response("**/api/positions/evaluate") as response:
+        p.get_by_role("button",name="重新计算").click()
+    marks = response.value.json()["evaluations"]
+    assert len(marks) == 2 and all(m["markPnl"] == 0 for m in marks), marks
+    assert not errors, errors
+    ctx.close()
+    print("PASS Wheel put and call, finite downside, frozen date, premium precision, mark-to-entry")
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome",headless=True)
         for language, w in (("zh",1280),("en",375)):
             check(browser,language,w)
+        check_filters(browser)
+        check_wheel(browser)
         check_migration(browser)
         browser.close()

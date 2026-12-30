@@ -34,18 +34,19 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {selectedCandidate} from './src/generalDisplay';
 import {candidateDraft} from './src/GroupForm';
+import {strategyChoices} from './src/generalInput';
 import {matchesGeneralResult} from './src/runCache';
 import {decode, encode, realizedGroupPnl} from './src/positions/groups';
 const drafts = JSON.parse(readFileSync(0,'utf8')).map(run=>{
   const {as_of, desk, snapshots:[s], view:v}=run;
-  const requestKind=['CALENDAR','DIAGONAL','COLLAR','PROTECTIVE_PUT'].includes(v.requested_kind);
-  // The public Web form only sends an explicit kind for spreads across months and hedges.
-  if(!requestKind) v.requested_kind=null;
+  assert.ok(strategyChoices(v.direction).includes(v.requested_kind));
   const input={tickers:['NVDA'],cash:v.cash,riskBudget:v.risk_budget,direction:v.direction,
     language:run.language,requestedKind:v.requested_kind??undefined,holdings:v.holdings};
   assert.ok(matchesGeneralResult(input,run),desk.decisions[0].candidate_id);
   const d=desk.decisions[0], c=selectedCandidate(d,s);
   assert.ok(c,d.candidate_id);
+  assert.equal(c.kind,input.requestedKind);
+  assert.ok(matchesGeneralResult({...input,requestedKind:undefined},{...run,view:{...v,requested_kind:null}}) === !d.term_curves);
   const item={...candidateDraft(c),openedAt:as_of,id:c.candidate_id,status:'OPEN'};
   const restored=decode(JSON.parse(JSON.stringify(encode(item))));
   assert.deepEqual(restored,item);

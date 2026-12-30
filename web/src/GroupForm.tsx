@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { previewDate } from "./preview";
 import { createPortal } from "react-dom";
 import { generalKind, usd } from "./generalDisplay";
 import { useI18n } from "./locale";
@@ -7,6 +8,8 @@ import { closeGroup, saveGroup, StorageError, type Fill, type GroupDraft, type G
 import { isHedge, isTerm, shapes, validateGroup } from "./positions/groups";
 
 function today() {
+  const sample = previewDate();
+  if (sample) return sample;
   const d = new Date();
   return new Date(d.getTime() - 60000*d.getTimezoneOffset()).toISOString().slice(0,10);
 }

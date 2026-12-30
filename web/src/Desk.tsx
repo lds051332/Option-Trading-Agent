@@ -1,20 +1,24 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CandidateTable } from "./CandidateTable";
 import { startRun } from "./api";
-import { BrandLockup } from "./Brand";
+import { Icon, Modal } from "./Workspace";
+import { CaseLibrary } from "./Home";
+import { Simulator } from "./Simulator";
+import { AdSlot } from "./Ads";
 import { Link } from "./router";
 import { PositionForm } from "./PositionForm";
 import { PayoffChart } from "./PayoffChart";
 import { TickerCombobox, normalizeSymbol } from "./TickerCombobox";
 import { dateLocale, type MsgKey } from "./i18n";
-import { LangSwitch, useI18n } from "./locale";
-import { formatCachedAt, loadCachedRun, saveCachedRun } from "./runCache";
+import { useI18n } from "./locale";
+import { clearCachedRun, matchesRun, formatCachedAt, loadCachedRun, saveCachedRun } from "./runCache";
 import type {
   BucketCandidate,
   CalendarGate,
   Defaults,
   GeneralDirection,
   DeskOutput,
+  DeskRun,
   DecisionChange,
   MarketRegime,
   ModelCall,
@@ -34,12 +38,7 @@ type Props = {
 };
 
 function money(value: number): string {
-  return value.toLocaleString("en-US", { maximumFractionDigits: 0 });
-}
-
-function compactCash(value: number): string {
-  if (value >= 1000) return `$${(value / 1000).toFixed(value % 1000 === 0 ? 0 : 1)}k`;
-  return `$${money(value)}`;
+  return value.toLocaleString("en-US", { maximumFractionDigits: 2 });
 }
 
 function upsert(steps: TimelineStep[], next: TimelineStep): TimelineStep[] {
@@ -198,8 +197,10 @@ export function applyEvent(steps: TimelineStep[], event: StreamEvent): TimelineS
 
 export function Desk({ defaults, mode }: Props) {
   const { lang, t } = useI18n();
-  const title = mode === "call" ? t("desk.callTitle") : t("desk.putTitle");
-  const hint = mode === "call" ? t("desk.callHint") : t("desk.putHint");
+  const zh = lang === "zh",
+    call = mode === "call";
+  const [guide, setGuide] = useState(false);
+  const [formKey, setFormKey] = useState(0);
   const [seed] = useState(() => loadCachedRun(mode, lang));
   const [ticker, setTicker] = useState(seed?.ticker || defaults.tickers[0] || "");
   const [delta, setDelta] = useState(seed?.delta ?? defaults.delta);
@@ -225,15 +226,9 @@ export function Desk({ defaults, mode }: Props) {
     abortRef.current = null;
   }
 
-  const summary = useMemo(() => {
-    if (mode === "call") {
-      const basis = costBasis > 0 ? t("desk.costPrefix", { value: costBasis.toFixed(2) }) : t("desk.noCost");
-      return `${ticker || t("desk.noTicker")} · Δ${delta.toFixed(2)} · ${t("desk.sharesPart", { n: shares })} · ${basis}`;
-    }
-    return `${ticker || t("desk.noTicker")} · Δ${delta.toFixed(2)} · ${compactCash(cash)}`;
-  }, [mode, ticker, delta, cash, shares, costBasis, t]);
-
-  const verdict = steps.find((step) => step.id === "desk" && step.status === "done")?.desk;
+  const finalStep = steps.find((step) => step.id === "desk" && step.status === "done");
+  const verdict = finalStep?.desk;
+  const snapshot = steps.find((step) => step.snapshot?.ticker === ticker)?.snapshot;
   const hasResult = steps.length > 0 || Boolean(userPrompt);
 
   async function onAnalyze(event: FormEvent<HTMLFormElement>) {
@@ -244,8 +239,10 @@ export function Desk({ defaults, mode }: Props) {
 
   async function runAnalysis(rawTicker: string) {
     const symbol = normalizeSymbol(rawTicker);
-    if (running || !symbol) return;
+    if (running || abortRef.current || !symbol) return;
+    setSavedNote(null);
     if (mode === "call" && (shares < 100 || costBasis <= 0)) return;
+    window.scrollTo(0, 0);
     setTicker(symbol);
     setRunning(true);
     setError(null);
@@ -262,32 +259,47 @@ export function Desk({ defaults, mode }: Props) {
           })
         : t("desk.promptPut", { symbol, delta: delta.toFixed(2), cash: money(cash) });
     setUserPrompt(prompt);
-    abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
     let latest: TimelineStep[] = [];
-    let latestError: string | null = null;
-    let aborted = false;
+    let finished = false;
     try {
       const body =
         mode === "call"
           ? { tickers: [symbol], delta, mode: "call" as const, shares, cost_basis: costBasis }
           : { tickers: [symbol], delta, cash, mode: "put" as const };
       for await (const item of startRun(body, { signal: controller.signal })) {
+        if (controller.signal.aborted) break;
+        if (item.type === "run_error") throw new Error(item.message);
+        if (item.type === "run_finished") {
+          const run = item.data.run as DeskRun | undefined;
+          if (matchesRun(run, { mode, language: lang, ticker: symbol, cash, shares, costBasis })) {
+            latest = latest.map((s) =>
+              s.id === "desk" ? { ...s, desk: run.desk, warnings: run.warnings } : s,
+            );
+            finished = latest.some((s) => s.id === "desk" && s.status === "done");
+          } else {
+            throw new Error(
+              zh
+                ? "分析结果与请求不符，请检查参数后重试。"
+                : "Result did not match the request. Review the inputs and retry.",
+            );
+          }
+          break;
+        }
         latest = applyEvent(latest, item);
         setSteps(latest);
-        if (item.type === "run_error") {
-          latestError = item.message;
-          setError(item.message);
-        }
       }
+      if (!finished || controller.signal.aborted)
+        throw new Error(zh ? "分析中断，请重试。" : "Analysis interrupted. Please retry.");
+      setSteps(latest);
     } catch (err) {
-      if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
-        aborted = true;
+      if (controller.signal.aborted) {
+        setError(zh ? "已停止分析。" : "Analysis stopped.");
+        setSteps([]);
         return;
       }
       const message = err instanceof Error ? err.message : t("desk.failed");
-      latestError = message;
       setError(message);
       latest = applyEvent(latest, { type: "run_error", message, ticker: null, data: {} });
       setSteps(latest);
@@ -295,7 +307,7 @@ export function Desk({ defaults, mode }: Props) {
       if (abortRef.current === controller) abortRef.current = null;
       setRunning(false);
     }
-    if (aborted) return;
+    if (!finished) return;
     const stored = saveCachedRun({
       mode,
       language: lang,
@@ -306,181 +318,309 @@ export function Desk({ defaults, mode }: Props) {
       costBasis,
       userPrompt: prompt,
       steps: latest,
-      error: latestError,
+      error: null,
     });
     if (stored) setCachedAt(stored.savedAt);
   }
 
-  return (
-    <div className="mx-auto flex min-h-dvh max-w-2xl flex-col px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]">
-      <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <BrandLockup title={title} onHome={stopRun} />
-        <div className="flex shrink-0 items-center gap-2">
-          <LangSwitch />
-          <Link to="/positions" onClick={stopRun} className="inline-flex min-h-11 items-center px-2 text-sm text-[var(--mute)]">
-            {t("desk.positionsNav")}
-          </Link>
-          <Link to="/" onClick={stopRun} className="inline-flex min-h-11 items-center px-2 text-sm text-[var(--mute)]">
-            {t("common.back")}
-          </Link>
-        </div>
-      </header>
+  function reset() {
+    clearCachedRun(mode, lang);
+    setTicker(defaults.tickers[0] ?? "");
+    setCash(defaults.cash);
+    setShares(defaults.shares || 100);
+    setCostBasis(defaults.cost_basis || 0);
+    setDelta(defaults.delta);
+    setSteps([]);
+    setUserPrompt(null);
+    setError(null);
+    setSavedNote(null);
+    setCachedAt(null);
+    setConfigOpen(true);
+    setFormKey((k) => k + 1);
+  }
 
-      <section className="ticket mb-5 px-4 py-3 pl-7">
-        <div className="flex min-h-11 items-center gap-2">
-          {running ? (
-            <p className="min-h-11 min-w-0 flex-1 py-3 font-[family-name:var(--font-mono)] text-sm text-[var(--chalk)]">
-              {summary}
-            </p>
-          ) : (
-            <button
-              type="button"
-              className="min-h-11 min-w-0 flex-1 text-left"
-              onClick={() => setConfigOpen((open) => !open)}
-            >
-              <span className="font-[family-name:var(--font-mono)] text-sm text-[var(--chalk)]">
-                {summary}
-              </span>
-            </button>
-          )}
-          {!running ? (
-            <div className="flex shrink-0 items-center">
-              <button
-                type="button"
-                className="min-h-11 px-2 text-xs text-[var(--mute)]"
-                onClick={() => setConfigOpen((open) => !open)}
-              >
-                {configOpen ? t("desk.collapse") : t("desk.editParams")}
-              </button>
-              {!configOpen && hasResult ? (
-                <button
-                  type="button"
-                  className="min-h-11 px-2 text-xs text-[var(--brass)]"
-                  onClick={() => void runAnalysis(ticker)}
-                >
-                  {t("desk.rerun")}
-                </button>
-              ) : null}
-            </div>
-          ) : null}
+  const showResults = hasResult && !configOpen;
+  const title = zh ? "轮式策略分析" : "Wheel strategy";
+  const guideTitle = zh ? "分析指南" : "Analysis guide";
+  const currentStep = steps.find((s) => s.status === "running");
+  return (
+    <div className="desk-wrap">
+      <div className="page-heading">
+        <div>
+          <h1>{title}</h1>
+          <p>
+            {zh
+              ? "筛选美股期权合约，评估到期收益与事件风险。"
+              : "Screen US options and review potential returns and event risk."}
+          </p>
         </div>
-        {configOpen && !running ? (
-          <form onSubmit={onAnalyze} className="mt-3 border-t border-[var(--hairline)] pt-4">
-            <label htmlFor="ticker" className="text-xs tracking-wide text-[var(--mute)] uppercase">
-              {t("desk.ticker")}
-            </label>
-            <TickerCombobox id="ticker" value={ticker} onChange={setTicker} />
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              <label className="block">
-                <span className="text-xs tracking-wide text-[var(--mute)] uppercase">{t("desk.delta")}</span>
-                <input
-                  type="number"
-                  step="0.01"
-                  min={0.05}
-                  max={0.25}
-                  value={delta}
-                  onChange={(e) => setDelta(Number(e.target.value))}
-                  className="mt-2 min-h-11 w-full rounded-sm border border-[var(--hairline)] bg-[var(--night)] px-3 font-[family-name:var(--font-mono)]"
-                />
-              </label>
-              {mode === "call" ? (
-                <label className="block">
-                  <span className="text-xs tracking-wide text-[var(--mute)] uppercase">{t("desk.shares")}</span>
-                  <input
-                    type="number"
-                    min={100}
-                    step={1}
-                    value={shares}
-                    onChange={(e) => setShares(Number(e.target.value))}
-                    className="mt-2 min-h-11 w-full rounded-sm border border-[var(--hairline)] bg-[var(--night)] px-3 font-[family-name:var(--font-mono)]"
-                  />
-                </label>
+        <button type="button" className="muted-btn" onClick={() => setGuide(true)}>
+          <Icon name="guide" size={17} />
+          {guideTitle}
+        </button>
+      </div>
+      <div className="desk-grid">
+        <section className="panel setup">
+          <div className="panel-head">
+            <h2>
+              <Icon name="settings" />
+              {zh ? "策略参数" : "Strategy inputs"}
+            </h2>
+            {!running && (
+              <button className="quiet-action" type="button" onClick={reset}>
+                <Icon name="reset" size={15} />
+                {zh ? "重置" : "Reset"}
+              </button>
+            )}
+          </div>
+          <div className="mode-tabs">
+            <Link to="/put" className={!call ? "selected" : ""}>
+              <Icon name="put" size={18} />
+              {zh ? "卖出 Put" : "Cash-secured put"}
+            </Link>
+            <Link to="/call" className={call ? "selected" : ""}>
+              <Icon name="call" size={18} />
+              {zh ? "备兑 Call" : "Covered call"}
+            </Link>
+          </div>
+          {showResults ? (
+            <div className="order-recap">
+              <div className="symbol-recap">{ticker}</div>
+              <dl>
+                <div>
+                  <dt>{t("desk.delta")}</dt>
+                  <dd>{delta.toFixed(2)}</dd>
+                </div>
+                {call ? (
+                  <>
+                    <div>
+                      <dt>{t("desk.shares")}</dt>
+                      <dd>{shares}</dd>
+                    </div>
+                    <div>
+                      <dt>{t("desk.costBasis")}</dt>
+                      <dd>${costBasis.toFixed(2)}</dd>
+                    </div>
+                  </>
+                ) : (
+                  <div>
+                    <dt>{t("desk.cash")}</dt>
+                    <dd>${money(cash)}</dd>
+                  </div>
+                )}
+              </dl>
+              {cachedAt && (
+                <p className="small-note">
+                  {t("desk.cached", { when: formatCachedAt(cachedAt, dateLocale(lang)) })}
+                </p>
+              )}
+              {running ? (
+                <button type="button" className="muted-btn" onClick={stopRun}>
+                  <Icon name="stop" size={16} />
+                  {zh ? "停止分析" : "Stop analysis"}
+                </button>
               ) : (
-                <label className="block">
-                  <span className="text-xs tracking-wide text-[var(--mute)] uppercase">{t("desk.cash")}</span>
-                  <input
-                    type="number"
-                    min={1000}
-                    step={1000}
-                    value={cash}
-                    onChange={(e) => setCash(Number(e.target.value))}
-                    className="mt-2 min-h-11 w-full rounded-sm border border-[var(--hairline)] bg-[var(--night)] px-3 font-[family-name:var(--font-mono)]"
-                  />
-                </label>
+                <div className="recap-actions">
+                  <button className="muted-btn" type="button" onClick={() => setConfigOpen(true)}>
+                    {t("desk.editParams")}
+                  </button>
+                  <button className="primary" type="button" onClick={() => void runAnalysis(ticker)}>
+                    {t("desk.rerun")}
+                  </button>
+                </div>
               )}
             </div>
-            {mode === "call" ? (
-              <label className="mt-3 block">
-                <span className="text-xs tracking-wide text-[var(--mute)] uppercase">{t("desk.costBasis")}</span>
+          ) : (
+            <form key={formKey} className="setup-form" onSubmit={onAnalyze}>
+              <div className="symbol-field">
+                <label htmlFor="ticker">{zh ? "标的代码" : "Ticker"}</label>
+                <div className="symbol-input">
+                  <Icon name="search" size={18} />
+                  <TickerCombobox id="ticker" value={ticker} onChange={setTicker} />
+                </div>
+                <div className="quick-list">
+                  {["NVDA", "TSLA", "AAPL", "SPY", "QQQ"].map((s) => (
+                    <button type="button" key={s} aria-pressed={s === ticker} onClick={() => setTicker(s)}>
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {call ? (
+                <div className="call-fields">
+                  <label>
+                    {t("desk.shares")}
+                    <input
+                      required
+                      type="number"
+                      step="1"
+                      min="100"
+                      max="1000000"
+                      className="ui-input"
+                      value={shares || ""}
+                      onChange={(e) => setShares(Number(e.target.value))}
+                    />
+                  </label>
+                  <label>
+                    {zh ? "每股成本 (USD)" : "Cost / share ($)"}
+                    <input
+                      required
+                      type="number"
+                      step=".01"
+                      min=".01"
+                      max="1000000"
+                      className="ui-input"
+                      placeholder="0.00"
+                      value={costBasis || ""}
+                      onChange={(e) => setCostBasis(Number(e.target.value))}
+                    />
+                  </label>
+                </div>
+              ) : (
+                <label>
+                  {zh ? "可用资金" : "Cash available"}
+                  <span className="cash-input">
+                    <span>$</span>
+                    <input
+                      type="number"
+                      aria-label={t("desk.cash")}
+                      required
+                      step=".01"
+                      min="1000"
+                      max="10000000"
+                      value={cash || ""}
+                      onChange={(e) => setCash(Number(e.target.value))}
+                    />
+                    <small>USD</small>
+                  </span>
+                </label>
+              )}
+              <div className="delta-control">
+                <label htmlFor="delta-value">{t("desk.delta")}</label>
                 <input
+                  className="delta-value"
+                  id="delta-value"
                   type="number"
-                  min={0.01}
-                  step={0.01}
-                  value={costBasis || ""}
-                  onChange={(e) => setCostBasis(Number(e.target.value))}
-                  placeholder={t("desk.costPlaceholder")}
-                  className="mt-2 min-h-11 w-full rounded-sm border border-[var(--hairline)] bg-[var(--night)] px-3 font-[family-name:var(--font-mono)]"
+                  required
+                  min=".05"
+                  max=".25"
+                  step=".01"
+                  value={delta || ""}
+                  onChange={(e) => setDelta(Number(e.target.value))}
                 />
-              </label>
-            ) : null}
-            <button
-              type="submit"
-              disabled={running || !ticker || (mode === "call" && (shares < 100 || costBasis <= 0))}
-              className="mt-4 min-h-11 w-full rounded-sm bg-[var(--brass)] font-semibold text-[var(--night)] disabled:opacity-50"
-            >
-              {running ? t("desk.running") : t("desk.start")}
-            </button>
-          </form>
-        ) : null}
-      </section>
-
-      <div className="flex flex-1 flex-col gap-4">
-        {userPrompt ? (
-          <div className="ml-8 self-end">
-            <div className="rounded-2xl rounded-br-sm bg-[var(--brass)]/15 px-4 py-3 text-sm text-[var(--chalk)]">
-              {userPrompt}
-            </div>
-            {cachedAt && !running ? (
-              <p className="mt-1 text-right font-[family-name:var(--font-mono)] text-[11px] text-[var(--mute)]">
-                {t("desk.cached", { when: formatCachedAt(cachedAt, dateLocale(lang)) })}
-              </p>
-            ) : null}
-          </div>
+                <input
+                  className="range"
+                  type="range"
+                  min=".05"
+                  max=".25"
+                  step=".01"
+                  value={delta}
+                  style={{ backgroundSize: Math.min(100, Math.max(0, (delta - 0.05) * 500)) + "% 100%" }}
+                  aria-label={zh ? "调整目标 Delta" : "Adjust target delta"}
+                  onChange={(e) => setDelta(Number(e.target.value))}
+                />
+                <div className="range-labels">
+                  <span>0.05</span>
+                  <span>0.15</span>
+                  <span>0.25</span>
+                </div>
+              </div>
+              <button type="submit" className="primary">
+                <Icon name="analyze" size={18} />
+                {t("desk.start")}
+                <Icon name="arrow" size={18} />
+              </button>
+            </form>
+          )}
+        </section>
+        {!showResults ? (
+          <Simulator call={call} />
         ) : (
-          <p className="px-1 text-sm leading-relaxed text-[var(--mute)]">
-            {hint}
-          </p>
+          <div className="results">
+            {running && (
+              <div className="panel processing" role="status">
+                <div className="loading-orbit" />
+                <h2>{t("desk.running")}</h2>
+                <p>{currentStep?.message ?? userPrompt}</p>
+              </div>
+            )}
+            {error && (
+              <div className="panel error-state" role="alert">
+                <Icon name="info" />
+                <p>{error}</p>
+                <button type="button" className="muted-btn" onClick={() => setConfigOpen(true)}>
+                  {t("desk.editParams")}
+                </button>
+              </div>
+            )}
+            {!running && !error && verdict && (
+              <VerdictCard
+                desk={verdict}
+                snapshot={snapshot}
+                warnings={finalStep?.warnings ?? []}
+                mode={mode}
+                shares={shares}
+                costBasis={costBasis}
+                onAddPosition={(next) => {
+                  setSavedNote(null);
+                  setDraft(next);
+                }}
+              />
+            )}
+            {savedNote && (
+              <div className="panel saved-state" role="status">
+                {savedNote} <Link to="/positions">{t("positions.viewPositions")} →</Link>
+              </div>
+            )}
+            {steps.some((s) => s.type !== "error") && (
+              <details className="run-trail" open={running || undefined}>
+                <summary>
+                  {zh ? "分析过程与风控依据" : "Analysis & risk checks"}
+                  <Icon name="right" size={16} />
+                </summary>
+                {steps
+                  .filter((step) => step.type !== "error")
+                  .map((step) => (
+                    <StepCard key={step.id} step={step} mode={mode} />
+                  ))}
+              </details>
+            )}
+          </div>
         )}
-
-        {steps.map((step) => (
-          <StepCard key={step.id} step={step} mode={mode} />
-        ))}
-
-        {error && !steps.some((step) => step.type === "error") ? (
-          <p className="text-sm text-[var(--skip)]">{error}</p>
-        ) : null}
-
-        {verdict ? (
-          <VerdictCard
-            desk={verdict}
-            mode={mode}
-            shares={shares}
-            costBasis={costBasis}
-            onAddPosition={(next) => {
-              setSavedNote(null);
-              setDraft(next);
-            }}
-          />
-        ) : null}
-        {savedNote ? (
-          <p className="text-sm text-[var(--open)]">
-            {savedNote}{" "}
-            <Link to="/positions" className="text-[var(--brass)]">
-              {t("positions.viewPositions")} →
-            </Link>
-          </p>
-        ) : null}
       </div>
+      {!showResults && <CaseLibrary />}
+      <div className="ui-safety">
+        <Icon name="shield" size={16} />
+        {zh
+          ? "分析结果仅供参考。行情可能延迟，平台不代下单。"
+          : "For research only. Quotes may be delayed. No orders are placed."}
+      </div>
+      <AdSlot className="mt-4" />
+      {guide && (
+        <Modal title={guideTitle} close={() => setGuide(false)}>
+          <article className="guide">
+            <h2>{guideTitle}</h2>
+            <h3>{zh ? "有现金，想接股" : "Cash-secured put"}</h3>
+            <p>
+              {zh
+                ? "选择卖出 Put，填写可用于接股的现金。被指派时，每张标准合约需按行权价买入 100 股。"
+                : "Use cash available for assignment. Each standard put can require buying 100 shares at the strike."}
+            </p>
+            <h3>{zh ? "已持股，愿意卖出" : "Covered call"}</h3>
+            <p>
+              {zh
+                ? "填写持股数和每股成本。每张标准备兑 Call 需要 100 股覆盖，上涨收益受行权价限制。"
+                : "Enter shares and cost per share. Each standard call needs 100 shares. The strike caps upside."}
+            </p>
+            <h3>{zh ? "从试算到分析" : "From example to analysis"}</h3>
+            <p>
+              {zh
+                ? "目标 Delta 用于筛选合约。试算图使用独立的假设价格，点击开始分析后才会获取数据。请核对最终合约与风险说明，实际成交后再记入持仓。"
+                : "Target delta guides screening. The chart uses independent assumptions. Analyze fetches data. Review the final contract and risks, then record only actual fills."}
+            </p>
+          </article>
+        </Modal>
+      )}
       {draft ? (
         <PositionForm
           title={t("positions.addTitle")}
@@ -539,16 +679,32 @@ export function StepCard({ step, mode, direction }: StepCardProps) {
           </span>
         ) : null}
       </header>
-      {live ? <WorkingReel label={step.message} /> : <p className="text-sm text-[var(--mute)]">{step.message}</p>}
+      {live ? (
+        <WorkingReel label={step.message} />
+      ) : (
+        <p className="text-sm text-[var(--mute)]">{step.message}</p>
+      )}
       {!live && step.call ? <CallLine call={step.call} /> : null}
       {step.type === "regime" && !live ? <RegimeBlock market={step.market} /> : null}
-      {mode === "general" && step.snapshot?.mode === "general" ? <CandidateTable snapshot={step.snapshot} direction={direction} /> : null}
-      {step.snapshot && mode !== "general" && step.snapshot.mode !== "general" ? <Buckets snapshot={step.snapshot} mode={mode} /> : null}
+      {mode === "general" && step.snapshot?.mode === "general" ? (
+        <CandidateTable snapshot={step.snapshot} direction={direction} />
+      ) : null}
+      {step.snapshot && mode !== "general" && step.snapshot.mode !== "general" ? (
+        <Buckets snapshot={step.snapshot} mode={mode} />
+      ) : null}
       {!live && step.calendar ? <CalendarBlock calendar={step.calendar} /> : null}
       {step.queries?.length ? <QueryList queries={step.queries} /> : null}
       {step.hits && step.hits.length > 0 ? <Hits hits={step.hits} /> : null}
       {!live && step.events ? <Events events={step.events} /> : null}
-      {!live && step.changes ? <RewriteNote changes={mode === "general" ? step.changes.filter(c => c.field === "action" || c.field === "candidate_id") : step.changes} /> : null}
+      {!live && step.changes ? (
+        <RewriteNote
+          changes={
+            mode === "general"
+              ? step.changes.filter((c) => c.field === "action" || c.field === "candidate_id")
+              : step.changes
+          }
+        />
+      ) : null}
       {step.warnings?.length ? (
         <ul className="mt-2 list-disc pl-4 text-xs text-[var(--skip)]">
           {step.warnings.map((warning) => (
@@ -560,7 +716,10 @@ export function StepCard({ step, mode, direction }: StepCardProps) {
   );
 }
 
-function stepTitle(step: TimelineStep, t: (key: MsgKey, vars?: Record<string, string | number>) => string): string {
+function stepTitle(
+  step: TimelineStep,
+  t: (key: MsgKey, vars?: Record<string, string | number>) => string,
+): string {
   if (step.type === "screen") return t("desk.stepScreen", { ticker: step.ticker ?? "" }).trim();
   if (step.type === "calendar") return t("desk.stepCalendar", { ticker: step.ticker ?? "" }).trim();
   if (step.type === "regime") return t("desk.stepRegime");
@@ -586,7 +745,9 @@ function Buckets({ snapshot, mode }: { snapshot: TickerSnapshot; mode: "put" | "
   const buckets = Object.values(snapshot.buckets);
   const call = mode === "call";
   const lastPrint = buckets.some((bucket) => bucket.csp.quote_source === "last");
-  const ivNote = buckets.some((bucket) => bucket.csp.iv_source === "implied" || bucket.csp.iv_source === "floored");
+  const ivNote = buckets.some(
+    (bucket) => bucket.csp.iv_source === "implied" || bucket.csp.iv_source === "floored",
+  );
   const otherNotes = (snapshot.notes ?? []).filter(
     (note) => !QUOTE_NOTE_MARKERS.some((marker) => note.includes(marker)),
   );
@@ -704,9 +865,7 @@ function CalendarBlock({ calendar }: { calendar: CalendarGate }) {
   const { t } = useI18n();
   return (
     <div className="mt-3 text-sm">
-      <p>
-        {t("desk.holding", { start: calendar.holding_start, end: calendar.holding_end })}
-      </p>
+      <p>{t("desk.holding", { start: calendar.holding_start, end: calendar.holding_end })}</p>
       {calendar.hard_skip ? (
         <p className="mt-1 text-[var(--skip)]">{calendar.hard_reasons.join("; ") || t("desk.hardSkip")}</p>
       ) : calendar.soft_macros.length ? (
@@ -739,7 +898,10 @@ function QueryList({ queries }: { queries: string[] }) {
   );
 }
 
-function tokenText(call: ModelCall, t: (key: MsgKey, vars?: Record<string, string | number>) => string): string {
+function tokenText(
+  call: ModelCall,
+  t: (key: MsgKey, vars?: Record<string, string | number>) => string,
+): string {
   if (call.input_tokens == null && call.output_tokens == null) return "";
   const n =
     call.input_tokens != null && call.output_tokens != null
@@ -757,8 +919,8 @@ function CallLine({ call }: { call: ModelCall }) {
       : call.method === "cached"
         ? t("desk.callCached")
         : tokens
-        ? t("desk.callMeta", { method: call.method, ms: call.elapsed_ms, tokens })
-        : t("desk.callMetaBare", { method: call.method, ms: call.elapsed_ms });
+          ? t("desk.callMeta", { method: call.method, ms: call.elapsed_ms, tokens })
+          : t("desk.callMetaBare", { method: call.method, ms: call.elapsed_ms });
   return (
     <div className="mt-2">
       <p className="font-[family-name:var(--font-mono)] text-xs text-[var(--brass)]">{line}</p>
@@ -789,7 +951,9 @@ function RewriteNote({ changes }: { changes: DecisionChange[] }) {
   const several = new Set(changed.map((row) => row.ticker)).size > 1;
   if (changed.length === 0) {
     return (
-      <p className="mt-3 font-[family-name:var(--font-mono)] text-xs text-[var(--mute)]">{t("desk.rewriteNone")}</p>
+      <p className="mt-3 font-[family-name:var(--font-mono)] text-xs text-[var(--mute)]">
+        {t("desk.rewriteNone")}
+      </p>
     );
   }
   return (
@@ -822,7 +986,12 @@ function Hits({ hits }: { hits: SearchHit[] }) {
     <ul className="mt-3 space-y-2 text-sm">
       {latest.map((hit) => (
         <li key={`${hit.url}-${hit.title}`}>
-          <a href={hit.url} target="_blank" rel="noreferrer" className="text-[var(--chalk)] underline-offset-2 hover:underline">
+          <a
+            href={hit.url}
+            target="_blank"
+            rel="noreferrer"
+            className="text-[var(--chalk)] underline-offset-2 hover:underline"
+          >
             {hit.title || hit.url}
           </a>
           <p className="line-clamp-2 text-xs text-[var(--mute)]">{hit.snippet}</p>
@@ -861,24 +1030,63 @@ function structureLabel(structure: string | null, t: (key: MsgKey) => string): s
 
 function VerdictCard({
   desk,
+  snapshot,
+  warnings,
   mode,
   shares,
   costBasis,
   onAddPosition,
 }: {
   desk: DeskOutput;
+  snapshot?: TickerSnapshot;
+  warnings: string[];
   mode: "put" | "call";
   shares: number;
   costBasis: number;
   onAddPosition: (draft: PositionDraft) => void;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const fetched = snapshot?.fetched_at ? new Date(snapshot.fetched_at) : null;
+  const stamp =
+    fetched && Number.isFinite(fetched.getTime())
+      ? fetched.toLocaleString(dateLocale(lang), {
+          timeZone: "America/New_York",
+          year: "numeric",
+          month: "short",
+          day: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        })
+      : null;
+  const lastPrint = Object.values(snapshot?.buckets ?? {}).some(
+    (bucket) => bucket.csp.quote_source === "last",
+  );
+  const notices = [...new Set([...(lastPrint ? [t("desk.lastPrintBody")] : []), ...warnings])];
   const disclaimer = mode === "call" ? t("desk.callDisclaimer") : t("desk.putDisclaimer");
   return (
-    <section className="ticket px-4 py-5 pl-7">
-      <p className="font-[family-name:var(--font-mono)] text-[11px] tracking-[0.22em] text-[var(--brass)] uppercase">
-        {t("desk.verdict")}
-      </p>
+    <section className="ticket verdict">
+      <div className="verdict-head">
+        <h2>
+          <Icon name="shield" />
+          {t("desk.verdict")}
+        </h2>
+        {stamp && (
+          <time dateTime={snapshot?.fetched_at}>
+            {lang === "zh" ? "数据获取于" : "Fetched"} {stamp} ET
+          </time>
+        )}
+      </div>
+      {notices.length > 0 && (
+        <ul className="verdict-notices">
+          {notices.map((note) => (
+            <li key={note}>
+              <Icon name="info" size={16} />
+              {note}
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="mt-4 flex flex-col gap-5">
         {desk.decisions.map((decision) => (
           <DecisionBlock
@@ -890,7 +1098,7 @@ function VerdictCard({
           />
         ))}
       </div>
-      {desk.portfolio_note ? (
+      {desk.portfolio_note && !notices.includes(desk.portfolio_note) ? (
         <p className="mt-4 border-t border-[var(--hairline)] pt-3 text-sm text-[var(--mute)]">
           {desk.portfolio_note}
         </p>
@@ -912,16 +1120,13 @@ function DecisionBlock({
   onAddPosition: (draft: PositionDraft) => void;
 }) {
   const { t } = useI18n();
-  const draft =
-    decision.action === "OPEN"
-      ? draftFromOpenDecision({ decision, shares, costBasis })
-      : null;
+  const draft = decision.action === "OPEN" ? draftFromOpenDecision({ decision, shares, costBasis }) : null;
   return (
     <div>
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="font-[family-name:var(--font-mono)] text-sm text-[var(--mute)]">
-            {decision.ticker}
+            <strong className="book-symbol">{decision.ticker}</strong>
             {decision.structure ? ` · ${structureLabel(decision.structure, t)}` : ""}
             {decision.delta_bucket ? ` · ${decision.delta_bucket}` : ""}
           </p>
@@ -931,7 +1136,7 @@ function DecisionBlock({
             </p>
           ) : null}
           <p className="mt-2 text-sm leading-relaxed text-[var(--chalk)]">{decision.why}</p>
-          {decision.premium_tradeoff ? (
+          {decision.premium_tradeoff && decision.premium_tradeoff.toLowerCase() !== "n/a" ? (
             <p className="mt-1 text-xs text-[var(--mute)]">{decision.premium_tradeoff}</p>
           ) : null}
         </div>
@@ -946,11 +1151,7 @@ function DecisionBlock({
         <p className="mt-3 text-xs text-[var(--mute)]">{t("desk.structureUnsupported")}</p>
       ) : null}
       {draft ? (
-        <button
-          type="button"
-          className="mt-3 min-h-11 rounded-sm border border-[var(--brass)] px-4 text-sm text-[var(--brass)]"
-          onClick={() => onAddPosition(draft)}
-        >
+        <button type="button" className="muted-btn mt-3" onClick={() => onAddPosition(draft)}>
           {t("desk.addToPositions")}
         </button>
       ) : null}

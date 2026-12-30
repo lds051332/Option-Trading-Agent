@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { evaluatePositions, fetchRollCandidates } from "./api";
-import { BrandLockup } from "./Brand";
+import { Icon, Modal } from "./Workspace";
 import { GroupCard } from "./GroupCard";
 import { GroupForm, CloseGroupForm } from "./GroupForm";
 import { isGroup, wheelIssue } from "./positions/groups";
 import { PositionForm } from "./PositionForm";
 import { dateLocale, type MsgKey } from "./i18n";
-import { LangSwitch, useI18n } from "./locale";
+import { useI18n } from "./locale";
 import {
   DEFAULT_POSITION_SETTINGS,
   POSITION_SETTINGS_KEY,
@@ -35,7 +35,7 @@ import {
 import { Link } from "./router";
 
 function money(value: number): string {
-  const abs = Math.abs(value).toLocaleString("en-US", { maximumFractionDigits: 0 });
+  const abs = Math.abs(value).toLocaleString("en-US", { maximumFractionDigits: 2 });
   if (value > 0) return `+$${abs}`;
   if (value < 0) return `-$${abs}`;
   return `$${abs}`;
@@ -58,15 +58,15 @@ function formatWhen(iso: string, locale: string): string {
 function formatExpiry(expiry: string, locale: string): string {
   const date = new Date(`${expiry}T00:00:00`);
   if (Number.isNaN(date.getTime())) return expiry;
-  return date.toLocaleDateString(locale, { month: "short", day: "numeric" });
+  return date.toLocaleDateString(locale, { year: "numeric", month: "short", day: "numeric" });
 }
 
-export function PositionsPage({general}: {general:boolean}) {
+export function PositionsPage({ general }: { general: boolean }) {
   const { lang, t } = useI18n();
   const locale = dateLocale(lang);
   const [positions, setPositions] = useState<BookItem[]>([]);
-  const [groupForm,setGroupForm] = useState<GroupPosition | "new" | null>(null);
-  const [groupClose,setGroupClose] = useState<GroupPosition | null>(null);
+  const [groupForm, setGroupForm] = useState<GroupPosition | "new" | null>(null);
+  const [groupClose, setGroupClose] = useState<GroupPosition | null>(null);
   const [storageError, setStorageError] = useState(false);
   const [settings, setSettings] = useState<PositionSettings>(() => {
     try {
@@ -76,9 +76,11 @@ export function PositionsPage({general}: {general:boolean}) {
     }
   });
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [form, setForm] = useState<{ mode: "add" | "edit"; initial?: Position | PositionDraft; confirm?: boolean } | null>(
-    null,
-  );
+  const [form, setForm] = useState<{
+    mode: "add" | "edit";
+    initial?: Position | PositionDraft;
+    confirm?: boolean;
+  } | null>(null);
   const [evaluations, setEvaluations] = useState(() => new Map<string, PositionEvaluation>());
   const [evalError, setEvalError] = useState<string | null>(null);
   const [evalLoading, setEvalLoading] = useState(false);
@@ -106,6 +108,7 @@ export function PositionsPage({general}: {general:boolean}) {
       setStorageError(false);
       setPositions(loadPositions());
     } catch {
+      setPositions([]);
       setStorageError(true);
     }
   }, [resetQuotes]);
@@ -127,7 +130,11 @@ export function PositionsPage({general}: {general:boolean}) {
         setNotice(t("group.rulesChanged"));
       }
       if (!event.key || event.key.startsWith("option-desk:positions:")) {
-        setGroupForm(null); setGroupClose(null); setForm(null); setClosing(null); setRolling(null);
+        setGroupForm(null);
+        setGroupClose(null);
+        setForm(null);
+        setClosing(null);
+        setRolling(null);
         setNotice(t("group.change"));
         reload();
       }
@@ -161,9 +168,12 @@ export function PositionsPage({general}: {general:boolean}) {
     setEvalLoading(true);
     setEvalError(null);
     try {
-      const result = await evaluatePositions(opens.filter(p => isGroup(p) ? general : !wheelIssue(p)), settings);
+      const result = await evaluatePositions(
+        opens.filter((p) => (isGroup(p) ? general : !wheelIssue(p))),
+        settings,
+      );
       if (token !== evalRef.current) return;
-      setEvaluations(new Map(result.evaluations.map(item => [item.positionId, item])));
+      setEvaluations(new Map(result.evaluations.map((item) => [item.positionId, item])));
       setFetchedAt(result.fetchedAt);
       setMarketOpen(result.marketOpen);
       setEvalError(null);
@@ -175,6 +185,9 @@ export function PositionsPage({general}: {general:boolean}) {
     }
   }, [opens, settings, t, general, resetQuotes]);
 
+  const assessed = opens.some((item) => evaluations.get(item.id)?.management.action != null);
+  const pricedCount = opens.filter((item) => evaluations.get(item.id)?.markPnl != null).length;
+  const reviews = opens.filter((item) => evaluations.get(item.id)?.management.action === "REVIEW").length;
   const closeCount = opens.filter((item) => evaluations.get(item.id)?.management.action === "CLOSE").length;
   const rollCount = opens.filter((item) => evaluations.get(item.id)?.management.action === "ROLL").length;
   const estimatedPnl = opens.reduce((sum, item) => {
@@ -197,8 +210,15 @@ export function PositionsPage({general}: {general:boolean}) {
     reload();
   }
 
-  const addGroup = general && <button type="button" className="min-h-11 rounded-sm border border-[var(--brass)] px-3 text-sm text-[var(--brass)]"
-    onClick={()=>setGroupForm("new")}>+ {t("group.add")}</button>;
+  const addGroup = general && (
+    <button
+      type="button"
+      className="min-h-11 rounded-sm border border-[var(--brass)] px-3 text-sm text-[var(--brass)]"
+      onClick={() => setGroupForm("new")}
+    >
+      + {t("group.add")}
+    </button>
+  );
 
   function saveDraft(draft: PositionDraft) {
     if (form?.mode === "edit" && form.initial && "id" in form.initial) {
@@ -216,39 +236,44 @@ export function PositionsPage({general}: {general:boolean}) {
   }
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-2xl flex-col px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]">
-      <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <BrandLockup title={t("positions.title")} />
-        <div className="flex shrink-0 items-center gap-2">
-          <LangSwitch />
-          {general && <Link to="/general" className="py-3 text-sm text-[var(--brass)]">{t("group.backToDesk")}</Link>}
-          <Link to="/" className="inline-flex min-h-11 items-center px-2 text-sm text-[var(--mute)]">
-            {t("common.back")}
-          </Link>
+    <div className="portfolio">
+      <div className="page-heading">
+        <div>
+          <h1>{t("positions.title")}</h1>
+          <p>
+            {lang === "zh"
+              ? "持仓保存在当前浏览器中，可导出备份。"
+              : "Positions are stored in this browser. Export a backup to keep a copy."}
+          </p>
         </div>
-      </header>
-
-      {general && <Link to="/replay/positions" className="mb-3 self-start py-3 text-sm text-[var(--brass)]">
-        {t("group.replay")} →
-      </Link>}
+        {general && (
+          <Link to="/replay/positions" className="muted-btn">
+            <Icon name="replay" size={16} />
+            {t("group.replay")}
+          </Link>
+        )}
+      </div>
       {storageError ? (
-        <section className="ticket px-5 py-6 pl-8">
+        <section className="ticket empty-book">
           <h1 className="font-[family-name:var(--font-display)] text-2xl">{t("positions.storageError")}</h1>
           <p className="mt-3 text-sm text-[var(--mute)]">{t("positions.storageErrorHint")}</p>
           <button
             type="button"
             className="mt-5 min-h-11 rounded-sm bg-[var(--brass)] px-4 font-semibold text-[var(--night)]"
-            onClick={() => {setImportMode("replace");setImportOpen(true);}}
+            onClick={() => {
+              setImportMode("replace");
+              setImportOpen(true);
+            }}
           >
             {t("positions.import")}
           </button>
         </section>
       ) : positions.length === 0 ? (
-        <section className="ticket px-5 py-6 pl-8">
-          <p className="font-[family-name:var(--font-mono)] text-[11px] tracking-[0.22em] text-[var(--brass)] uppercase">
-            {t("positions.title")}
-          </p>
-          <h1 className="mt-3 font-[family-name:var(--font-display)] text-2xl">{t("positions.empty")}</h1>
+        <section className="ticket empty-book">
+          <span className="book-icon">
+            <Icon name="case" size={34} />
+          </span>
+          <h2>{t("positions.empty")}</h2>
           <p className="mt-3 text-sm leading-relaxed text-[var(--mute)]">{t("positions.emptyHint")}</p>
           <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             <button
@@ -282,31 +307,45 @@ export function PositionsPage({general}: {general:boolean}) {
         </section>
       ) : (
         <>
-          <section className="ticket mb-4 px-5 py-5 pl-8">
-            <p className="font-[family-name:var(--font-mono)] text-[11px] tracking-[0.22em] text-[var(--brass)] uppercase">
-              {t("positions.title")}
-            </p>
-            <p className="mt-3 font-[family-name:var(--font-display)] text-2xl">
-              {t("positions.openCount", { n: opens.length })}
-            </p>
-            <p className="mt-2 text-sm text-[var(--mute)]">
-              {t("positions.closeCandidates", { n: closeCount })} · {t("positions.rollCandidateCount", { n: rollCount })}
-            </p>
-            <p className="mt-3 font-[family-name:var(--font-mono)] text-sm">
-              {t("positions.estimatedOptionPnl")}{" "}
-              {opens.some((item) => evaluations.get(item.id)?.markPnl != null) ? (
-                <>
-                  <span className={estimatedPnl >= 0 ? "text-[var(--open)]" : "text-[var(--skip)]"}>{money(estimatedPnl)}</span>
-                  <span className="ml-2 text-xs text-[var(--mute)]">{t("positions.estimated")}</span>
-                </>
-              ) : (
-                <span className="text-[var(--mute)]">—</span>
+          <section className="ticket mb-4 account-summary">
+            <dl className={"portfolio-stats" + (general ? " with-groups" : "")} aria-live="polite">
+              <div>
+                <dt>{lang === "zh" ? "未平仓" : "Open positions"}</dt>
+                <dd>{opens.length}</dd>
+              </div>
+              <div>
+                <dt>{t("positions.closeCandidate")}</dt>
+                <dd>{assessed ? closeCount : "—"}</dd>
+              </div>
+              {general && (
+                <div>
+                  <dt>{t("group.review")}</dt>
+                  <dd>{assessed ? reviews : "—"}</dd>
+                </div>
               )}
-            </p>
-            {fetchedAt && <p className="mt-1 text-xs text-[var(--mute)]">{t("group.priced",{
-              n:opens.filter(p=>evaluations.get(p.id)?.markPnl != null).length,total:opens.length})}</p>}
+              <div>
+                <dt>{t("positions.rollCandidate")}</dt>
+                <dd>{assessed ? rollCount : "—"}</dd>
+              </div>
+              <div>
+                <dt>{t("positions.estimatedOptionPnl")}</dt>
+                <dd className={!pricedCount ? "" : estimatedPnl >= 0 ? "positive" : "negative"}>
+                  {pricedCount ? money(estimatedPnl) : "—"}
+                </dd>
+              </div>
+            </dl>
+            {fetchedAt && (
+              <p className="small-note">
+                {t("group.priced", { n: pricedCount, total: opens.length })} ·{" "}
+                {lang === "zh"
+                  ? "仅汇总有报价的期权，不含股票盈亏。"
+                  : "Quoted options only. Stock P/L is excluded."}
+              </p>
+            )}
             {!general && opens.some(isGroup) && <p className="mt-2 text-sm">{t("group.disabled")}</p>}
-            {marketOpen === false ? <p className="mt-2 text-xs text-[var(--skip)]">{t("positions.marketClosed")}</p> : null}
+            {marketOpen === false ? (
+              <p className="mt-2 text-xs text-[var(--skip)]">{t("positions.marketClosed")}</p>
+            ) : null}
             {fetchedAt ? (
               <p className="mt-1 font-[family-name:var(--font-mono)] text-[11px] text-[var(--mute)]">
                 {t("positions.fetchedAt", { when: formatWhen(fetchedAt, locale) })}
@@ -315,75 +354,117 @@ export function PositionsPage({general}: {general:boolean}) {
               <p className="mt-2 text-sm text-[var(--chalk)]">{t("positions.refreshHint")}</p>
             )}
             {evalError ? <p className="mt-2 text-sm text-[var(--skip)]">{evalError}</p> : null}
-            <button
-              type="button"
-              className={`revalue-btn mt-4 ${opens.length > 0 && !fetchedAt && !evalLoading ? "revalue-btn-pending" : ""}`}
-              onClick={() => void refreshQuotes()}
-              disabled={!opens.some(p=>general || !isGroup(p)) || evalLoading}
-            >
-              {evalLoading ? (
-                <>
-                  <span className="pulse-dot" aria-hidden="true" />
-                  {t("positions.loadingQuotes")}
-                </>
-              ) : (
-                t("positions.refresh")
-              )}
-            </button>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button type="button" className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm" onClick={() => setForm({ mode: "add" })}>
+            <div className="portfolio-actions">
+              <button
+                type="button"
+                className={`revalue-btn ${opens.length > 0 && !fetchedAt && !evalLoading ? "revalue-btn-pending" : ""}`}
+                onClick={() => void refreshQuotes()}
+                disabled={!opens.some((p) => (isGroup(p) ? general : !wheelIssue(p))) || evalLoading}
+              >
+                {evalLoading ? (
+                  <>
+                    <span className="pulse-dot" aria-hidden="true" />
+                    {t("positions.loadingQuotes")}
+                  </>
+                ) : (
+                  t("positions.refresh")
+                )}
+              </button>
+              <button
+                type="button"
+                className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm"
+                onClick={() => setForm({ mode: "add" })}
+              >
                 + {t("positions.add")}
               </button>
               {addGroup}
-              <button type="button" className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm" onClick={() => setImportOpen(true)}>
+              <button
+                type="button"
+                className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm"
+                onClick={() => setImportOpen(true)}
+              >
                 {t("positions.import")}
               </button>
-              <button type="button" className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm" onClick={() => saveChange(() => downloadPositionsJson(loadPositions()))}>
+              <button
+                type="button"
+                className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm"
+                onClick={() => saveChange(() => downloadPositionsJson(loadPositions()))}
+              >
                 {t("positions.export")}
               </button>
-              <button type="button" className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm" onClick={() => setSettingsOpen((open) => !open)}>
+              <button
+                type="button"
+                className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm"
+                onClick={() => setSettingsOpen((open) => !open)}
+              >
                 {t("positions.settings")}
               </button>
             </div>
-            {general && settingsOpen && <p className="mt-3 text-xs text-[var(--mute)]">{t("group.ruleHint")}</p>}
+            {general && settingsOpen && (
+              <p className="mt-3 text-xs text-[var(--mute)]">{t("group.ruleHint")}</p>
+            )}
             {settingsOpen ? (
               <SettingsPanel
                 settings={settings}
-                onSave={(next) => saveChange(() => {
-                  const saved = savePositionSettings(next);
-                  setSettings(saved);
-                  resetQuotes();
-                  setNotice(t("positions.settingsSaved"));
-                })}
+                onSave={(next) =>
+                  saveChange(() => {
+                    const saved = savePositionSettings(next);
+                    setSettings(saved);
+                    resetQuotes();
+                    setNotice(t("positions.settingsSaved"));
+                  })
+                }
               />
             ) : null}
           </section>
 
-          <div className="flex flex-col gap-4">
-            {sortedOpens.map((position) => isGroup(position) ? (
-              <GroupCard key={position.id} item={position} evaluation={evaluations.get(position.id)}>
-                <div className="group-actions">
-                  <button type="button" onClick={()=>setGroupClose(position)}>{t("group.close")}</button>
-                  {general && <button type="button" onClick={()=>setGroupForm(position)}>{t("positions.edit")}</button>}
-                  <button type="button" className="text-[var(--skip)]" onClick={()=>{
-                    if (window.confirm(t("positions.confirmDelete"))) saveChange(() => { deletePosition(position.id); reload(); });
-                  }}>{t("positions.delete")}</button>
-                </div>
-              </GroupCard>
-            ) : (
-              <PositionCard
-                key={position.id}
-                position={position}
-                evaluation={evaluations.get(position.id)}
-                locale={locale}
-                onEdit={() => setForm({ mode: "edit", initial: position })}
-                onDelete={() => {
-                  if (window.confirm(t("positions.confirmDelete"))) saveChange(() => { deletePosition(position.id); reload(); });
-                }}
-                onClose={() => setClosing(position)}
-                onRoll={() => setRolling(position)}
-              />
-            ))}
+          <div className="open-grid">
+            {sortedOpens.map((position) =>
+              isGroup(position) ? (
+                <GroupCard key={position.id} item={position} evaluation={evaluations.get(position.id)}>
+                  <div className="group-actions">
+                    <button type="button" onClick={() => setGroupClose(position)}>
+                      {t("group.close")}
+                    </button>
+                    {general && (
+                      <button type="button" onClick={() => setGroupForm(position)}>
+                        {t("positions.edit")}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="text-[var(--skip)]"
+                      onClick={() => {
+                        if (window.confirm(t("positions.confirmDelete")))
+                          saveChange(() => {
+                            deletePosition(position.id);
+                            reload();
+                          });
+                      }}
+                    >
+                      {t("positions.delete")}
+                    </button>
+                  </div>
+                </GroupCard>
+              ) : (
+                <PositionCard
+                  key={position.id}
+                  position={position}
+                  evaluation={evaluations.get(position.id)}
+                  locale={locale}
+                  onEdit={() => setForm({ mode: "edit", initial: position })}
+                  onDelete={() => {
+                    if (window.confirm(t("positions.confirmDelete")))
+                      saveChange(() => {
+                        deletePosition(position.id);
+                        reload();
+                      });
+                  }}
+                  onClose={() => setClosing(position)}
+                  onRoll={() => setRolling(position)}
+                />
+              ),
+            )}
           </div>
 
           {history.length > 0 ? (
@@ -392,9 +473,13 @@ export function PositionsPage({general}: {general:boolean}) {
                 {t("positions.history")}
               </p>
               <div className="flex flex-col gap-3">
-                {history.map((position) => isGroup(position) ? <GroupCard key={position.id} item={position}/> : (
-                  <HistoryCard key={position.id} position={position} locale={locale} />
-                ))}
+                {history.map((position) =>
+                  isGroup(position) ? (
+                    <GroupCard key={position.id} item={position} />
+                  ) : (
+                    <HistoryCard key={position.id} position={position} locale={locale} />
+                  ),
+                )}
               </div>
             </section>
           ) : null}
@@ -402,12 +487,27 @@ export function PositionsPage({general}: {general:boolean}) {
       )}
 
       {notice ? <p className="mt-4 text-sm text-[var(--open)]">{notice}</p> : null}
-      {importMessage ? <p role="status" className="mt-2 text-sm">{importMessage}</p> : null}
+      {importMessage ? (
+        <p role="status" className="mt-2 text-sm">
+          {importMessage}
+        </p>
+      ) : null}
 
-      {groupForm && <GroupForm initial={groupForm==="new" ? undefined : groupForm}
-        saved={groupSaved} cancel={()=>setGroupForm(null)} />}
-      {groupClose && <CloseGroupForm item={groupClose} evaluation={evaluations.get(groupClose.id)}
-        saved={groupSaved} cancel={()=>setGroupClose(null)}/>}
+      {groupForm && (
+        <GroupForm
+          initial={groupForm === "new" ? undefined : groupForm}
+          saved={groupSaved}
+          cancel={() => setGroupForm(null)}
+        />
+      )}
+      {groupClose && (
+        <CloseGroupForm
+          item={groupClose}
+          evaluation={evaluations.get(groupClose.id)}
+          saved={groupSaved}
+          cancel={() => setGroupClose(null)}
+        />
+      )}
       {form ? (
         <PositionForm
           title={form.mode === "edit" ? t("positions.editTitle") : t("positions.addTitle")}
@@ -423,11 +523,13 @@ export function PositionsPage({general}: {general:boolean}) {
           position={closing}
           evaluation={evaluations.get(closing.id)}
           onCancel={() => setClosing(null)}
-          onConfirm={(closePrice, fees) => saveChange(() => {
-            closePosition(closing.id, { closePrice, fees });
-            setClosing(null);
-            reload();
-          })}
+          onConfirm={(closePrice, fees) =>
+            saveChange(() => {
+              closePosition(closing.id, { closePrice, fees });
+              setClosing(null);
+              reload();
+            })
+          }
         />
       ) : null}
 
@@ -436,11 +538,13 @@ export function PositionsPage({general}: {general:boolean}) {
           position={rolling}
           evaluation={evaluations.get(rolling.id)}
           onCancel={() => setRolling(null)}
-          onConfirm={(payload) => saveChange(() => {
-            rollPosition(rolling.id, payload);
-            setRolling(null);
-            reload();
-          })}
+          onConfirm={(payload) =>
+            saveChange(() => {
+              rollPosition(rolling.id, payload);
+              setRolling(null);
+              reload();
+            })
+          }
         />
       ) : null}
 
@@ -454,7 +558,7 @@ export function PositionsPage({general}: {general:boolean}) {
               const text = await file.text();
               const incoming = parseImportPayload(JSON.parse(text) as unknown);
               if (storageError && importMode === "merge") throw new StorageError();
-              if (importMode === "replace" && !window.confirm(t("positions.importReplace")+"?")) return;
+              if (importMode === "replace" && !window.confirm(t("positions.importReplace") + "?")) return;
               const existing = storageError ? [] : loadPositions();
               applyImport(existing, incoming, importMode);
               setStorageError(false);
@@ -527,22 +631,34 @@ function PositionCard({
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="font-[family-name:var(--font-mono)] text-sm text-[var(--mute)]">
-            {position.ticker} · {position.strategy === "COVERED_CALL" ? t("positions.coveredCall") : t("positions.csp")}
+            <b className="book-symbol">{position.ticker}</b> ·{" "}
+            {position.strategy === "COVERED_CALL" ? t("positions.coveredCall") : t("positions.csp")}
           </p>
           <p className="mt-1 font-[family-name:var(--font-mono)] text-lg">
             {position.strike}
             {right} · {formatExpiry(position.expiry, locale)}
           </p>
-          <p className="text-xs text-[var(--mute)]">{t("positions.contractsUnit", { n: position.contracts })}</p>
+          <p className="text-xs text-[var(--mute)]">
+            {t("positions.contractsUnit", { n: position.contracts })}
+          </p>
         </div>
         <span className={`stamp shrink-0 ${stamp}`}>{stampText}</span>
       </div>
 
       <dl className="position-metrics mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-3">
         <Metric label={t("positions.entryPremium")} value={premium(position.entryPremium)} />
-        <Metric label={t("positions.current")} value={evaluation?.contract ? premium(evaluation.contract.mid) : t("positions.none")} />
-        <Metric label={t("positions.dte")} value={evaluation?.contract ? String(evaluation.contract.dte) : "—"} />
-        <Metric label={t("positions.delta")} value={evaluation?.contract ? evaluation.contract.delta.toFixed(2) : "—"} />
+        <Metric
+          label={t("positions.current")}
+          value={evaluation?.contract ? premium(evaluation.contract.mid) : t("positions.none")}
+        />
+        <Metric
+          label={t("positions.dte")}
+          value={evaluation?.contract ? String(evaluation.contract.dte) : "—"}
+        />
+        <Metric
+          label={t("positions.delta")}
+          value={evaluation?.contract ? evaluation.contract.delta.toFixed(2) : "—"}
+        />
         <Metric
           label={t("positions.profitCapture")}
           value={evaluation?.profitCapture == null ? "—" : pct(evaluation.profitCapture)}
@@ -555,9 +671,13 @@ function PositionCard({
       </dl>
 
       {evaluation?.itm != null ? (
-        <p className="mt-3 text-xs text-[var(--mute)]">{evaluation.itm ? t("positions.itm") : t("positions.otm")}</p>
+        <p className="mt-3 text-xs text-[var(--mute)]">
+          {evaluation.itm ? t("positions.itm") : t("positions.otm")}
+        </p>
       ) : null}
-      {issue ? <p className="mt-3 text-sm text-[var(--skip)]">{t(issue)}</p> : !valued ? (
+      {issue ? (
+        <p className="mt-3 text-sm text-[var(--skip)]">{t(issue)}</p>
+      ) : !valued ? (
         <p className="mt-3 text-sm text-[var(--mute)]">{t("positions.notValuedHint")}</p>
       ) : evaluation && !evaluation.contract ? (
         <p className="mt-3 text-sm text-[var(--skip)]">{t("positions.managementUnavailable")}</p>
@@ -569,16 +689,33 @@ function PositionCard({
       ) : null}
 
       <div className="mt-4 flex flex-wrap gap-2">
-        <button type="button" className="min-h-11 rounded-sm bg-[var(--brass)] px-3 text-sm font-semibold text-[var(--night)]" onClick={onClose}>
+        <button
+          type="button"
+          className="min-h-11 rounded-sm bg-[var(--brass)] px-3 text-sm font-semibold text-[var(--night)]"
+          onClick={onClose}
+        >
           {t("positions.closePosition")}
         </button>
-        <button type="button" className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm" disabled={!!issue} onClick={onRoll}>
+        <button
+          type="button"
+          className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm"
+          disabled={!!issue}
+          onClick={onRoll}
+        >
           {t("positions.roll")}
         </button>
-        <button type="button" className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm" onClick={onEdit}>
+        <button
+          type="button"
+          className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm"
+          onClick={onEdit}
+        >
           {t("positions.edit")}
         </button>
-        <button type="button" className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm text-[var(--skip)]" onClick={onDelete}>
+        <button
+          type="button"
+          className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm text-[var(--skip)]"
+          onClick={onDelete}
+        >
           {t("positions.delete")}
         </button>
       </div>
@@ -589,8 +726,12 @@ function PositionCard({
 function Metric({ label, value, tone }: { label: string; value: string; tone?: "up" | "down" }) {
   return (
     <div>
-      <dt className="font-[family-name:var(--font-mono)] text-[11px] tracking-wide text-[var(--mute)] uppercase">{label}</dt>
-      <dd className={`mt-1 font-[family-name:var(--font-mono)] ${tone === "up" ? "text-[var(--open)]" : tone === "down" ? "text-[var(--skip)]" : ""}`}>
+      <dt className="font-[family-name:var(--font-mono)] text-[11px] tracking-wide text-[var(--mute)] uppercase">
+        {label}
+      </dt>
+      <dd
+        className={`mt-1 font-[family-name:var(--font-mono)] ${tone === "up" ? "text-[var(--open)]" : tone === "down" ? "text-[var(--skip)]" : ""}`}
+      >
         {value}
       </dd>
     </div>
@@ -608,7 +749,9 @@ function HistoryCard({ position, locale }: { position: Position; locale: string 
         {position.status === "ROLLED" ? t("positions.statusRolled") : t("positions.statusClosed")}
       </p>
       {position.realizedPnl != null ? (
-        <p className={`mt-1 text-sm ${position.realizedPnl >= 0 ? "text-[var(--open)]" : "text-[var(--skip)]"}`}>
+        <p
+          className={`mt-1 text-sm ${position.realizedPnl >= 0 ? "text-[var(--open)]" : "text-[var(--skip)]"}`}
+        >
           {t("positions.realizedPnl")} {money(position.realizedPnl)}
         </p>
       ) : null}
@@ -629,7 +772,8 @@ function SettingsPanel({
   const [nearExpiryProfitTarget, setNearExpiryProfitTarget] = useState(
     String(Math.round(settings.nearExpiryProfitTarget * 100)),
   );
-  const field = "mt-2 min-h-11 w-full rounded-sm border border-[var(--hairline)] bg-[var(--night)] px-3 font-[family-name:var(--font-mono)]";
+  const field =
+    "mt-2 min-h-11 w-full rounded-sm border border-[var(--hairline)] bg-[var(--night)] px-3 font-[family-name:var(--font-mono)]";
   return (
     <form
       className="mt-4 border-t border-[var(--hairline)] pt-4"
@@ -645,18 +789,45 @@ function SettingsPanel({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <label className="text-xs tracking-wide text-[var(--mute)] uppercase">
           {t("positions.profitTarget")} %
-          <input className={field} type="number" required min={1} max={100} value={profitTarget} onChange={(e) => setProfitTarget(e.target.value)} />
+          <input
+            className={field}
+            type="number"
+            required
+            min={1}
+            max={100}
+            value={profitTarget}
+            onChange={(e) => setProfitTarget(e.target.value)}
+          />
         </label>
         <label className="text-xs tracking-wide text-[var(--mute)] uppercase">
           {t("positions.nearExpiryDte")}
-          <input className={field} type="number" required min={0} max={14} value={nearExpiryDte} onChange={(e) => setNearExpiryDte(e.target.value)} />
+          <input
+            className={field}
+            type="number"
+            required
+            min={0}
+            max={14}
+            value={nearExpiryDte}
+            onChange={(e) => setNearExpiryDte(e.target.value)}
+          />
         </label>
         <label className="text-xs tracking-wide text-[var(--mute)] uppercase">
           {t("positions.nearExpiryProfitTarget")} %
-          <input className={field} type="number" required min={1} max={100} value={nearExpiryProfitTarget} onChange={(e) => setNearExpiryProfitTarget(e.target.value)} />
+          <input
+            className={field}
+            type="number"
+            required
+            min={1}
+            max={100}
+            value={nearExpiryProfitTarget}
+            onChange={(e) => setNearExpiryProfitTarget(e.target.value)}
+          />
         </label>
       </div>
-      <button type="submit" className="mt-3 min-h-11 rounded-sm bg-[var(--brass)] px-4 text-sm font-semibold text-[var(--night)]">
+      <button
+        type="submit"
+        className="mt-3 min-h-11 rounded-sm bg-[var(--brass)] px-4 text-sm font-semibold text-[var(--night)]"
+      >
         {t("common.save")}
       </button>
     </form>
@@ -675,12 +846,14 @@ function CloseDialog({
   onConfirm: (closePrice: number, fees: number) => void;
 }) {
   const { t } = useI18n();
-  const estimate = evaluation?.estimatedClosePrice ?? evaluation?.contract?.ask ?? evaluation?.contract?.mid ?? "";
+  const estimate =
+    evaluation?.estimatedClosePrice ?? evaluation?.contract?.ask ?? evaluation?.contract?.mid ?? "";
   const [closePrice, setClosePrice] = useState(estimate === "" ? "" : String(estimate));
   const [fees, setFees] = useState("0");
-  const field = "mt-2 min-h-11 w-full rounded-sm border border-[var(--hairline)] bg-[var(--night)] px-3 font-[family-name:var(--font-mono)]";
+  const field =
+    "mt-2 min-h-11 w-full rounded-sm border border-[var(--hairline)] bg-[var(--night)] px-3 font-[family-name:var(--font-mono)]";
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/55 p-3 sm:items-center">
+    <Modal variant="position-dialog" close={onCancel} title={t("positions.confirmClose")}>
       <form
         className="ticket w-full max-w-md px-5 py-5 pl-8"
         onSubmit={(event) => {
@@ -701,30 +874,54 @@ function CloseDialog({
           {t("positions.currentMark")} {evaluation?.contract ? premium(evaluation.contract.mid) : "—"}
         </p>
         <p className="text-sm text-[var(--mute)]">
-          {t("positions.estimatedClose")} {evaluation?.estimatedClosePrice != null ? premium(evaluation.estimatedClosePrice) : "—"}
+          {t("positions.estimatedClose")}{" "}
+          {evaluation?.estimatedClosePrice != null ? premium(evaluation.estimatedClosePrice) : "—"}
         </p>
         <p className="text-sm text-[var(--mute)]">
-          {t("positions.currentEstimatedPnl")} {evaluation?.estimatedClosePnl != null ? money(evaluation.estimatedClosePnl) : "—"}
+          {t("positions.currentEstimatedPnl")}{" "}
+          {evaluation?.estimatedClosePnl != null ? money(evaluation.estimatedClosePnl) : "—"}
           <span className="ml-1 text-xs">{t("positions.estimated")}</span>
         </p>
         <label className="mt-4 block text-xs tracking-wide text-[var(--mute)] uppercase">
           {t("positions.actualClosePrice")}
-          <input className={field} type="number" required min={0} step="any" value={closePrice} onChange={(e) => setClosePrice(e.target.value)} />
+          <input
+            className={field}
+            type="number"
+            required
+            min={0}
+            step="any"
+            value={closePrice}
+            onChange={(e) => setClosePrice(e.target.value)}
+          />
         </label>
         <label className="mt-3 block text-xs tracking-wide text-[var(--mute)] uppercase">
           {t("positions.fees")}
-          <input className={field} type="number" min={0} step={0.01} value={fees} onChange={(e) => setFees(e.target.value)} />
+          <input
+            className={field}
+            type="number"
+            min={0}
+            step={0.01}
+            value={fees}
+            onChange={(e) => setFees(e.target.value)}
+          />
         </label>
         <div className="mt-5 flex gap-3">
-          <button type="button" className="min-h-11 flex-1 rounded-sm border border-[var(--hairline)]" onClick={onCancel}>
+          <button
+            type="button"
+            className="min-h-11 flex-1 rounded-sm border border-[var(--hairline)]"
+            onClick={onCancel}
+          >
             {t("common.cancel")}
           </button>
-          <button type="submit" className="min-h-11 flex-1 rounded-sm bg-[var(--brass)] font-semibold text-[var(--night)]">
+          <button
+            type="submit"
+            className="min-h-11 flex-1 rounded-sm bg-[var(--brass)] font-semibold text-[var(--night)]"
+          >
             {t("positions.confirmClose")}
           </button>
         </div>
       </form>
-    </div>
+    </Modal>
   );
 }
 
@@ -737,7 +934,13 @@ function RollDialog({
   position: Position;
   evaluation?: PositionEvaluation;
   onCancel: () => void;
-  onConfirm: (payload: { closePrice: number; newPremium: number; newExpiry: string; newStrike: number; fees?: number }) => void;
+  onConfirm: (payload: {
+    closePrice: number;
+    newPremium: number;
+    newExpiry: string;
+    newStrike: number;
+    fees?: number;
+  }) => void;
 }) {
   const { t, lang } = useI18n();
   const locale = dateLocale(lang);
@@ -751,7 +954,8 @@ function RollDialog({
   );
   const [newPremium, setNewPremium] = useState("");
   const [fees, setFees] = useState("0");
-  const field = "mt-2 min-h-11 w-full rounded-sm border border-[var(--hairline)] bg-[var(--night)] px-3 font-[family-name:var(--font-mono)]";
+  const field =
+    "mt-2 min-h-11 w-full rounded-sm border border-[var(--hairline)] bg-[var(--night)] px-3 font-[family-name:var(--font-mono)]";
 
   useEffect(() => {
     let cancelled = false;
@@ -776,9 +980,9 @@ function RollDialog({
   }, [position, evaluation?.estimatedClosePrice, t]);
 
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/55 p-3 sm:items-center">
+    <Modal variant="position-dialog" close={onCancel} title={t("positions.rollCandidates")}>
       <form
-        className="ticket max-h-[min(92dvh,44rem)] w-full max-w-lg overflow-y-auto px-5 py-5 pl-8"
+        className="ticket w-full max-w-lg px-5 py-5 pl-8"
         onSubmit={(event) => {
           event.preventDefault();
           if (!picked) return;
@@ -805,7 +1009,9 @@ function RollDialog({
         </p>
         {loading ? <p className="mt-3 text-sm text-[var(--mute)]">{t("positions.loadingQuotes")}</p> : null}
         {error ? <p className="mt-3 text-sm text-[var(--skip)]">{error}</p> : null}
-        {!loading && candidates.length === 0 ? <p className="mt-3 text-sm text-[var(--mute)]">{t("positions.noCandidates")}</p> : null}
+        {!loading && candidates.length === 0 ? (
+          <p className="mt-3 text-sm text-[var(--mute)]">{t("positions.noCandidates")}</p>
+        ) : null}
         <ul className="mt-3 space-y-2">
           {candidates.map((item) => {
             const selected = picked?.contract.contract_id === item.contract.contract_id;
@@ -822,14 +1028,17 @@ function RollDialog({
                 >
                   <p className="font-[family-name:var(--font-mono)] text-sm">
                     {formatExpiry(item.contract.expiry, locale)} {item.contract.strike}
-                    {position.optionType === "CALL" ? "C" : "P"} · Δ {item.contract.delta.toFixed(2)} · {premium(item.contract.mid)}
+                    {position.optionType === "CALL" ? "C" : "P"} · Δ {item.contract.delta.toFixed(2)} ·{" "}
+                    {premium(item.contract.mid)}
                   </p>
                   {net != null ? (
                     <p className={`mt-1 text-xs ${net >= 0 ? "text-[var(--open)]" : "text-[var(--skip)]"}`}>
                       {net >= 0 ? t("positions.netCredit") : t("positions.netDebit")} {money(net)}
                     </p>
                   ) : null}
-                  {item.recommended ? <p className="mt-1 text-[11px] text-[var(--brass)]">{t("positions.recommended")}</p> : null}
+                  {item.recommended ? (
+                    <p className="mt-1 text-[11px] text-[var(--brass)]">{t("positions.recommended")}</p>
+                  ) : null}
                 </button>
               </li>
             );
@@ -837,26 +1046,57 @@ function RollDialog({
         </ul>
         <label className="mt-4 block text-xs tracking-wide text-[var(--mute)] uppercase">
           {t("positions.actualClosePrice")}
-          <input className={field} type="number" required min={0} step="any" value={closePrice} onChange={(e) => setClosePrice(e.target.value)} />
+          <input
+            className={field}
+            type="number"
+            required
+            min={0}
+            step="any"
+            value={closePrice}
+            onChange={(e) => setClosePrice(e.target.value)}
+          />
         </label>
         <label className="mt-3 block text-xs tracking-wide text-[var(--mute)] uppercase">
           {t("positions.actualNewPremium")}
-          <input className={field} type="number" required min={0} step="any" value={newPremium} onChange={(e) => setNewPremium(e.target.value)} />
+          <input
+            className={field}
+            type="number"
+            required
+            min={0}
+            step="any"
+            value={newPremium}
+            onChange={(e) => setNewPremium(e.target.value)}
+          />
         </label>
         <label className="mt-3 block text-xs tracking-wide text-[var(--mute)] uppercase">
           {t("positions.fees")}
-          <input className={field} type="number" min={0} step={0.01} value={fees} onChange={(e) => setFees(e.target.value)} />
+          <input
+            className={field}
+            type="number"
+            min={0}
+            step={0.01}
+            value={fees}
+            onChange={(e) => setFees(e.target.value)}
+          />
         </label>
         <div className="mt-5 flex gap-3">
-          <button type="button" className="min-h-11 flex-1 rounded-sm border border-[var(--hairline)]" onClick={onCancel}>
+          <button
+            type="button"
+            className="min-h-11 flex-1 rounded-sm border border-[var(--hairline)]"
+            onClick={onCancel}
+          >
             {t("common.cancel")}
           </button>
-          <button type="submit" disabled={!picked} className="min-h-11 flex-1 rounded-sm bg-[var(--brass)] font-semibold text-[var(--night)] disabled:opacity-50">
+          <button
+            type="submit"
+            disabled={!picked}
+            className="min-h-11 flex-1 rounded-sm bg-[var(--brass)] font-semibold text-[var(--night)] disabled:opacity-50"
+          >
             {t("positions.confirmRoll")}
           </button>
         </div>
       </form>
-    </div>
+    </Modal>
   );
 }
 
@@ -873,7 +1113,7 @@ function ImportDialog({
 }) {
   const { t } = useI18n();
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/55 p-3 sm:items-center">
+    <Modal variant="position-dialog" close={onCancel} title={t("positions.import")}>
       <div className="ticket w-full max-w-md px-5 py-5 pl-8">
         <p className="font-[family-name:var(--font-mono)] text-[11px] tracking-[0.22em] text-[var(--brass)] uppercase">
           {t("positions.import")}
@@ -900,17 +1140,21 @@ function ImportDialog({
           <input
             type="file"
             accept="application/json,.json"
-            className="hidden"
+            className="sr-only"
             onChange={(event) => {
               const file = event.target.files?.[0];
               if (file) onFile(file);
             }}
           />
         </label>
-        <button type="button" className="mt-3 min-h-11 w-full rounded-sm border border-[var(--hairline)]" onClick={onCancel}>
+        <button
+          type="button"
+          className="mt-3 min-h-11 w-full rounded-sm border border-[var(--hairline)]"
+          onClick={onCancel}
+        >
           {t("common.cancel")}
         </button>
       </div>
-    </div>
+    </Modal>
   );
 }

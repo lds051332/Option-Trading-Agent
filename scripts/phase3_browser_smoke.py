@@ -1,9 +1,10 @@
 """Offline checks for the local scripts.phase3_preview server. Requires Chrome and Playwright."""
+import os
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-BASE = "http://127.0.0.1:5174"
+BASE = f"http://127.0.0.1:{int(os.getenv('PREVIEW_PORT', '5174'))}"
 REPORTS = Path(__file__).resolve().parents[1] / "reports"
 CASES = [("neutral", "CALENDAR"), ("bullish", "DIAGONAL"), ("bearish", "DIAGONAL"),
          ("hedge", "PROTECTIVE_PUT"), ("hedge", "COLLAR")]
@@ -63,7 +64,10 @@ def check(browser, lang, width):
         assert not errors, errors
         print("PASS", lang, width, direction, kind, "including cache reload")
     form.locator("input[value=volatile]").check()
-    expect(form.locator("select")).to_have_count(0)
+    expect(form.locator("select")).to_have_value("")
+    assert form.locator("select option").evaluate_all("items => items.map(el => el.value)") == [
+        "", "LONG_STRADDLE", "LONG_STRANGLE",
+    ]
     expect(form.locator('input[step="100"]')).to_have_count(0)
     ctx.close()
 

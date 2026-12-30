@@ -39,7 +39,7 @@ P00–P06 已在 `general-phase4` 完成离线验证。功能沿用 `OPTION_DESK
 
 ### 本地预览
 
-在阶段 4 工作区运行以下命令。若 5175 已启动，直接打开链接。
+在阶段 4 工作区运行以下命令。预览仅使用固定样本，不调用行情、外部搜索或模型。若端口已占用，可在启动命令后加 `--port 5177` 并同步调整下方链接与测试端口。
 
 ```powershell
 Set-Location web
@@ -50,7 +50,8 @@ Set-Location ..
 
 - [持仓规则回放](http://127.0.0.1:5175/replay/positions)可直接切换牛市看跌价差、牛市看涨价差、买入跨式、日历价差、领口、铁鹰。各日期有独立模拟盘口，按默认规则重新计算。切换不会读取或写入个人账本。
 - [我的持仓](http://127.0.0.1:5175/positions)可手动记入。预览使用 2026-12-01 的模拟市场和 100 美元现价。试录领口可填 AMD、2 组、200 股、每股成本 118，开仓日 2026-12-01，到期日 2027-01-05，买入 Put 95 成交价 2，卖出 Call 105 成交价 3。应显示开仓净收入 200 美元，复估后股票浮亏 3,600 美元。若整组期权分别按 3 和 1 平仓、费用 2 美元，期权已实现盈利 598 美元。股票仍单独持有。
-- [通用决策台](http://127.0.0.1:5175/general)选择震荡与日历价差，可从匹配的开仓结果预填。逐腿核对实际成交价并勾选确认才会写入。模拟链只提供部分行权价，预览不提供真实展期候选。
+- [轮式策略](http://127.0.0.1:5175/put?lang=zh)可以切换现金担保 Put 与备兑 Call，检查权利金、指派金额和股价跌至零时的亏损。模拟成交日期默认为样本日。
+- [通用决策台](http://127.0.0.1:5175/general)可选 5 个方向和 15 种策略。点“填入样例”旁的按钮后，再点“分析策略”。指定策略时，预览会选用对应的模拟波动率环境，仍执行原有报价、额度及风控检查。跨月双曲线支持指针和键盘调价。开仓建议可预填到持仓表单。逐腿核对实际成交价并勾选确认才会写入。模拟链只提供部分行权价，预览不提供真实展期候选。
 - 预览只绑定本机 127.0.0.1。端口不同，浏览器存储也不同，旧预览中的账本不会出现在 5175。可从旧页面导出备份，再在新页面导入。浏览器回归使用全新临时上下文，截图保存在忽略提交的 `reports/` 下。
 
 ### 规则与数据
@@ -69,10 +70,13 @@ Set-Location web
 foreach ($config in '.', 'tsconfig.app.json', 'tsconfig.node.json') {
     .\node_modules\.bin\tsc.cmd --noEmit -p $config
 }
-node --test tests/positions.test.cjs tests/runCache.test.cjs
+npm.cmd test --offline
 Set-Location ..
 python -X utf8 scripts/general_browser_smoke.py
+.\.venv\Scripts\python.exe -X utf8 -m scripts.cross_phase_smoke
+$env:PREVIEW_PORT = "5175"
+python -X utf8 scripts/phase3_browser_smoke.py
 python -X utf8 scripts/phase4_browser_smoke.py
 ```
 
-最后两条使用已有 Playwright 与 Chrome 的 Python。阶段 4 回归需要预览正在 5175 运行。阶段 3 脚本默认指向 5174，本次通过脚本的 `BASE` 覆盖为 5175 复测新版构建。
+浏览器脚本使用安装了 Playwright 与 Chrome 的 Python。用 `PREVIEW_PORT` 指向已运行的阶段 4 预览，可在同一个构建上复验跨月、持股保护、轮式与组合持仓。

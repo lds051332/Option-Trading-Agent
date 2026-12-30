@@ -268,3 +268,57 @@ test('Stock protection cache checks every payoff point, including the cost and s
     assert.equal(cache.loadGeneralCachedRun('en'), null);
   }
 });
+
+// Wheel UI final-result validation shares the compiled cache module.
+const inputs = { ticker: "NVDA", language: "zh", mode: "put", cash: 17000, shares: 100, costBasis: 167 };
+function result(mode = "put", contracts = 1) {
+  const structure = mode === "put" ? "CSP" : "COVERED_CALL";
+  const payoff = { structure, contracts, short_strike: 170, cost_basis: 167 };
+  return {
+    mode,
+    cash: 17000,
+    shares: 100,
+    cost_basis: 167,
+    language: "zh",
+    desk: { decisions: [{ ticker: "NVDA", action: "OPEN", structure, payoff }] },
+  };
+}
+test("a final run is bound to the selected ticker, mode, language and cash", () => {
+  assert.ok(cache.matchesRun(result(), inputs));
+  assert.equal(cache.matchesRun(undefined, inputs), false);
+  for (const diff of [{ ticker: "SPY" }, { mode: "call" }, { language: "en" }, { cash: 16999 }]) {
+    assert.equal(cache.matchesRun(result(), { ...inputs, ...diff }), false);
+  }
+  assert.equal(cache.matchesRun(result("put", 2), inputs), false);
+  assert.equal(cache.matchesRun({ ...result(), desk: { decisions: [] } }, inputs), false);
+});
+test("cannot record uncovered calls or reuse a different stock basis", () => {
+  const config = { ...inputs, mode: "call" };
+  assert.ok(cache.matchesRun(result("call"), config));
+  assert.equal(cache.matchesRun(result("call", 2), config), false);
+  assert.equal(cache.matchesRun(result("call"), { ...config, costBasis: 168 }), false);
+  const mismatch = result("call");
+  mismatch.desk.decisions[0].payoff.cost_basis = 150;
+  assert.equal(cache.matchesRun(mismatch, config), false);
+});
+test("a skip needs no payoff chart", () => {
+  const run = result();
+  run.desk.decisions = [{ ticker: "NVDA", action: "SKIP", payoff: null }];
+  assert.ok(cache.matchesRun(run, inputs));
+});
+test("reset removes only the matching mode and language, incomplete runs are ignored", () => {
+    const step = { type: "desk", id: "desk", status: "done", message: "ok", desk: result().desk };
+    const entry = { ...inputs, delta: 0.2, userPrompt: null, error: null, steps: [step] };
+    assert.equal(cache.saveCachedRun({ ...entry, steps: [{ ...step, status: "running" }] }), null);
+    assert.equal(cache.saveCachedRun({ ...entry, error: "interrupted" }), null);
+    assert.ok(cache.saveCachedRun(entry));
+    assert.ok(cache.saveCachedRun({ ...entry, language: "en" }));
+    assert.equal(cache.loadCachedRun("put", "zh").ticker, "NVDA");
+    cache.clearCachedRun("put", "zh");
+    assert.equal(cache.loadCachedRun("put", "zh"), null);
+    assert.ok(cache.loadCachedRun("put", "en"));
+    const key = [...storage.keys()][0];
+    const raw = JSON.parse(storage.get(key));
+    storage.set(key, JSON.stringify({ ...raw, ticker: "QQQ" }));
+    assert.equal(cache.loadCachedRun("put", "en"), null);
+});

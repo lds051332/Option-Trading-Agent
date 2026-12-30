@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "test": "node --test tests/desk.test.mjs tests/positions.test.cjs tests/runCache.test.cjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview"
   },
