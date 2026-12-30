@@ -52,6 +52,17 @@ def test_flat_schema_excludes_economics_legs_and_assignment_preferences():
     assert set(schema["$defs"]["GeneralLLMDecision"]["properties"]) == {"ticker", "action", "candidate_id", "why"}
 
 
+def test_json_mode_system_message_supplies_the_opening_decision_schema():
+    import json
+
+    schema = json.loads(GENERAL_SYSTEM.split("JSON schema:\n", 1)[1])
+    assert schema["properties"] == GeneralLLMResult.model_json_schema()["properties"]
+    fields = schema["$defs"]["GeneralLLMDecision"]
+    assert set(fields["properties"]) == {"ticker", "action", "candidate_id", "why"}
+    assert set(fields["required"]) == {"ticker", "action", "why"}
+    assert set(schema["$defs"]["DeskAction"]["enum"]) == {"OPEN", "SKIP"}
+
+
 def test_trace_success_stamps_facts_preserves_proposal_and_limits_changes():
     c = make_candidate(K.BULL_CALL_SPREAD)
     llm = FakeLLM(choice(c, "观点与走势一致。", contract_id="invented", assignment_ok=False))
