@@ -84,3 +84,29 @@ def test_yahoo_general_search_reads_mobile_and_desktop_results_without_global_ch
         assert hits == [search.SearchHit("Fresh report", "https://example.org/news", "Actual details", "NVDA")]
     assert search._ddgs_search("NVDA", 4, general=True) == []
     assert (Yahoo.items_xpath, Yahoo.elements_xpath) == original
+
+def test_mobile_nested_cards_never_merge_sibling_titles_links_or_descriptions():
+    from ddgs.ddgs import DDGS
+
+    with DDGS() as client:
+        search._enable_yahoo_mobile_results(client)
+        engine, = client._get_engines("text", "yahoo")
+        html = """
+          <section id="algo-bd"><section class="s-algo">
+            <div class="grp grp-talgo"><div class="compTitle">
+              <h3><a href="https://one.example/"><span class="p-abs">Site</span>First</a></h3>
+              <a href="https://one.example/aux">More</a>
+            </div></div>
+            <div class="grp grp-talgo-ext"><div class="compText">Details</div></div>
+            <section class="s-algo">
+              <div class="grp grp-talgo"><div class="compTitle">
+                <h3><a href="https://two.example/">Second</a></h3>
+              </div></div>
+              <div class="grp grp-talgo-ext"><div class="compText">Other</div></div>
+            </section>
+          </section></section>"""
+        hits = engine.post_extract_results(engine.extract_results(html))
+        assert [(r.title, r.href, r.body) for r in hits] == [
+            ("First", "https://one.example/", "Details"),
+            ("Second", "https://two.example/", "Other"),
+        ]

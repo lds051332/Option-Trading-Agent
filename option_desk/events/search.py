@@ -53,15 +53,20 @@ def _enable_yahoo_mobile_results(client) -> None:
         if "relsrch" not in engine.items_xpath or "s-algo" in engine.items_xpath:
             return
         fields = engine.elements_xpath
-        link = ".//div[contains(@class,'compTitle')]/h3/a[@href][1]"
+        # Some mobile responses nest the next cards inside the first one.
+        # Only the direct groups belong to this result. Include the title
+        # anchor alone, excluding publisher links and the breadcrumb span.
+        link = "./div/div[contains(@class,'compTitle')]/h3/a[@href][1]"
         mobile = ("//section[@id='algo-bd']//section[contains(concat(' ',normalize-space(@class),' '),"
                   "' s-algo ')][" + link + "]")
-        # Both layouts place titles inside h3. In the mobile layout the
-        # publisher and path are nested inside the title, before its text.
+        paths = {
+            "title": link + "//text()[not(ancestor::span[contains(@class,'p-abs')])]",
+            "href": link + "/@href",
+            "body": "./div/div[contains(@class,'compText')]//text()",
+        }
         updated = {
             **fields,
-            "title": f"({fields['title']})[not(ancestor::span[contains(@class,'p-abs')])]",
-            "href": fields["href"] + " | " + link + "/@href",
+            **{key: f"self::div/{fields[key]} | self::section/{path}" for key, path in paths.items()},
         }
         engine.items_xpath = engine.items_xpath + " | " + mobile
         engine.elements_xpath = updated
@@ -114,7 +119,7 @@ def _search_live(query: str, tavily_api_key: str | None, limit: int, *, general:
 
 def search_web(query: str, tavily_api_key: str | None, limit: int = 5, *, general: bool = False) -> list[SearchHit]:
     """Same query on the same market day returns the cached hits. Empty results are not cached."""
-    key = cache.cache_key("general-search-v1" if general else "search", query, limit, cache.market_day())
+    key = cache.cache_key("general-search-v2" if general else "search", query, limit, cache.market_day())
     cached = cache.get(key)
     if cached is not None:
         return [SearchHit(**item) for item in cached]
