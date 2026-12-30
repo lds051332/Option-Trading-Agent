@@ -11,7 +11,7 @@ from tests.test_general_desk import make_snap, proposal, stamp
 from tests.test_two_sided_desk import pair
 
 
-@pytest.mark.parametrize("total,expected", [(900.30, 1), (900.29, 0)])
+@pytest.mark.parametrize("total,expected", [(924.30, 1), (924.29, 0), (900.30, 0)])
 def test_cent_boundary_after_splitting_three_ways(total, expected):
     view = TradeView(direction="volatile", requested_kind="LONG_STRANGLE", cash=5000, risk_budget=total)
     call = fixed_quote(ROWS[5], bid=1.511, ask=1.591, mid=1.551)
@@ -20,6 +20,7 @@ def test_cent_boundary_after_splitting_three_ways(total, expected):
         quotes_by_expiry={EXPIRY: [fixed_quote(ROWS[2]), call]}, closes=CLOSES["normal"],
         calendar=calendar_evidence("XYZ", AS_OF, [], [], {}), settings=Settings(), n_tickers=3)
     assert [c.max_loss for c in snap.candidates] == [300.10] * expected
+    assert [c.risk_required for c in snap.candidates] == [308.10] * expected
 
 
 def test_overweight_candidate_cannot_use_skipped_tickers_share():

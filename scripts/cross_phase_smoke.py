@@ -147,7 +147,9 @@ def check_economics(run, c, marks):
             for (_, q), bound in zip(legs, (c.hedge.floor_pnl, c.hedge.cap_pnl)):
                 assert abs(bound - (q.strike - c.hedge.cost_basis + entry) * size) <= .005001
         else:
-            assert c.capital_required == c.max_loss
+            worst = -minimum + (natural + entry) * size
+            assert c.capital_required == c.risk_required and c.risk_required >= c.max_loss
+            assert -.000001 <= c.risk_required - worst < .010001
     for day, points in series:
         for p in points:
             assert abs(p.pnl - value(p.spot, day)) <= .005001, (c.candidate_id, day, p)

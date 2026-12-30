@@ -11,8 +11,11 @@ from tests.phase2_general_vectors import (
 
 def make(name):
     vector = VECTORS[name]
-    return build_candidate(ticker="XYZ", kind=K(vector.kind), variant=Variant.STANDARD,
-                           legs=vector.legs(), contracts=1, spot=100, capital_required=vector.loss)
+    charge = vector.loss + 4 * len(vector.legs())
+    candidate = build_candidate(ticker="XYZ", kind=K(vector.kind), variant=Variant.STANDARD,
+                                legs=vector.legs(), contracts=1, spot=100, capital_required=charge)
+    candidate.risk_required = charge
+    return candidate
 
 
 @pytest.mark.parametrize("name", VECTORS)

@@ -25,18 +25,20 @@ def build(name, budget, cash, quotes=None):
 def test_unequal_wings(budget, cash, count):
     candidates, notes = build("unequal-wings", budget, cash)
     if not count:
-        assert not candidates and "560.00" in notes[0]
+        assert not candidates and "576.00" in notes[0]
     else:
         assert not notes
         assert [c.contracts for c in candidates] == ([count, count//2] if count >= 2 else [count])
-        assert all(c.max_loss == c.capital_required == c.contracts * 560 for c in candidates)
+        assert all(c.max_loss == c.contracts * 560 and c.capital_required == c.risk_required == c.contracts * 576 for c in candidates)
 
 
 @pytest.mark.parametrize("name", VECTORS)
 def test_same_legs_and_exact_budget(name):
     vector = VECTORS[name]
-    assert not build(name, vector.loss - .01, 5000)[0]
-    standard, conservative = build(name, 3 * vector.loss, 5000)[0]
+    required = vector.loss + 4 * len(vector.legs())
+    assert not build(name, required - .01, 5000)[0]
+    standard, conservative = build(name, 3 * required, 5000)[0]
+    assert standard.risk_required == standard.capital_required == 3 * required
     assert standard.legs == conservative.legs == vector.legs()
     assert standard.contracts == 3 and conservative.contracts == 1
     assert standard.max_loss == 3 * vector.loss and conservative.max_loss == vector.loss

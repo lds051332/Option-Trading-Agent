@@ -100,8 +100,9 @@ def render_general_run(run: DeskRun) -> str:
         pop = f"{c.pop:.1%}" if c.pop is not None else "—"
         lines.extend([f"{net} {abs(c.net_premium):g} USD/{tr('share', '股')} · "
                       f"{tr('total', '整仓')} {_usd(abs(c.net_premium)*c.contracts*c.multiplier)}",
-                      f"{tr('Max profit', '最大盈利')} {best} · {tr('max loss', '最大亏损')} {_usd(c.max_loss)} · "
-                      f"{tr('capital', '资金')} {_usd(c.capital_required)}"])
+                      f"{tr('Max profit', '最大盈利')} {best} · {tr('max loss at midpoint', '中点最大亏损')} {_usd(c.max_loss)} · "
+                      f"{tr('capital', '资金')} {_usd(c.capital_required)}",
+                      f"{tr('Risk used at bid/ask', '风险预算占用（买卖盘）')} {_usd(c.risk_required)}"])
         if not c.term_iv_ratio:
             lines.append(tr("Breakevens ", "盈亏平衡价 ") + " / ".join(f"{b:g}" for b in c.breakevens) + f" · POP {pop}")
         lines.extend(w for w in c.warnings if w not in d.why)

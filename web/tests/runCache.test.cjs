@@ -49,7 +49,7 @@ const completed = (ticker, mode) => [
       portfolio_note: '', used_llm: false } },
 ];
 const oldSteps = (ticker, mode) => [running, ...completed(ticker, mode)];
-const generalKey = 'option-desk:last-run:v2:general:en';
+const generalKey = 'option-desk:last-run:v2:general:book:en';
 const putKey = 'option-desk:last-run:v2:put:en';
 const callKey = 'option-desk:last-run:v2:call:zh';
 const oldGeneral = {
@@ -145,7 +145,7 @@ test('General OPEN requires chart and position to agree on all financial fields'
   const steps = completed('NVDA', 'general');
   const candidate = { ticker: 'NVDA', candidate_id: 'NVDA-LONG_CALL-standard-20270105',
     kind: 'LONG_CALL', variant: 'standard', contracts: 1, multiplier: 100,
-    net_premium: -2.005, max_profit: null, max_loss: 200.50, capital_required: 200.50, breakevens: [102.005],
+    net_premium: -2.005, max_profit: null, max_loss: 200.50, capital_required: 201, risk_required: 201, breakevens: [102.005],
     legs: [{ side: 'long', ratio: 1, right: 'C', quote: { ticker: 'NVDA', right: 'C',
       strike: 100, quote_source: 'nbbo', contract_id: 'NVDA-C100', dte: 35, expiry: '2027-01-05', bid: 2, ask: 2.01, mid: 2.005 } }] };
   const payoff = { kind: candidate.kind, short_strike: 100, long_strike: 100, breakeven: 102.005,
@@ -167,6 +167,10 @@ test('General OPEN requires chart and position to agree on all financial fields'
     view:{cash:50000, risk_budget:2000, direction:"bullish", target_price:150},
     snapshots:[steps[0].snapshot], events:[], desk:steps[1].desk};
   assert.ok(cache.matchesGeneralResult(oldGeneral, run));
+  for (const [riskBudget, valid] of [[200.50, false], [200.99, false], [201, true]]) {
+    assert.equal(cache.matchesGeneralResult({...oldGeneral, riskBudget},
+      {...run, view: {...run.view, risk_budget: riskBudget}}), valid);
+  }
   const blocked = {action:"skip",tickers:["NVDA"],expected_time:null};
   assert.equal(cache.matchesGeneralResult(oldGeneral,{...run,events:[blocked]}),false);
   const scout = {id:"scout",type:"scout",message:"news",status:"done", events:[blocked]};
@@ -188,6 +192,10 @@ test('General OPEN requires chart and position to agree on all financial fields'
   assert.equal(load({}, {pnl_at_spot: 0}), null);
   assert.equal(load({legs: [{...candidate.legs[0], quote: {...candidate.legs[0].quote, strike: 99}}]}, {}), null);
   // Matching summary fields are insufficient when both understate risk.
+  // Midpoint payoff and the risk charged at the ask are independently checked.
+  assert.equal(load({capital_required: 200.50, risk_required: 200.50}, {}), null);
+  assert.equal(load({risk_required: undefined}, {}), null);
+  assert.equal(load({risk_required: 200.99}, {}), null);
   assert.equal(load({capital_required: 50, max_loss: 50}, {max_loss: 50}), null);
   for (const chart of [{credit_per_share: 2}, {max_profit: 100}, {max_profit_unbounded: false},
                        {loss_limited: false}, {spot: 105}, {points: [null]}]) {

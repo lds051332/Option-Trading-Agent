@@ -40,7 +40,7 @@ def make_candidate(kind=K.BULL_PUT_SPREAD, variant=Variant.STANDARD, ticker="NVD
     ) for side, right, strike, mid, delta in specs]
     c = build_candidate(ticker=ticker, kind=kind, variant=variant, legs=legs, contracts=1,
                         spot=125.53, capital_required=1.)
-    c.capital_required = c.max_loss
+    c.capital_required = c.risk_required = c.max_loss + 5 * len(c.legs)
     return c
 
 
@@ -161,6 +161,7 @@ def test_respects_both_totals_in_proposal_order_and_does_not_charge_refusals(lim
         legs[0].quote.bid = legs[0].quote.ask = legs[0].quote.mid = cost / 100
         candidates.append(build_candidate(ticker=ticker, kind=K.LONG_CALL, variant=Variant.STANDARD,
                                           legs=legs, contracts=1, spot=125.53, capital_required=cost))
+        candidates[-1].risk_required = cost
     snaps = [make_snap(c, ticker=c.ticker, regime=IvRegime.LOW) for c in candidates]
     view = VIEW.model_copy(update={limit: .30})
     expected = [DeskAction.OPEN, DeskAction.SKIP, DeskAction.OPEN, DeskAction.SKIP]

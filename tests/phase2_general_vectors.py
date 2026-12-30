@@ -160,5 +160,6 @@ NONPOSITIVE_EXECUTABLE_CREDIT = (
 )
 NONPOSITIVE_ROOT = (QuoteRow("P", 100, 51.9, 52.1, 52.0, .49), QuoteRow("C", 100, 47.9, 48.1, 48.0, .51))
 # budget, cash, standard groups; unequal wing example has $560 loss per group.
-SIZING_CASES = ((559.99, 2000, 0), (560, 2000, 1), (2000, 559.99, 0), (2000, 560, 1),
-                (1120, 2000, 2), (50_000, 50_000, 50))
+# Unequal wings lose $560 at mid, plus $16 across four bid/ask half spreads.
+SIZING_CASES = ((575.99, 2000, 0), (576, 2000, 1), (2000, 575.99, 0), (2000, 576, 1),
+                (1152, 2000, 2), (50_000, 50_000, 50))

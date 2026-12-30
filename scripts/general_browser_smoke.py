@@ -43,7 +43,7 @@ def sse(body):
                     legs=[dict(side='long', right=right, quote=q, ratio=1)], contracts=1,
                     multiplier=100, net_premium=-premium, max_profit=None if call else (100-premium)*100,
                     max_loss=premium*100, breakevens=[100+premium if call else 100-premium],
-                    capital_required=premium*100, pop=.45, warnings=[], blocked_reasons=[reason] if i else [])
+                    capital_required=premium*100+10, risk_required=premium*100+10, pop=.45, warnings=[], blocked_reasons=[reason] if i else [])
         snap = dict(ticker=ticker, spot=100, as_of=DAY, fetched_at=DAY+'T16:00:00Z', mode='general',
                     iv_context={"regime":"low"}, candidates=[cand], buckets={}, notes=[], calendar=dict(ticker=ticker, hard_skip=False,
                     hard_reasons=[], earnings_dates=[], fomc_dates=[], soft_macros=[], holding_start=DAY, holding_end=EXP))

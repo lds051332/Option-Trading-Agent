@@ -144,8 +144,15 @@ function validOptionPayoff(c: StrategyCandidate, p: ExpirationPayoff): boolean {
     return q.quote_source !== "nbbo" || q.strike <= 0 || q.bid <= 0 || q.ask < q.bid || q.mid <= 0 ||
       Math.abs(mid - q.mid) > Math.max(.0000500001, mid * 1e-12) || (q.ask - q.bid) / mid > limit + 1e-12;
   })) return false;
-  const unlimited = c.legs.reduce((n, l, i) => n + (l.right === "C" ? sign[i] : 0), 0) > 0;
+  const callSlope = c.legs.reduce((n, l, i) => n + (l.right === "C" ? sign[i] : 0), 0);
+  const unlimited = callSlope > 0;
   const extrema = [0, ...strikes].map(pnl);
+  // Reprice all legs at the entry sides. The chart remains at midpoint.
+  const bookNet = c.legs.reduce((v, l) => v + (l.side === "long" ? -l.quote.ask : l.quote.bid), 0);
+  const cost = (net - bookNet) * size;
+  const bookLoss = cost - Math.min(...extrema);
+  if (callSlope < 0 || !(bookLoss > 0) || (!unlimited && Math.max(...extrema) <= cost + 1e-9) ||
+      c.capital_required !== c.risk_required || !validBudgetRisk(c, bookLoss)) return false;
   return (creditSpread || iron ? net > 0 : net < 0) && Math.abs(net - c.net_premium) <= .00005001 &&
     Math.abs(pnl(p.spot) - p.pnl_at_spot) <= .005001 &&
     Math.abs(-Math.min(...extrema) - p.max_loss) <= .005001 &&
@@ -181,7 +188,7 @@ export function selectedCandidate(decision: TickerDecision, snapshot?: TickerSna
       p.spot !== snapshot.spot ||
       !p.expiry || Date.parse(p.expiry) - Date.parse(snapshot.as_of) !== p.dte * 86400000 ||
       !p.loss_limited || !Number.isFinite(p.max_loss) || p.max_loss <= 0 || p.max_loss !== c.max_loss ||
-      (hedge ? p.cost_basis !== snapshot.spot : c.max_loss !== c.capital_required || !!c.hedge || c.risk_required != null) || p.credit_per_share !== c.net_premium ||
+      (hedge ? p.cost_basis !== snapshot.spot : !!c.hedge) || p.credit_per_share !== c.net_premium ||
       p.max_profit !== c.max_profit || p.max_profit_unbounded !== (c.max_profit === null) ||
       !Array.isArray(p.points) || p.points.length < 2 || !(p.x_min < p.x_max) ||
       p.points.some(pt => !Number.isFinite(pt?.spot) || !Number.isFinite(pt?.pnl)) ||

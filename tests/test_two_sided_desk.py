@@ -60,7 +60,7 @@ def test_actual_reduced_legs_and_risk(lang):
 
 
 def test_iron_one_group_not_rejected():
-    view, snap = pair(budget=360)
+    view, snap = pair(budget=376)
     c, = snap.candidates
     d = stamp([proposal(c)], [snap], [news("spread_only"), news("reduce")], view).decisions[0]
     assert d.action == "OPEN" and "assignment" in d.why and "one group" in d.why

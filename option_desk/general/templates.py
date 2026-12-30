@@ -11,7 +11,7 @@ from option_desk.general.profiles import (
     CREDIT_WING_PCT, MAX_CONTRACTS, MAX_LEG_SPREAD_PCT, MAX_WING_SPREAD_PCT,
     PROFILES, TemplateProfile, TwoSidedProfile,
 )
-from option_desk.general.structures import select_legs, valid_candidate
+from option_desk.general.structures import entry_charge, entry_loss, select_legs, valid_candidate
 from option_desk.i18n import normalize_lang
 from option_desk.schemas import (
     ContractQuote, LegSide, OptionLeg, OptionRight,
@@ -104,28 +104,29 @@ def build_template_candidates(
             continue
         if profile.family == "credit" and not _positive(one.max_profit):
             continue
-        unit_capital = one.max_loss if profile.family == "credit" else round(-one.net_premium * one.multiplier, 2)
-        if not _positive(unit_capital):
+        unit = entry_loss(legs)
+        if unit is None:
             continue
-        # The engine quotes money to cents. Binary floats can otherwise floor
-        # an exactly funded five-lot (e.g. $25.15 / $5.03) to four lots.
-        contracts = int(min(MAX_CONTRACTS, Decimal(str(per_ticker_budget)) / Decimal(str(one.max_loss)),
-                            Decimal(str(view.cash)) / Decimal(str(unit_capital))))
+        unit_capital = entry_charge(unit, 1, one.max_loss)
+        limit = min(Decimal(str(per_ticker_budget)), Decimal(str(view.cash)))
+        contracts = min(MAX_CONTRACTS, int(limit // unit))
         if contracts < 1:
             if normalize_lang(settings.output_language) == "zh":
                 notes.append(f"风险预算 ${per_ticker_budget:,.2f} 或可用资金 ${view.cash:,.2f} 不足以开 1 张 "
-                             f"{kind.value}（单张最多亏 ${one.max_loss:,.2f}，需资金 ${unit_capital:,.2f}）。")
+                             f"{kind.value}（单张中点最大亏损 ${one.max_loss:,.2f}，需资金 ${unit_capital:,.2f}）。")
             else:
                 notes.append(f"Risk budget ${per_ticker_budget:,.2f} or available cash ${view.cash:,.2f} cannot fund "
-                             f"1 {kind.value} contract (max loss ${one.max_loss:,.2f}; capital ${unit_capital:,.2f}).")
+                             f"1 {kind.value} contract (midpoint max loss ${one.max_loss:,.2f}; capital ${unit_capital:,.2f}).")
             continue
-        sized = engine.build_candidate(**build_args, contracts=contracts, capital_required=unit_capital * contracts)
-        if not _positive(sized.max_loss) or Decimal(str(sized.max_loss)) > Decimal(str(per_ticker_budget)):
-            continue
-        if profile.family == "credit":
-            sized.capital_required = sized.max_loss
-        if _positive(sized.capital_required) and sized.capital_required <= view.cash:
-            candidates.append(sized)
+        while contracts > 0:
+            sized = engine.build_candidate(**build_args, contracts=contracts, capital_required=0)
+            if not _positive(sized.max_loss):
+                break
+            sized.risk_required = sized.capital_required = entry_charge(unit, contracts, sized.max_loss)
+            if Decimal(str(sized.risk_required)) <= limit:
+                candidates.append(sized)
+                break
+            contracts -= 1
     return candidates, notes
 
 
@@ -139,6 +140,10 @@ def _size_two_sided(ticker, spot, kind, quotes, budget, cash, settings, as_of, e
             note = "没有满足报价、腿形和盈亏要求的组合。" if zh else "No legs meet book, structure and payoff rules."
         return [], [f"{kind.value} {note}"]
 
+    unit = entry_loss(legs)
+    if unit is None:
+        return [], ["买卖盘盈亏无效。" if zh else "Invalid bid/ask payoff."]
+
     def price(n, variant):
         c = engine.build_candidate(
             ticker=ticker, kind=kind, legs=legs, contracts=n, variant=variant,
@@ -146,23 +151,23 @@ def _size_two_sided(ticker, spot, kind, quotes, budget, cash, settings, as_of, e
         )
         if not _positive(c.max_loss):
             return None
-        c.capital_required = c.max_loss
+        c.risk_required = c.capital_required = entry_charge(unit, n, c.max_loss)
         return c if valid_candidate(c, spot, as_of) else None
 
     one = price(1, Variant.STANDARD)
     if one is None:
         return [], ["无法核实单组风险。" if zh else "Invalid unit risk."]
     limit = min(Decimal(str(budget)), Decimal(str(cash)))
-    units = min(MAX_CONTRACTS, int(limit // Decimal(str(one.max_loss))))
+    units = min(MAX_CONTRACTS, int(limit // unit))
     while units > 0:
         standard = one if units == 1 else price(units, Variant.STANDARD)
-        if standard and Decimal(str(standard.max_loss)) <= limit:
+        if standard and Decimal(str(standard.risk_required)) <= limit:
             result = [standard]
             if units >= 2:
                 small = price(units // 2, Variant.CONSERVATIVE)
-                if small and small.max_loss < standard.max_loss:
+                if small and small.max_loss < standard.max_loss and small.risk_required < standard.risk_required:
                     result.append(small)
             return result, []
         units -= 1
-    return [], [f"{kind.value} 预算或现金不足，单组需要 ${one.max_loss:,.2f}。" if zh else
-                f"{kind.value} needs ${one.max_loss:,.2f} of cash and risk budget for one group."]
+    return [], [f"{kind.value} 预算或现金不足，单组需要 ${one.risk_required:,.2f}。" if zh else
+                f"{kind.value} needs ${one.risk_required:,.2f} of cash and risk budget for one group."]

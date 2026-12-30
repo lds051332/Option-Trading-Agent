@@ -49,8 +49,8 @@ def test_four_independent_runs_per_channel(make_desk, monkeypatch, text, names, 
     monkeypatch.setattr(pipeline, "_utc_now", lambda: RECEIVED_AT)
     monkeypatch.setattr(pipeline, "fetch_market_regime", lambda _: MarketRegime())
     monkeypatch.setattr(pipeline, "make_llm", lambda *_: object())
-    monkeypatch.setattr(pipeline, "search_web", lambda *a, **kw: [])
-    monkeypatch.setattr(pipeline, "classify_scout_hits", lambda *_: ([], [], None))
+    from tests.general_fixtures import complete_news
+    complete_news(monkeypatch)
 
     def screen(ticker, day, settings, view, count, started):
         assert day == AS_OF and started == RECEIVED_AT and count == len(names)

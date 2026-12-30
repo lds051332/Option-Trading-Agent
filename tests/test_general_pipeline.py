@@ -33,8 +33,9 @@ def _snapshot():
     candidate = build_candidate(
         ticker="AMD", kind=StrategyKind.LONG_CALL, variant=Variant.STANDARD,
         legs=[OptionLeg(side=LegSide.LONG, right=OptionRight.CALL, quote=quote)],
-        contracts=1, spot=100, capital_required=200,
+        contracts=1, spot=100, capital_required=210,
     )
+    candidate.risk_required = 210
     return TickerSnapshot(
         mode=DeskMode.GENERAL, ticker="AMD", spot=100, as_of=AS_OF,
         fetched_at=datetime(2026, 10, 22, tzinfo=timezone.utc),

@@ -130,7 +130,9 @@ function validWheelCache(input: WheelCachedRun) {
 const VERSION = 2 as const;
 
 function storageKey(mode: DeskMode, language: string): string {
-  return `option-desk:last-run:v${VERSION}:${mode}:${language}`;
+  // Older general results predate the news veto and bid/ask budget check.
+  const scope = mode === "general" ? "general:book" : mode;
+  return `option-desk:last-run:v${VERSION}:${scope}:${language}`;
 }
 
 function isStep(value: unknown): value is TimelineStep {

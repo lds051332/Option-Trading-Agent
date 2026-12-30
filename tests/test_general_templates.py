@@ -47,7 +47,13 @@ def test_all_structures_and_variants(chains, kind, right, sides, sign):
             assert c.max_profit is not None and c.max_profit > 0
         assert c.net_premium > 0 if sides[0] == "short" else c.net_premium < 0
         capital = c.max_loss if sides[0] == "short" else -c.net_premium * 100 * c.contracts
-        assert c.capital_required == pytest.approx(capital, abs=0.005)
+        assert c.max_loss == pytest.approx(capital, abs=0.005)
+        # Raw quotes may have more precision than stored four-decimal mids.
+        debit = sum(l.quote.ask if l.side == "long" else -l.quote.bid for l in c.legs)
+        width = abs(c.legs[0].quote.strike - c.legs[1].quote.strike) if sides[0] == "short" else 0
+        expected = (width + debit) * 100 * c.contracts
+        assert c.risk_required == c.capital_required
+        assert -.000001 <= c.risk_required - expected < .010001
 
 
 @pytest.mark.parametrize("kind", [K.BULL_PUT_SPREAD, K.BULL_CALL_SPREAD, K.LONG_CALL])
@@ -55,13 +61,13 @@ def test_budget_and_cash_each_limit_size_and_cap_at_50(chains, kind):
     quotes = chains[START + timedelta(days=35)]
     all_, _ = build(kind, quotes, budget=1e9, cash=1e9)
     assert all_[0].contracts == 50
-    loss = all_[0].max_loss / 50
+    loss = all_[0].risk_required / 50
     capital = all_[0].capital_required / 50
     small, _ = build(kind, quotes, budget=loss * 2.1)
     assert small[0].contracts == 2
     small, _ = build(kind, quotes, cash=capital * 3.1)
     assert small[0].contracts == 3
-    for lang, expected in [("en", "max loss"), ("zh", "单张最多亏")]:
+    for lang, expected in [("en", "max loss"), ("zh", "单张中点最大亏损")]:
         empty, notes = build(kind, quotes, budget=1, lang=lang)
         assert not empty and all(expected in note and kind.value in note for note in notes) and notes
 
@@ -135,3 +141,25 @@ def test_same_strikes_keep_only_standard(chains):
     both = q(chains, 95, .21, 2)
     wing = q(chains, 90, .05, .8)
     assert [c.variant for c in build(K.BULL_PUT_SPREAD, [both, wing])[0]] == [Variant.STANDARD]
+
+
+@pytest.mark.parametrize("limit", ["cash", "budget"])
+def test_bear_put_spread_sizes_to_natural_entry_and_rechecks_tampering(chains, limit):
+    from option_desk.general.structures import valid_directional_candidate
+
+    def put(k, delta, bid, ask):
+        mid = (bid + ask) / 2
+        return q(chains, 100, delta, mid).model_copy(update={
+            "strike": k, "bid": bid, "ask": ask, "contract_id": f"XYZ-P-{k}",
+        })
+
+    quotes = [put(140, .50, 10.20, 10.40), put(125, .25, 4.20, 4.40)]
+    rows, _ = build(K.BEAR_PUT_SPREAD, quotes, **{limit: 6000})
+    c = rows[0]
+    assert c.contracts == 9 and c.net_premium == -6
+    assert c.max_loss == 5400 and c.risk_required == c.capital_required == 5580
+    assert valid_directional_candidate(c, START)
+    for change in ({"risk_required": c.max_loss}, {"capital_required": c.max_loss}, {"risk_required": None}):
+        assert not valid_directional_candidate(c.model_copy(update=change), START)
+    assert build(K.BEAR_PUT_SPREAD, quotes, **{limit: 6200})[0][0].contracts == 10
+    assert not build(K.BEAR_PUT_SPREAD, quotes, **{limit: 619.99})[0]

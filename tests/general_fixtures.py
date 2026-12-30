@@ -35,3 +35,15 @@ def synthetic_chain(
                     open_interest=oi, volume=volume,
                 ))
     return result
+
+
+def complete_news(monkeypatch):
+    """Successful coverage fixture for route tests. Failure paths have their own tests."""
+    from option_desk.agents.structured import ModelCall
+    from option_desk.events.search import SearchHit
+    from option_desk.general import pipeline
+
+    monkeypatch.setattr(pipeline, "search_web", lambda q, *_a, **_kw: [
+        SearchHit(title="Scheduled release", url="https://example.test/calendar", snippet="Event", query=q)
+    ])
+    monkeypatch.setattr(pipeline, "classify_scout_hits", lambda *_: ([], [], ModelCall(method="cached")))

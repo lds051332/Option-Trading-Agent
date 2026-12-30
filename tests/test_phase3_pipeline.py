@@ -42,8 +42,8 @@ def test_phase3_offline_pipeline(monkeypatch, direction, kind):
     monkeypatch.setattr(screen, "load_both_sides", fetch)
     monkeypatch.setattr(pipeline, "make_llm", lambda *_: None)
     monkeypatch.setattr(pipeline, "fetch_market_regime", lambda *_: None)
-    monkeypatch.setattr(pipeline, "search_web", lambda *a, **k: [])
-    monkeypatch.setattr(pipeline, "classify_scout_hits", lambda *_: ([], [], None))
+    from tests.general_fixtures import complete_news
+    complete_news(monkeypatch)
     result = list(pipeline.iter_general_desk(["XYZ"], AS_OF, settings))[-1]
     run = DeskRun.model_validate(result.data["run"])
     d, = run.desk.decisions

@@ -120,7 +120,7 @@ def _sizing_error(candidate: StrategyCandidate, lang: str) -> str | None:
 
 
 def budget_risk(c: StrategyCandidate) -> Decimal:
-    return Decimal(str(c.risk_required if c.kind in TERM + HEDGES else c.max_loss))
+    return Decimal(str(c.risk_required)) if _positive(c.risk_required) else Decimal("Infinity")
 
 
 class _Allocation:
@@ -173,8 +173,8 @@ def _open_why(c: StrategyCandidate, snap: TickerSnapshot, reasons: list[str], la
     expiry = c.legs[0].quote.expiry
     variant = "保守档" if c.variant == Variant.CONSERVATIVE else "标准档"
     why = _L(lang, f"Open {c.contracts} × {c.variant.value} {c.kind.value} ({strikes}, expires {expiry}); "
-             f"maximum loss ${c.max_loss:,.2f}.",
-             f"选择 {c.contracts} 组{variant}{_KIND_ZH[c.kind]}（{strikes}，到期日 {expiry}），最大亏损 ${c.max_loss:,.2f}。")
+             f"maximum loss at midpoint ${c.max_loss:,.2f}.",
+             f"选择 {c.contracts} 组{variant}{_KIND_ZH[c.kind]}（{strikes}，到期日 {expiry}），中点最大亏损 ${c.max_loss:,.2f}。")
     if c.kind in TERM:
         far = c.legs[1].quote.expiry
         why += _L(lang, f" Long expiry {far}. Exercise reserve ${c.assignment_cash:,.2f}.",
@@ -182,9 +182,10 @@ def _open_why(c: StrategyCandidate, snap: TickerSnapshot, reasons: list[str], la
     if c.kind in HEDGES:
         why += _L(lang, f" Covers {c.shares_required} shares. Floor vs. cost ${c.hedge.floor_pnl:,.2f}.",
                   f" 保护 {c.shares_required} 股，相对成本最低盈亏 ${c.hedge.floor_pnl:,.2f}。")
-    if c.kind in TERM + HEDGES:
+    if c.risk_required is not None:
         why += _L(lang, f" Bid/ask risk budget used ${c.risk_required:,.2f}.",
                   f" 按买卖盘占用风险预算 ${c.risk_required:,.2f}。")
+    if c.kind in TERM + HEDGES:
         _, warnings, _ = candidate_gate(c.kind, snap.as_of, expiry, snap.calendar, lang)
         if c.kind in HEDGES:
             warnings = [*hedge_warnings(c, lang), *warnings]

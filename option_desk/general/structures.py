@@ -1,6 +1,6 @@
 """Deterministic, bounded construction and validation of same-expiry two-sided trades."""
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, ROUND_CEILING
 from itertools import product
 from math import isfinite
 
@@ -18,6 +18,34 @@ P, C = OptionRight.PUT, OptionRight.CALL
 BUY, SELL = LegSide.LONG, LegSide.SHORT
 IRON = ((BUY, P), (SELL, P), (SELL, C), (BUY, C))
 LONG_VOL = ((BUY, P), (BUY, C))
+
+
+def entry_loss(legs: list[OptionLeg]) -> Decimal | None:
+    """Unrounded USD risk for one validated same-expiry option group at the quoted sides."""
+    signed = [(1 if leg.side == BUY else -1, leg.quote) for leg in legs]
+    cash = -sum(sign * Decimal(str(q.ask if sign > 0 else q.bid)) for sign, q in signed)
+    slope = sum(sign for sign, q in signed if q.right == C)
+    # Between adjacent strikes the payoff is linear. Beyond the final knot
+    # only calls contribute to the slope. Reject unbounded loss and a
+    # nonpositive best outcome even when the midpoint trade looks viable.
+    values = [
+        cash + sum(sign * max(0, (price - Decimal(str(q.strike))) * (1 if q.right == C else -1))
+                   for sign, q in signed)
+        for price in [Decimal(0), *(Decimal(str(q.strike)) for _, q in signed)]
+    ]
+    if slope < 0 or (slope == 0 and max(values) <= 0) or min(values) >= 0:
+        return None
+    return -min(values) * 100
+
+
+def entry_charge(unit: Decimal, contracts: int, mid_loss: float) -> float:
+    """Round the total up once, retaining the midpoint floor for rounded books."""
+    return float(max(unit * contracts, Decimal(str(mid_loss))).quantize(Decimal(".01"), rounding=ROUND_CEILING))
+
+
+def _entry_matches(c: StrategyCandidate) -> bool:
+    unit = entry_loss(c.legs)
+    return unit is not None and c.risk_required == c.capital_required == entry_charge(unit, c.contracts, c.max_loss)
 
 
 def _in_band(q, spot, target):
@@ -90,7 +118,7 @@ def valid_candidate(c: StrategyCandidate, spot: float, as_of: date | None = None
     net = engine.net_premium(c.legs)
     profit, loss = engine.payoff_extremes(c.legs, net, contracts=c.contracts)
     return (loss is not None and isfinite(loss) and loss > 0
-            and c.max_loss == loss == c.capital_required and c.max_profit == profit
+            and c.max_loss == loss and _entry_matches(c) and c.max_profit == profit
             and c.net_premium == round(net, 4)
             and c.breakevens == [round(x, 4) for x in engine.breakevens(c.legs, net)])
 
@@ -129,7 +157,7 @@ def valid_directional_candidate(c: StrategyCandidate, as_of: date) -> bool:
     net = engine.net_premium(c.legs)
     profit, loss = engine.payoff_extremes(c.legs, net, contracts=c.contracts)
     roots = [round(x, 4) for x in engine.breakevens(c.legs, net)]
-    return (c.net_premium == round(net, 4) and c.max_loss == loss == c.capital_required
+    return (c.net_premium == round(net, 4) and c.max_loss == loss and _entry_matches(c)
             and c.max_profit == profit and (profit is None or profit > 0)
             and len(roots) == 1 and roots == c.breakevens)
 
