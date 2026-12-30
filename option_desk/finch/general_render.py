@@ -1,11 +1,11 @@
 """Text report for the exact final combinations approved by the shared desk."""
 from decimal import Decimal
-from math import isfinite
 
 from option_desk.finch.render import _quote_attribution
 from option_desk.general.desk import _Allocation, _KIND_ZH, _open_error, budget_risk
 from option_desk.general.term_spreads import TERM
 from option_desk.payoff import expiration_payoff
+from option_desk.strategy.term import term_curves
 from option_desk.schemas import DeskAction, DeskRun, LegSide
 
 
@@ -21,24 +21,18 @@ def _verified_chart(d, c, snap) -> bool:
     curves = d.term_curves
     if c.kind not in TERM:
         return curves is None and d.payoff is not None and d.payoff == expiration_payoff(c, snap.spot)
-    near, far = (leg.quote for leg in c.legs)
-    if (d.payoff is not None or curves is None or curves.candidate_id != c.candidate_id
-            or curves.kind != c.kind or curves.spot != snap.spot or curves.contracts != c.contracts
-            or curves.today.date != snap.as_of or curves.front.date != near.expiry or curves.far_expiry != far.expiry):
+    if d.payoff is not None or curves is None or curves.candidate_id != c.candidate_id:
         return False
-    grid = [p.spot for p in curves.today.points]
-    if (not 2 <= len(grid) <= 1000 or grid != sorted(set(grid)) or grid[0] < 0
-            or grid != [p.spot for p in curves.front.points]
-            or not {snap.spot, near.strike, far.strike}.issubset(grid)):
+    # Rebuild with the actual scenario assumptions. A plausible price grid and
+    # zero crossings alone do not prove the supplied P/L or the list of roots.
+    try:
+        expected = term_curves(c.legs, as_of=snap.as_of, spot=snap.spot, contracts=c.contracts,
+                               x_min=.60 * snap.spot, x_max=1.40 * snap.spot,
+                               r=curves.risk_free_rate, q=curves.dividend_yield)
+    except (ValueError, ArithmeticError):
         return False
-    for curve in (curves.today, curves.front):
-        if any(not isfinite(p.spot) or not isfinite(p.pnl) for p in curve.points):
-            return False
-        zeros = {p.spot for p in curve.points if p.pnl == 0}
-        if (curve.breakevens != sorted(set(curve.breakevens)) or not zeros.issuperset(curve.breakevens)
-                or any(a.pnl * b.pnl < 0 for a, b in zip(curve.points, curve.points[1:]))):
-            return False
-    return True
+    expected.candidate_id = c.candidate_id
+    return curves == expected
 
 
 def render_general_run(run: DeskRun) -> str:

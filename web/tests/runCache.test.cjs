@@ -199,15 +199,24 @@ test('Time spread cache checks both expiries, common grid, risk and exercise res
   const c = { candidate_id: id, ticker:'NVDA', kind:'CALENDAR', variant:'standard', contracts:1, multiplier:100,
     net_premium:-2, capital_required:10210, assignment_cash:10000, risk_required:210, max_loss:200, max_profit:null,
     term_iv_ratio:1.1, breakevens:[], legs:[leg('short','near','2027-01-05',35,3),leg('long','far','2027-03-01',90,5)] };
-  const curve = date => ({ date, points:[{spot:85,pnl:-100},{spot:95,pnl:0},{spot:100,pnl:50},{spot:105,pnl:0},{spot:115,pnl:-90}], breakevens:[95,105] });
+  // Independently calculated Black-Scholes values, both series on their shared root grid.
+  const xs = [60,86.64992480430551,88.8385891070983,100,116.01050665307949,121.41073762442576,140];
+  const curve = (date, values, start, end) => ({ date, points:xs.map((spot,i)=>({spot,pnl:values[i]})),
+    breakevens:[xs[start],xs[end]] });
   const term = {kind:c.kind,candidate_id:id,contracts:1,spot:100,far_expiry:'2027-03-01',
-    today:curve('2026-12-01'),front:curve('2027-01-05')};
+    risk_free_rate:.04,dividend_yield:0,
+    today:curve('2026-12-01',[-197.15,0,30.01,124.99,46.08,0,-103.18],1,5),
+    front:curve('2027-01-05',[-199.82,-51.27,0,447.48,0,-60.46,-131.12],2,4)};
   steps[0].snapshot.candidates.push(c);
   Object.assign(steps[1].desk.decisions[0], {action:'OPEN',candidate_id:id,contract_id:'near',term_curves:term});
   const data = {...oldGeneral, steps, direction:'neutral', requestedKind:'CALENDAR', targetPrice:undefined};
   seed(generalKey, data);
   assert.ok(cache.loadGeneralCachedRun('en'));
   for (const mutate of [
+    (r,c,t) => t.front.points[0].pnl = -12345, (r,c,t) => t.today.points[3].pnl += .01,
+    (r,c,t) => t.dividend_yield = .015, (r,c,t) => delete t.risk_free_rate,
+    (r,c,t) => t.today.points[2].pnl = 0, (r,c,t) => t.front.breakevens.pop(),
+    (r,c,t) => t.front.breakevens = [],
     (r, c, t) => t.front.date = t.far_expiry, (r,c,t) => t.today.points[0].spot = 50,
     (r,c,t) => t.front.breakevens = [101], (r,c,t) => t.contracts = 2,
     (r,c) => c.legs[0].quote.ask = .01, (r,c) => c.legs[1].quote.iv = 0,

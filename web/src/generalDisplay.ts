@@ -1,3 +1,4 @@
+import { verifyTermValues } from "./termValues";
 import type { MsgKey } from "./i18n";
 import type { ExpirationPayoff, GeneralKind, StrategyCandidate, TickerDecision, TickerSnapshot } from "./types";
 
@@ -80,7 +81,7 @@ function validTerm(c: StrategyCandidate, d: TickerDecision, snap: TickerSnapshot
       (!i || (p.spot > series.points[i-1].spot && p.pnl * series.points[i-1].pnl >= 0))) &&
     [snap.spot, near.strike, far.strike].every(x => series.points.some(p => p.spot === x)) &&
     Array.isArray(series.breakevens) && series.breakevens.every((root, i, roots) =>
-      (!i || root > roots[i-1]) && series.points.some(p => p.spot === root && p.pnl === 0)));
+      (!i || root > roots[i-1]) && series.points.some(p => p.spot === root && p.pnl === 0))) && verifyTermValues(c, curves);
 }
 
 function validHedge(c: StrategyCandidate, snap: TickerSnapshot, p: ExpirationPayoff): boolean {

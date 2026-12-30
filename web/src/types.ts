@@ -269,7 +269,7 @@ export type ExpirationPayoff = {
 };
 
 export type ScenarioCurve = { date: string; points: { spot: number; pnl: number }[]; breakevens: number[] };
-export type TermCurves = { candidate_id: string; kind: string; spot: number; contracts: number;
+export type TermCurves = { risk_free_rate: number; dividend_yield: number; candidate_id: string; kind: string; spot: number; contracts: number;
   far_expiry: string; today: ScenarioCurve; front: ScenarioCurve };
 
 export type TickerDecision = {

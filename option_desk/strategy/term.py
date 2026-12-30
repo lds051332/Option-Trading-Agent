@@ -79,5 +79,6 @@ def term_curves(
         return ScenarioCurve(date=day, breakevens=roots, points=points)
 
     kind = StrategyKind.CALENDAR if near.strike == far.strike else StrategyKind.DIAGONAL
-    return TermCurves(contracts=contracts, kind=kind, spot=spot, far_expiry=far.expiry, today=curve(as_of, today_roots),
+    return TermCurves(contracts=contracts, kind=kind, spot=spot, far_expiry=far.expiry,
+                      risk_free_rate=r, dividend_yield=q, today=curve(as_of, today_roots),
                       front=curve(near.expiry, front_roots))

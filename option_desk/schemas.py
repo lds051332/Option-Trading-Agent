@@ -421,6 +421,8 @@ class ScenarioCurve(BaseModel):
 
 
 class TermCurves(BaseModel):
+    risk_free_rate: float = Field(allow_inf_nan=False)
+    dividend_yield: float = Field(allow_inf_nan=False)
     # This is a model scenario. Never use the plot extrema as loss limits.
     candidate_id: str | None = None
     contracts: int

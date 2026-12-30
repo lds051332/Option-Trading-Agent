@@ -104,7 +104,9 @@ def test_report_rejects_stale_or_conflicting_charts(direction, kind):
     else:
         changes += [lambda d: setattr(d.term_curves.front, "date", AS_OF),
                     lambda d: setattr(d.term_curves, "spot", 101),
-                    lambda d: d.term_curves.today.breakevens.append(12345)]
+                    lambda d: d.term_curves.today.breakevens.append(12345),
+                    lambda d: setattr(d.term_curves.front.points[0], "pnl", -12345),
+                    lambda d: d.term_curves.front.breakevens.clear()]
     for change in changes:
         broken = run.model_copy(deep=True)
         change(broken.desk.decisions[0])
