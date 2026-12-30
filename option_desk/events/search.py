@@ -41,10 +41,40 @@ def _tavily_search(query: str, api_key: str, limit: int) -> list[SearchHit]:
     return hits
 
 
+def _enable_yahoo_mobile_results(client) -> None:
+    """DDGS 9.x only matches desktop results. Extend this client's Yahoo parser."""
+    # DDGS caches its engines per client. Do not patch classes shared with
+    # Wheel or other workers. On a different DDGS API retain normal routing.
+    try:
+        engines = client._get_engines("text", "yahoo")
+        if len(engines) != 1 or engines[0].name != "yahoo":
+            return
+        engine = engines[0]
+        if "relsrch" not in engine.items_xpath or "s-algo" in engine.items_xpath:
+            return
+        fields = engine.elements_xpath
+        link = ".//div[contains(@class,'compTitle')]/h3/a[@href][1]"
+        mobile = ("//section[@id='algo-bd']//section[contains(concat(' ',normalize-space(@class),' '),"
+                  "' s-algo ')][" + link + "]")
+        # Both layouts place titles inside h3. In the mobile layout the
+        # publisher and path are nested inside the title, before its text.
+        updated = {
+            **fields,
+            "title": f"({fields['title']})[not(ancestor::span[contains(@class,'p-abs')])]",
+            "href": fields["href"] + " | " + link + "/@href",
+        }
+        engine.items_xpath = engine.items_xpath + " | " + mobile
+        engine.elements_xpath = updated
+    except (AttributeError, KeyError, TypeError):
+        return
+
+
 def _ddgs_search(query: str, limit: int, *, general: bool = False) -> list[SearchHit]:
     from ddgs import DDGS
 
     with DDGS() as ddgs:
+        if general:
+            _enable_yahoo_mobile_results(ddgs)
         # The default text router tries encyclopedias before web sources. For
         # time-sensitive queries try web and news first, keeping the other
         # engines as a fallback. Every attempt uses the same topic and window.
@@ -58,7 +88,7 @@ def _ddgs_search(query: str, limit: int, *, general: bool = False) -> list[Searc
                     url = item.get("href") or item.get("url") or ""
                     if general:
                         link = urlsplit(url)
-                        if link.scheme not in ("http", "https") or not link.hostname:
+                        if link.scheme not in ("http", "https") or not link.hostname or not (item.get("title") or "").strip():
                             continue
                     hits.append(SearchHit(title=item.get("title") or "", url=url,
                                           snippet=(item.get("body") or item.get("snippet") or "")[:500],

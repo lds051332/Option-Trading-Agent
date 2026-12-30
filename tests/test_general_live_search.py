@@ -45,3 +45,42 @@ def test_general_queries_keep_scope_and_fall_back(monkeypatch, tmp_path, success
     search.search_web("same query", None, limit=4)
     assert calls[-1] == 2
     assert len(calls) == (7 if success_at is None else success_at + 2)
+
+
+def test_yahoo_general_search_reads_mobile_and_desktop_results_without_global_changes(monkeypatch):
+    from ddgs.ddgs import DDGS
+    from ddgs.engines.yahoo import Yahoo
+
+    # Two forms of the same organic result. An unrelated heading, ad and
+    # linkless module on the same page must never count as coverage.
+    mobile = """
+        <section id="algo-bd"><section class="reg searchCenterMiddle">
+        <section class="dd fst algo s-algo algo-sr Sr">
+          <div class="grp grp-talgo">
+            <div class="compTitle"><h3><a class="s-title" href="https://rd.search.yahoo.com/RU=https%3A%2F%2Fexample.org%2Fnews/RK=2">
+              <span class="p-abs">Publisher</span>Fresh <b>report</b></a></h3></div>
+            <div class="compText"><p>Actual details</p></div>
+          </div>
+        </section>
+        <section class="ads"><h3><a href="https://example.com/ad">Sponsored</a></h3></section>
+        <section class="s-algo"><h3>No link</h3></section></section></section>"""
+    desktop = """
+        <div class="algo relsrch"><div class="compTitle">
+        <a href="https://example.org/news"><h3>Fresh report</h3></a></div>
+        <div class="compText">Actual details</div></div>"""
+    responses = iter([mobile, desktop, "<html><h3>no results</h3></html>"])
+    def lookup(self, query, *, max_results, backend):
+        if backend != "brave,yahoo":
+            return []
+        yahoo, = self._get_engines("text", "yahoo")
+        return [dict(title=r.title, href=r.href, body=r.body)
+                for r in yahoo.post_extract_results(yahoo.extract_results(next(responses)))]
+
+    monkeypatch.setattr(DDGS, "text", lookup)
+    monkeypatch.setattr(DDGS, "news", lambda *a, **k: [])
+    original = Yahoo.items_xpath, dict(Yahoo.elements_xpath)
+    for _ in range(2):
+        hits = search._ddgs_search("NVDA", 4, general=True)
+        assert hits == [search.SearchHit("Fresh report", "https://example.org/news", "Actual details", "NVDA")]
+    assert search._ddgs_search("NVDA", 4, general=True) == []
+    assert (Yahoo.items_xpath, Yahoo.elements_xpath) == original
