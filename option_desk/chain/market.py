@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 from typing import TypeVar
 
@@ -166,13 +167,12 @@ def build_market_regime(
 
 
 def fetch_market_regime(lang: str = "en") -> MarketRegime | None:
-    return build_market_regime(
-        fetch_closes("^VIX", "3mo"),
-        fetch_closes("SPY", "8mo"),
-        fetch_closes("QQQ", "8mo"),
-        fetch_closes("^VIX3M", "3mo"),
-        lang=lang,
-    )
+    # These four independent series have separate Yahoo instruments. Wait for all
+    # of them and keep their original argument order even on a partial outage.
+    series = (("^VIX", "3mo"), ("SPY", "8mo"), ("QQQ", "8mo"), ("^VIX3M", "3mo"))
+    with ThreadPoolExecutor(max_workers=len(series), thread_name_prefix="market-regime") as pool:
+        jobs = [pool.submit(fetch_closes, ticker, period) for ticker, period in series]
+        return build_market_regime(*(job.result() for job in jobs), lang=lang)
 
 
 def market_reduce(regime: MarketRegime | None) -> bool:
