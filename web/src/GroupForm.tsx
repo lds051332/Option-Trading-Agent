@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Link } from "./router";
 import { previewDate } from "./preview";
 import { createPortal } from "react-dom";
 import { generalKind, usd } from "./generalDisplay";
 import { useI18n } from "./locale";
-import type { GeneralKind, StrategyCandidate } from "./types";
+import type { GeneralKind, StrategyCandidate, TickerDecision, TickerSnapshot } from "./types";
 import { closeGroup, saveGroup, StorageError, type Fill, type GroupDraft, type GroupPosition, type PositionEvaluation } from "./positions";
 import { isHedge, isTerm, shapes, validateGroup } from "./positions/groups";
 
@@ -18,6 +19,56 @@ export function candidateDraft(c: StrategyCandidate): GroupDraft {
   return {ticker:c.ticker, strategy:c.kind as GeneralKind, contracts:c.contracts, openedAt:today(),
     ...(c.hedge ? {shares:c.shares_required,costBasis:c.hedge.cost_basis} : {}),
     legs:c.legs.map(({side,right,quote:q}) => ({side,right,expiry:q.expiry,strike:q.strike,entryPremium:q.mid}))};
+}
+
+// A Wheel spread is the same two-leg position as a General bull put spread.
+// Take the individual mids from the verified bucket, not the combination credit.
+export function wheelSpreadDraft(d: TickerDecision, snapshot?: TickerSnapshot): GroupDraft | null {
+  if (d.action !== "OPEN" || d.structure !== "BULL_PUT_SPREAD" || !d.delta_bucket ||
+      !snapshot || snapshot.ticker !== d.ticker || snapshot.mode !== "put") return null;
+  const spread = snapshot.buckets[d.delta_bucket]?.spread;
+  if (!spread || spread.short.contract_id !== d.contract_id || spread.contracts !== d.payoff?.contracts) return null;
+  const draft: GroupDraft = {
+    ticker: d.ticker, strategy: "BULL_PUT_SPREAD", contracts: spread.contracts, openedAt: today(),
+    legs: [spread.short, spread.long].map((q,i) => ({
+      side: i ? "long" : "short", right: "P", expiry: q.expiry, strike: q.strike, entryPremium: q.mid,
+    })),
+  };
+  try { validateGroup(draft); } catch { return null; }
+  return draft;
+}
+
+export function GroupRecordButton({ initial }: { initial: GroupDraft }) {
+  const { t } = useI18n();
+  const [record, setRecord] = useState(false);
+  const [saved, setSaved] = useState(false);
+  if (saved)
+    return (
+      <p role="status" className="mt-4 text-sm">
+        {t("positions.saved")} ·{" "}
+        <Link to="/positions" className="text-[var(--brass)]">
+          {t("positions.viewPositions")} →
+        </Link>
+      </p>
+    );
+  return (
+    <div className="group-actions">
+      <button type="button" onClick={() => setRecord(true)}>
+        {t("desk.addToPositions")}
+      </button>
+      {record && (
+        <GroupForm
+          initial={initial}
+          suggested
+          cancel={() => setRecord(false)}
+          saved={() => {
+            setRecord(false);
+            setSaved(true);
+          }}
+        />
+      )}
+    </div>
+  );
 }
 
 function Sheet({title, submit, cancel, children, action, error, confirm}: {

@@ -10,7 +10,7 @@ from fastapi.responses import StreamingResponse
 from option_desk.agents.desk import run_desk_llm
 from option_desk.chain.screener import build_buckets, build_call_buckets
 from option_desk.config import Settings, apply_run_overrides
-from option_desk.schemas import CalendarGate, DeskRun, OptionRight, TickerSnapshot
+from option_desk.schemas import CalendarGate, DeskRun, OptionRight, ScoutedEvent, TickerSnapshot
 from option_desk.stream import stream_event
 from option_desk.positions.evaluate import PositionInput, RuleSettings, evaluate_positions
 from option_desk.positions.group_quotes import evaluate_groups
@@ -22,6 +22,18 @@ from option_desk.web.app import EvaluateBody, RunBody, _evaluation_payload, _val
 from scripts.phase3_preview import create_preview, offline
 from tests.general_fixtures import synthetic_chain
 from tests.phase2_general_vectors import AS_OF, RECEIVED_AT
+
+
+def preview_book(ticker, day, dte):
+    chain = synthetic_chain(ticker=ticker, as_of=day, dtes=(dte,))
+    book = chain[day + timedelta(days=dte)]
+    if ticker == "SPREAD":
+        # Paired offline examples use identical mids. WIDE retains the wider fixture book.
+        for quote in book:
+            if quote.bid > 0 and quote.mid > .005:
+                quote.bid, quote.ask = quote.mid - .005, quote.mid + .005
+                quote.spread_pct = .01 / quote.mid
+    return book
 
 
 def wheel_preview(body):
@@ -37,7 +49,7 @@ def wheel_preview(body):
         cash=cash, shares=shares if call else None, cost_basis=basis if call else None,
     )
     expiry = AS_OF + timedelta(days=7)
-    book = synthetic_chain(ticker=ticker, as_of=AS_OF, dtes=(7,))[expiry]
+    book = preview_book(ticker, AS_OF, 7)
     right = OptionRight.CALL if call else OptionRight.PUT
     quotes = [q for q in book
               if q.right == right and q.bid > 0 and (q.strike > 100 if call else q.strike < 100)]
@@ -47,10 +59,14 @@ def wheel_preview(body):
         ticker=ticker, mode=mode, as_of=AS_OF, fetched_at=RECEIVED_AT, spot=100, calendar=gate,
         buckets=buckets, shares=shares if call else None, cost_basis=basis if call else None,
     )
-    result = run_desk_llm([snapshot], [], cash, settings, llm=None)
+    # Local fixture for the two-leg Wheel handoff. No synthetic news in the live app.
+    news = []
+    if ticker in ("SPREAD", "WIDE") and not call:
+        news.append(ScoutedEvent(title="Offline spread-only example", mechanism="gap", action="spread_only"))
+    result = run_desk_llm([snapshot], news, cash, settings, llm=None)
     run = DeskRun(
         mode=mode, as_of=AS_OF, fetched_at=RECEIVED_AT, cash=cash, snapshots=[snapshot],
-        shares=snapshot.shares, cost_basis=snapshot.cost_basis, events=[], desk=result,
+        shares=snapshot.shares, cost_basis=snapshot.cost_basis, events=news, desk=result,
         language=lang, llm_label="offline",
     )
     events = (
@@ -97,7 +113,7 @@ def register(app):
 
         def book(ticker, expiry, spot, day, settings):
             dte = (expiry - day).days
-            return synthetic_chain(ticker=ticker, as_of=day, dtes=(dte,))[expiry] if 0 < dte <= 1100 else []
+            return preview_book(ticker, day, dte) if 0 < dte <= 1100 else []
 
         def single(ticker, expiry, spot, day, settings, right):
             return [q for q in book(ticker, expiry, spot, day, settings) if q.right == right]

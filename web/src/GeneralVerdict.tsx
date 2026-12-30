@@ -1,7 +1,5 @@
-import { useState } from "react";
 import { Icon } from "./Workspace";
-import { GroupForm, candidateDraft } from "./GroupForm";
-import { Link } from "./router";
+import { GroupRecordButton, candidateDraft } from "./GroupForm";
 import { LegTable } from "./CandidateTable";
 import { generalKind, netPerShare, probability, selectedCandidate, usd } from "./generalDisplay";
 import { useI18n } from "./locale";
@@ -113,39 +111,6 @@ function Metrics({ c }: { c: StrategyCandidate }) {
   );
 }
 
-function RecordButton({ candidate }: { candidate: StrategyCandidate }) {
-  const { t } = useI18n();
-  const [record, setRecord] = useState(false);
-  const [saved, setSaved] = useState(false);
-  if (saved)
-    return (
-      <p role="status" className="mt-4 text-sm">
-        {t("positions.saved")} ·{" "}
-        <Link to="/positions" className="text-[var(--brass)]">
-          {t("positions.viewPositions")} →
-        </Link>
-      </p>
-    );
-  return (
-    <div className="group-actions">
-      <button type="button" onClick={() => setRecord(true)}>
-        {t("desk.addToPositions")}
-      </button>
-      {record && (
-        <GroupForm
-          initial={candidateDraft(candidate)}
-          suggested
-          cancel={() => setRecord(false)}
-          saved={() => {
-            setRecord(false);
-            setSaved(true);
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
 export function GeneralVerdict({
   desk,
   snapshots,
@@ -212,7 +177,7 @@ export function GeneralVerdict({
                     strikes={c.legs.map((l) => l.quote.strike)}
                   />
                 )}
-                <RecordButton key={c.candidate_id} candidate={c} />
+                <GroupRecordButton key={c.candidate_id} initial={candidateDraft(c)} />
               </>
             ) : (
               d.action === "OPEN" && (

@@ -37,7 +37,8 @@ import type {
   TickerSnapshot,
 } from "./types";
 import { QualityPanel, RegimeBlock } from "./QualityPanel";
-import { addPosition, draftFromOpenDecision, type PositionDraft } from "./positions";
+import { GroupRecordButton, wheelSpreadDraft } from "./GroupForm";
+import { addPosition, draftFromOpenDecision, type GroupDraft, type PositionDraft } from "./positions";
 
 type Props = {
   defaults: Defaults;
@@ -560,6 +561,7 @@ export function Desk({ defaults, mode }: Props) {
             )}
             {!running && !error && verdict && (
               <VerdictCard
+                allowGroups={defaults.general === true}
                 desk={verdict}
                 snapshot={snapshot}
                 warnings={finalStep?.warnings ?? []}
@@ -1039,6 +1041,7 @@ function structureLabel(structure: string | null, t: (key: MsgKey) => string): s
 }
 
 function VerdictCard({
+  allowGroups,
   desk,
   snapshot,
   warnings,
@@ -1047,6 +1050,7 @@ function VerdictCard({
   costBasis,
   onAddPosition,
 }: {
+  allowGroups: boolean;
   desk: DeskOutput;
   snapshot?: TickerSnapshot;
   warnings: string[];
@@ -1102,6 +1106,7 @@ function VerdictCard({
           <DecisionBlock
             key={decision.ticker}
             decision={decision}
+            spreadDraft={allowGroups ? wheelSpreadDraft(decision, snapshot) : null}
             shares={shares}
             costBasis={costBasis}
             onAddPosition={onAddPosition}
@@ -1119,11 +1124,13 @@ function VerdictCard({
 }
 
 function DecisionBlock({
+  spreadDraft,
   decision,
   shares,
   costBasis,
   onAddPosition,
 }: {
+  spreadDraft: GroupDraft | null;
   decision: TickerDecision;
   shares: number;
   costBasis: number;
@@ -1157,7 +1164,9 @@ function DecisionBlock({
       {decision.action === "OPEN" && decision.payoff ? (
         <PayoffChart ticker={decision.ticker} payoff={decision.payoff} />
       ) : null}
-      {decision.action === "OPEN" && decision.structure === "BULL_PUT_SPREAD" ? (
+      {spreadDraft ? (
+        <GroupRecordButton initial={spreadDraft} />
+      ) : decision.action === "OPEN" && decision.structure === "BULL_PUT_SPREAD" ? (
         <p className="mt-3 text-xs text-[var(--mute)]">{t("desk.structureUnsupported")}</p>
       ) : null}
       {draft ? (

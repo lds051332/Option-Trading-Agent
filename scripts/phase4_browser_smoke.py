@@ -253,6 +253,55 @@ def check_filters(browser):
     print("PASS 15 strategy filters, both diagonals, mobile dark mode, prefill and cancel")
 
 
+def check_wheel_spread(browser, ticker="SPREAD"):
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, service_workers="block")
+    ctx.route("**/*", lambda r: r.continue_() if r.request.url.startswith(BASE + "/") else r.abort())
+    page = ctx.new_page()
+    page.set_default_timeout(4500)
+    page.goto(BASE + "/put?lang=zh")
+    page.locator("#ticker").fill(ticker)
+    page.locator("form [type=submit]").first.click()
+    expect(page.locator(".stamp-open")).to_be_visible()
+    page.reload()
+    expect(page.locator(".stamp-open")).to_be_visible()
+    page.get_by_role("button", name="加入我的持仓").click()
+    sheet = page.locator(".group-dialog")
+    expect(sheet.locator("[name=count]")).to_have_value("21")
+    expect(sheet.locator("[name=strike0]")).to_have_value("92.5")
+    assert float(sheet.locator("[name=strike1]").input_value()) == 90
+    fills = [float(sheet.locator(f"[name=price{i}]").input_value()) for i in range(2)]
+    assert all(p > 0 for p in fills) and round(fills[0]-fills[1],4) == .1306
+    sheet.locator("button[type=submit]").click()
+    expect(sheet).to_be_visible()
+    assert not page.evaluate("localStorage.getItem('option-desk:positions:v2')")
+    sheet.locator("[type=checkbox]").check()
+    sheet.locator("button[type=submit]").click()
+    expect(sheet).to_have_count(0)
+    record, = page.evaluate("JSON.parse(localStorage.getItem('option-desk:positions:v2')).positions")
+    assert record["strategy"] == "BULL_PUT_SPREAD" and record["contracts"] == 21
+    assert [leg["side"] for leg in record["legs"]] == ["short", "long"]
+    assert [leg["entryPremium"] for leg in record["legs"]] == fills
+    page.locator('nav a[href="/positions"]').click()
+    with page.expect_response("**/api/positions/evaluate") as response:
+        page.get_by_role("button", name="重新计算").click()
+    mark, = response.value.json()["evaluations"]
+    assert mark["entryCash"] == 274.26 and record["ticker"] == ticker
+    if ticker == "WIDE":
+        assert mark["markPnl"] is mark["estimatedClosePnl"] is None and "QUOTE_UNAVAILABLE" in mark["warnings"]
+    else:
+        assert mark["markPnl"] == 0 and mark["estimatedClosePnl"] == -21, mark
+
+    def disabled(route):
+        route.fulfill(json={**route.fetch().json(), "general": False})
+
+    page.route(BASE + "/api/me", disabled)
+    page.goto(BASE + "/put?lang=zh")
+    expect(page.locator(".stamp-open")).to_be_visible()
+    expect(page.get_by_role("button", name="加入我的持仓")).to_have_count(0)
+    ctx.close()
+    print(f"PASS Wheel {ticker} reload, both fills, confirmation, grouped save, repricing and flag off")
+
+
 def check_wheel(browser):
     ctx = browser.new_context(viewport={"width": 390, "height": 844}, service_workers="block")
     ctx.route("**/*", lambda r: r.continue_() if r.request.url.startswith(BASE + "/") else r.abort())
@@ -293,5 +342,7 @@ if __name__ == "__main__":
             check(browser,language,w)
         check_filters(browser)
         check_wheel(browser)
+        check_wheel_spread(browser)
+        check_wheel_spread(browser, "WIDE")
         check_migration(browser)
         browser.close()
