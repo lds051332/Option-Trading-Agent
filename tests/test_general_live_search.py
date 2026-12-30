@@ -122,12 +122,13 @@ def test_mobile_nested_cards_never_merge_sibling_titles_links_or_descriptions():
 def test_confirmed_empty_page_only_retries_once_with_identical_topic_and_dates(monkeypatch, page, retry):
     from ddgs.ddgs import DDGS
 
-    seen = []
+    seen, clients = [], []
     query = "SNDK Azure OR AI capex from 2026-12-30 through 2027-02-05"
     def lookup(self, q, *, max_results, backend):
         if backend != "yahoo":
             return []
         seen.append(q)
+        clients.append(self)
         yahoo, = self._get_engines("text", "yahoo")
         if len(seen) == 1:
             if page:
@@ -141,6 +142,7 @@ def test_confirmed_empty_page_only_retries_once_with_identical_topic_and_dates(m
     if retry:
         assert seen == [query, "SNDK Azure OR AI capex from Dec 30 2026 through Feb 5 2027"]
         assert len(hits) == 1 and hits[0].query == query
+        assert clients[0] is not clients[1]
     else:
         assert not hits and seen == [query]
 
@@ -158,3 +160,28 @@ def test_bad_item_cannot_discard_valid_source_or_poison_general_cache(monkeypatc
     for _ in range(2):
         assert search.search_general_web("Q", "test-key") == [search.SearchHit("ok", "https://example.org/1", "", "Q")]
     assert calls == ["Q"]
+
+def test_brave_only_accepts_the_results_own_title_link(monkeypatch):
+    from ddgs.ddgs import DDGS
+    from ddgs.engines.brave import Brave
+
+    original = dict(Brave.elements_xpath)
+    page = """
+        <div data-type="web">
+          <a href="https://example.net/info">Info</a>
+          <a href="https://example.org/report"><section><div class="title">Earnings</div></section></a>
+          <a href="https://example.net/secondary"><div class="subtitle">Other</div></a>
+        </div>
+        <div data-type="web"><a href="https://example.org/page">Related</a><div class="title">Orphan</div></div>
+    """
+    def lookup(self, q, *, max_results, backend):
+        if backend != "brave":
+            return []
+        engine, = self._get_engines("text", "brave")
+        return [dict(title=r.title, href=r.href) for r in engine.extract_results(page)]
+
+    monkeypatch.setattr(DDGS, "text", lookup)
+    monkeypatch.setattr(DDGS, "news", lambda *_a, **_k: [])
+    hits = search._ddgs_search("event", 4, general=True)
+    assert hits == [search.SearchHit("Earnings", "https://example.org/report", "", "event")]
+    assert Brave.elements_xpath == original

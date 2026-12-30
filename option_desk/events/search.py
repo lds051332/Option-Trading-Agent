@@ -119,6 +119,27 @@ def _enable_yahoo_mobile_results(client, empty_page: Event | None = None) -> Non
         return
 
 
+def _enable_brave_title_links(client) -> None:
+    """Keep the title and URL on the same link, even with a nested title."""
+    try:
+        engines = client._get_engines("text", "brave")
+        if len(engines) != 1 or engines[0].name != "brave":
+            return
+        engine = engines[0]
+        fields = engine.elements_xpath
+        if not fields["href"].startswith(".//a[div["):
+            return
+        title = ".//div[contains(concat(' ',normalize-space(@class),' '),' title ')]"
+        link = f"(.//a[@href][{title}])[1]"
+        engine.elements_xpath = {
+            **fields,
+            "href": link + "/@href",
+            "title": f"({link}/{title})[1]//text()",
+        }
+    except (AttributeError, KeyError, TypeError):
+        return
+
+
 def _ddgs_search(query: str, limit: int, *, general: bool = False) -> list[SearchHit]:
     from ddgs import DDGS
 
@@ -137,12 +158,23 @@ def _ddgs_search(query: str, limit: int, *, general: bool = False) -> list[Searc
             ("text", "duckduckgo,google,startpage,mojeek,wikipedia,grokipedia", query),
         ) if general else (("text", None, query),)
         for index, (method, backend, phrase) in enumerate(routes):
-            if index and backend == "yahoo" and (not empty_page.is_set() or phrase == query):
+            retry = index > 0 and backend == "yahoo"
+            if retry and (not empty_page.is_set() or phrase == query):
                 continue
             hits = []
             try:
                 kwargs = {"backend": backend} if backend else {}
-                for item in getattr(ddgs, method)(phrase, max_results=limit, **kwargs):
+                if retry:
+                    # An explicit transient error can persist on the original
+                    # connection. Keep the single retry isolated and bounded.
+                    with DDGS() as fresh:
+                        _enable_yahoo_mobile_results(fresh)
+                        items = fresh.text(phrase, max_results=limit, **kwargs)
+                else:
+                    if backend == "brave":
+                        _enable_brave_title_links(ddgs)
+                    items = getattr(ddgs, method)(phrase, max_results=limit, **kwargs)
+                for item in items:
                     if not isinstance(item, dict):
                         continue
                     url = item.get("href") or item.get("url") or ""
