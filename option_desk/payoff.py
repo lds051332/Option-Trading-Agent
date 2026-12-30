@@ -94,7 +94,7 @@ def expiration_payoff(candidate: StrategyCandidate, spot: float) -> ExpirationPa
     if breakeven is None:
         return None
     real_roots = breakevens(legs, net, stock)
-    roots = real_roots or [breakeven]  # Keep Wheel's nominal chart anchor when underwater.
+    roots = real_roots or [max(0.0, breakeven)]  # A nominal anchor cannot be a negative stock price.
     shorts = [leg for leg in legs if leg.side is LegSide.SHORT]
     longs = [leg for leg in legs if leg.side is LegSide.LONG]
     anchor_leg = (shorts or legs)[0]
@@ -131,7 +131,7 @@ def expiration_payoff(candidate: StrategyCandidate, spot: float) -> ExpirationPa
         credit_per_share=round(net, 4),
         contracts=candidate.contracts,
         max_profit=None if right > 0 else max(values),
-        max_loss=round(-min(values), 2),
+        max_loss=round(max(0.0, -min(values)), 2),
         loss_limited=left <= 0 and right >= 0,
         assignment_cash=candidate.assignment_cash,
         cost_basis=basis,

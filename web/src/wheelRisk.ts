@@ -127,7 +127,7 @@ export function validWheelOpen(
       p.cost_basis !== input.costBasis ||
       !Number.isFinite(input.costBasis) ||
       input.costBasis < 0 ||
-      d.assignment_ok !== strike + premium >= input.costBasis
+      d.assignment_ok !== (strike + premium >= input.costBasis)
     )
       return false;
   } else {
@@ -160,7 +160,7 @@ export function validWheelOpen(
     p.x_max < s.spot
   )
     return false;
-  const anchors = [strike, p.breakeven, ...(spread ? [lower] : []), ...(call ? [input.costBasis] : [])];
+  const anchors = [strike, Math.max(0,p.breakeven), ...(spread ? [lower] : []), ...(call ? [input.costBasis] : [])];
   return (
     anchors.every((x) => points.some((pt) => same(pt?.spot, x, 0.00005001))) &&
     points.every(

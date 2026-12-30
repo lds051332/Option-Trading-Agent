@@ -404,3 +404,16 @@ test("the terminal Wheel snapshot replaces stale timeline data before being cach
   const replay = cache.loadCachedRun("put","zh");
   assert.deepEqual(replay.steps[2].desk, run.desk);
 });
+
+
+test("a covered call with premium above basis has no negative-price point or negative loss", () => {
+  const run = result("call");
+  run.cost_basis = run.snapshots[0].cost_basis = 0.5;
+  const p = run.desk.decisions[0].payoff;
+  Object.assign(p, {cost_basis: .5, max_profit: 17100, max_loss: 0, breakeven: -1, breakevens: [],
+    pnl_at_spot: 16600, x_min: 0, points: [0,.5,170,190].map(spot => ({spot, pnl:(Math.min(spot,170)+1)*100}))});
+  const input = {...inputs, mode:"call", costBasis:.5};
+  assert.ok(cache.matchesRun(run,input));
+  p.max_loss = -100;
+  assert.equal(cache.matchesRun(run,input),false);
+});

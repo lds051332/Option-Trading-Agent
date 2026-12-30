@@ -182,3 +182,15 @@ def test_attach_covered_call_payoff():
     assert po.max_profit == 3315
     assert po.cost_basis == 170
     assert po.loss_limited is False
+
+
+def test_call_premium_exceeding_basis_has_no_loss_or_negative_chart_spot():
+    from tests.test_desk import _call_snap
+
+    snap = _call_snap(cost_basis=0.5)
+    settings = Settings(tickers="NVDA", desk_mode="call", shares=300, cost_basis=0.5)
+    po = run_desk_llm([snap], [], 0, settings, llm=None).decisions[0].payoff
+    assert po.max_loss == 0
+    assert po.breakevens == []
+    assert po.points[0].spot == po.x_min == 0
+    assert po.points[0].pnl == 165
