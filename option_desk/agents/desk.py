@@ -577,9 +577,7 @@ def heuristic_desk(
                 )
             )
             continue
-        want_spread = bool(
-            reduce_event and reduce_event.action == EventAction.SPREAD_ONLY
-        )
+        want_spread = any(e.action == EventAction.SPREAD_ONLY for e in relevant)
         want_cons = bool(reduce_event or snap.calendar.soft_macros or _quality_reduce(snap, market))
         bucket = None
         if want_cons and DeltaBucket.CONSERVATIVE in snap.buckets:
@@ -666,6 +664,23 @@ def heuristic_desk(
     )
 
 
+def _event_veto(
+    decision: TickerDecision, events: list[ScoutedEvent] | None, lang: str, *, call: bool
+) -> TickerDecision | None:
+    if decision.action != DeskAction.OPEN:
+        return None
+    applicable = [e for e in events or () if not e.tickers or decision.ticker in e.tickers]
+    skip = next((e for e in applicable if e.action == EventAction.SKIP), None)
+    if skip:
+        why = _L(lang, f"Skipped because of news: {skip.title}", f"新闻提示应回避：{skip.title}")
+    elif (not call and decision.structure != Structure.BULL_PUT_SPREAD
+          and any(e.action == EventAction.SPREAD_ONLY for e in applicable)):
+        why = _L(lang, "News allows only a bull put spread.", "受事件限制，只允许牛市看跌价差。")
+    else:
+        return None
+    return TickerDecision(ticker=decision.ticker, action=DeskAction.SKIP, why=why)
+
+
 def enforce_desk_rules(
     output: DeskOutput,
     snapshots: list[TickerSnapshot],
@@ -673,9 +688,10 @@ def enforce_desk_rules(
     lang: str = "en",
     *,
     mode: str = "put",
+    events: list[ScoutedEvent] | None = None,
 ) -> DeskOutput:
     if str(mode).lower() == "call":
-        return enforce_call_rules(output, snapshots, lang)
+        return enforce_call_rules(output, snapshots, lang, events=events)
     by_ticker = {s.ticker: s for s in snapshots}
     remaining = cash
     cleaned: list[TickerDecision] = []
@@ -693,6 +709,9 @@ def enforce_desk_rules(
                     why=_hard_why(snap.calendar.hard_reasons, lang),
                 )
             )
+            continue
+        if veto := _event_veto(decision, events, lang, call=False):
+            cleaned.append(veto)
             continue
         if decision.action == DeskAction.CLOSE_EARLY:
             cleaned.append(
@@ -806,6 +825,8 @@ def enforce_call_rules(
     output: DeskOutput,
     snapshots: list[TickerSnapshot],
     lang: str = "en",
+    *,
+    events: list[ScoutedEvent] | None = None,
 ) -> DeskOutput:
     by_ticker = {s.ticker: s for s in snapshots}
     cleaned: list[TickerDecision] = []
@@ -823,6 +844,9 @@ def enforce_call_rules(
                     why=_hard_why(snap.calendar.hard_reasons, lang),
                 )
             )
+            continue
+        if veto := _event_veto(decision, events, lang, call=True):
+            cleaned.append(veto)
             continue
         if decision.action == DeskAction.CLOSE_EARLY:
             cleaned.append(
@@ -937,8 +961,9 @@ def _finalize_desk(
     lang: str,
     *,
     mode: str = "put",
+    events: list[ScoutedEvent] | None = None,
 ) -> DeskOutput:
-    return attach_payoffs(enforce_desk_rules(output, snapshots, cash, lang, mode=mode), snapshots)
+    return attach_payoffs(enforce_desk_rules(output, snapshots, cash, lang, mode=mode, events=events), snapshots)
 
 
 @dataclass
@@ -961,7 +986,7 @@ def trace_desk(
     if llm is None:
         proposal = heuristic_desk(snapshots, events, cash, lang, mode=mode, market=market)
         return DeskTrace(
-            output=_finalize_desk(proposal, snapshots, cash, lang, mode=mode),
+            output=_finalize_desk(proposal, snapshots, cash, lang, mode=mode, events=events),
             proposal=proposal,
             call=ModelCall(method="heuristic", elapsed_ms=0),
         )
@@ -1007,7 +1032,7 @@ def trace_desk(
             error=str(exc),
         )
     return DeskTrace(
-        output=_finalize_desk(proposal, snapshots, cash, lang, mode=mode),
+        output=_finalize_desk(proposal, snapshots, cash, lang, mode=mode, events=events),
         proposal=proposal,
         call=call,
     )

@@ -405,3 +405,35 @@ def test_system_prompts_forbid_skip_on_reduce_signals_alone():
         assert "Start why with the rule that forced the SKIP" in prompt
     assert "If even the conservative strike is not a stock you would own, SKIP." not in SYSTEM
 
+
+def test_final_desk_rechecks_events_after_model_selection(monkeypatch):
+    from types import SimpleNamespace
+
+    from option_desk.agents.desk import trace_desk
+    from option_desk.agents.structured import ModelCall
+
+    skip = ScoutedEvent(title="veto", mechanism=EventMechanism.GAP, action=EventAction.SKIP)
+    spread = skip.model_copy(update={"action": EventAction.SPREAD_ONLY, "tickers": ["NVDA"]})
+    reduce = spread.model_copy(update={"action": EventAction.REDUCE})
+    other = skip.model_copy(update={"tickers": ["AMD"]})
+    for mode, snap in (("put", _snap("NVDA")), ("call", _call_snap())):
+        settings = SimpleNamespace(
+            output_language="en", desk_mode=mode, llm_endpoint=lambda: SimpleNamespace(provider="stub")
+        )
+        proposal = heuristic_desk([snap], [], 60000, mode=mode)
+        assert proposal.decisions[0].action == DeskAction.OPEN
+        monkeypatch.setattr(
+            "option_desk.agents.desk.invoke_structured_traced",
+            lambda *args, **kwargs: (proposal, ModelCall(method="heuristic", elapsed_ms=0)),
+        )
+
+        def decide(events):
+            out = trace_desk([snap], events, 60000, settings, object()).output
+            assert out.used_llm
+            return out.decisions[0]
+
+        assert decide([other]).action == DeskAction.OPEN
+        assert decide([reduce, skip]).action == DeskAction.SKIP
+        expected = DeskAction.SKIP if mode == "put" else DeskAction.OPEN
+        assert decide([reduce, spread]).action == expected
+        assert heuristic_desk([snap], [reduce, spread], 60000, mode=mode).decisions[0].action == expected
