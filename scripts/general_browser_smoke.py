@@ -45,7 +45,7 @@ def sse(body):
                     max_loss=premium*100, breakevens=[100+premium if call else 100-premium],
                     capital_required=premium*100, pop=.45, warnings=[], blocked_reasons=[reason] if i else [])
         snap = dict(ticker=ticker, spot=100, as_of=DAY, fetched_at=DAY+'T16:00:00Z', mode='general',
-                    candidates=[cand], buckets={}, notes=[], calendar=dict(ticker=ticker, hard_skip=False,
+                    iv_context={"regime":"low"}, candidates=[cand], buckets={}, notes=[], calendar=dict(ticker=ticker, hard_skip=False,
                     hard_reasons=[], earnings_dates=[], fomc_dates=[], soft_macros=[], holding_start=DAY, holding_end=EXP))
         payoff = dict(structure=None, kind=kind, spot=100, expiry=EXP, dte=35, short_strike=100,
                       long_strike=100, breakeven=be, breakevens=[be], credit_per_share=-2,

@@ -24,8 +24,9 @@ function value(leg: OptionLeg, spot: number, elapsed: number, r: number, q: numb
   if (spot === 0) return sign < 0 ? discountedStrike : 0;
   const std = iv * Math.sqrt(t);
   const d1 = (Math.log(spot / strike) + (r - q + iv * iv * 0.5) * t) / std;
-  return sign * (spot * Math.exp(-q * t) * normalCdf(sign * d1) -
-    discountedStrike * normalCdf(sign * (d1 - std)));
+  return (
+    sign * (spot * Math.exp(-q * t) * normalCdf(sign * d1) - discountedStrike * normalCdf(sign * (d1 - std)))
+  );
 }
 
 // Validate both curves against the legs before a live or cached OPEN can be recorded.
@@ -38,8 +39,12 @@ export function verifyTermValues(c: StrategyCandidate, curves: TermCurves) {
     const roots = new Set(series.breakevens);
     let previous = 0;
     for (const pt of series.points) {
-      const pnl = (value(far, pt.spot, elapsed, r, q) - far.quote.mid -
-        (value(near, pt.spot, elapsed, r, q) - near.quote.mid)) * c.contracts * c.multiplier;
+      const pnl =
+        (value(far, pt.spot, elapsed, r, q) -
+          far.quote.mid -
+          (value(near, pt.spot, elapsed, r, q) - near.quote.mid)) *
+        c.contracts *
+        c.multiplier;
       if (!Number.isFinite(pnl) || Math.abs(pt.pnl - pnl) > 0.005001) return false;
       if (roots.has(pt.spot)) {
         if (Math.abs(pnl) > 0.000001) return false;

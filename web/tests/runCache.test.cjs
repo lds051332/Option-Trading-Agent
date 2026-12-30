@@ -40,8 +40,8 @@ const running = { id: 'news', type: 'news', status: 'running', message: 'Waiting
 const savedAt = '2026-12-01T20:00:00.000Z';
 const completed = (ticker, mode) => [
   { id: `screen:${ticker}`, ticker, type: 'screen', status: 'done', message: 'Screened',
-    snapshot: { ticker, mode, spot: 100, as_of: '2026-12-01', fetched_at: savedAt, buckets: {},
-      candidates: [], notes: [], calendar: { ticker, hard_skip: false, hard_reasons: [],
+    snapshot: { ticker, mode, spot: 100, iv_context: {regime:"low"}, as_of: '2026-12-01', fetched_at: savedAt, buckets: {},
+      candidates: [], notes: [], calendar: { ticker, earnings_status:"not_reported", earnings_sources:["calendar","earnings_dates"], hard_skip: false, hard_reasons: [],
         earnings_dates: [], fomc_dates: [], soft_macros: [], holding_start: '2026-12-01', holding_end: '2027-01-05' } } },
   { id: 'desk', type: 'desk', status: 'done', message: 'Decision ready', warnings: [],
     desk: { decisions: [{ ticker, action: 'SKIP', structure: null, delta_bucket: null, contract_id: null,
@@ -165,8 +165,16 @@ test('General OPEN requires chart and position to agree on all financial fields'
   assert.equal(cache.loadGeneralCachedRun("en"), null);
   const run = {mode:"general", language:"en", cash:50000, as_of:"2026-12-01",
     view:{cash:50000, risk_budget:2000, direction:"bullish", target_price:150},
-    snapshots:[steps[0].snapshot], desk:steps[1].desk};
+    snapshots:[steps[0].snapshot], events:[], desk:steps[1].desk};
   assert.ok(cache.matchesGeneralResult(oldGeneral, run));
+  const blocked = {action:"skip",tickers:["NVDA"],expected_time:null};
+  assert.equal(cache.matchesGeneralResult(oldGeneral,{...run,events:[blocked]}),false);
+  const scout = {id:"scout",type:"scout",message:"news",status:"done", events:[blocked]};
+  seed(generalKey,{...oldGeneral,steps:[...steps,scout]});
+  assert.equal(cache.loadGeneralCachedRun("en"),null);
+  const high = structuredClone(run);
+  high.snapshots[0].iv_context.regime = "high";
+  assert.equal(cache.matchesGeneralResult(oldGeneral,high),false);
   for (const patch of [{cash:5000}, {language:"zh"}, {as_of:"2026-12-02"}, {snapshots:[]},
                        {view:{...run.view,risk_budget:100}}, {view:{...run.view,direction:"bearish"}},
                        {view:{...run.view,target_price:100}}, {snapshots:[...run.snapshots,...run.snapshots]}]) {

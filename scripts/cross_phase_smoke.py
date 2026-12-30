@@ -46,6 +46,21 @@ const drafts = JSON.parse(readFileSync(0,'utf8')).map(run=>{
   const d=desk.decisions[0], c=selectedCandidate(d,s);
   assert.ok(c,d.candidate_id);
   assert.equal(c.kind,input.requestedKind);
+  const news=(action,tickers,expected_time=null)=>({...run,events:[{action,tickers,expected_time}]});
+  assert.equal(matchesGeneralResult(input,news("skip",["NVDA"])),false,"ticker veto: "+c.kind);
+  assert.equal(matchesGeneralResult(input,news("skip",[],run.as_of)),false,"market veto: "+c.kind);
+  assert.ok(matchesGeneralResult(input,news("skip",["AMD"])));
+  assert.ok(matchesGeneralResult(input,news("skip",["NVDA"],"2035-01-01")));
+  const spread=c.kind.endsWith("_SPREAD")||c.kind.startsWith("IRON_");
+  assert.equal(matchesGeneralResult(input,news("spread_only",["NVDA"])),spread,c.kind);
+  const changed=structuredClone(run);
+  changed.snapshots[0].calendar.earnings_dates=[c.legs[0].quote.expiry];
+  if(["BULL_PUT_SPREAD","BEAR_CALL_SPREAD","CALENDAR","DIAGONAL","IRON_CONDOR","IRON_BUTTERFLY"].includes(c.kind))
+    assert.equal(matchesGeneralResult(input,changed),false,"earnings: "+c.kind);
+  if(["LONG_STRANGLE","LONG_STRADDLE"].includes(c.kind)){
+    changed.view.require_earnings=true;
+    assert.equal(matchesGeneralResult({...input,requireEarnings:true},changed),false,"unverified earnings");
+  }
   assert.ok(matchesGeneralResult({...input,requestedKind:undefined},{...run,view:{...v,requested_kind:null}}) === !d.term_curves);
   const item={...candidateDraft(c),openedAt:as_of,id:c.candidate_id,status:'OPEN'};
   const restored=decode(JSON.parse(JSON.stringify(encode(item))));

@@ -1,3 +1,4 @@
+import { eligibleOpen } from "./generalRisk";
 import { selectedCandidate } from "./generalDisplay";
 import {
   isGeneralDirection,
@@ -9,6 +10,7 @@ import {
 } from "./generalInput";
 import type {
   GeneralKind,
+  ScoutedEvent,
   DeskMode,
   DeskRun,
   DeskOutput,
@@ -171,7 +173,9 @@ function verifiedDecisions(
   run: GeneralRequest,
   decisions: TickerDecision[],
   snapshots: TickerSnapshot[],
+  events: ScoutedEvent[],
 ): boolean {
+  if (!Array.isArray(events)) return false;
   if (!Array.isArray(decisions) || decisions.length !== run.tickers.length) return false;
   if (new Set(snapshots.map((s) => s.ticker)).size !== snapshots.length) return false;
   for (const s of snapshots) {
@@ -202,13 +206,13 @@ function verifiedDecisions(
     const d = decisions.find((d) => d.ticker === ticker);
     if (!d || typeof d.why !== "string") return false;
     if (d.action === "SKIP") continue;
-    const c = selectedCandidate(
-      d,
-      snapshots.find((s) => s.ticker === ticker),
-    );
+    const snapshot = snapshots.find((s) => s.ticker === ticker);
+    const c = selectedCandidate(d, snapshot);
     // Multiply integer cents before scaling back to avoid rounding a three-way split down.
     if (
+      !snapshot ||
       !c ||
+      !eligibleOpen(snapshot, c, events, run.requireEarnings) ||
       !strategyChoices(run.direction).some((kind) => kind === c.kind) ||
       (Math.round((c.risk_required ?? c.max_loss!) * 100) * run.tickers.length) / 100 > run.riskBudget ||
       (run.requestedKind && c.kind !== run.requestedKind) ||
@@ -252,7 +256,7 @@ export function matchesGeneralResult(input: GeneralRequest, run: DeskRun): boole
       run.snapshots.some((s) => s.as_of !== run.as_of)
     )
       return false;
-    return verifiedDecisions(input, run.desk.decisions, run.snapshots);
+    return verifiedDecisions(input, run.desk.decisions, run.snapshots, run.events);
   } catch {
     return false;
   }
@@ -287,7 +291,8 @@ function parseGeneral(raw: string, language: string): GeneralCachedRun | null {
     run.steps = run.steps.filter((s) => s.status !== "running");
     const decisions = run.steps.find((s) => s.id === "desk" && s.status === "done")?.desk?.decisions;
     const snapshots = run.steps.flatMap((s) => (s.snapshot ? [s.snapshot] : []));
-    if (!decisions || !verifiedDecisions(run, decisions, snapshots)) return null;
+    const events = run.steps.flatMap((s) => s.events ?? []);
+    if (!decisions || !verifiedDecisions(run, decisions, snapshots, events)) return null;
     return run;
   } catch {
     return null;

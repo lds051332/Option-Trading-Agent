@@ -192,6 +192,7 @@ export type SoftMacro = {
 };
 
 export type CalendarGate = {
+  earnings_sources?: string[];
   earnings_status?: "known" | "not_reported" | "ambiguous" | "unavailable";
   next_earnings_start?: string | null;
   next_earnings_end?: string | null;
