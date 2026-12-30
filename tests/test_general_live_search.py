@@ -112,8 +112,14 @@ def test_mobile_nested_cards_never_merge_sibling_titles_links_or_descriptions():
         ]
 
 
-@pytest.mark.parametrize("empty", [True, False])
-def test_confirmed_empty_page_only_retries_once_with_identical_topic_and_dates(monkeypatch, empty):
+@pytest.mark.parametrize("page, retry", [
+    ("<div>We did not find results for: SNDK</div>", True),
+    ("<div>We did <b>not</b> find results for: SNDK</div>", True),
+    ("<div>We had temporary problems searching for web pages. Search again for SNDK</div>", True),
+    ("<div>Verify you are human</div><script>We did not find results for</script>", False),
+    (None, False),
+])
+def test_confirmed_empty_page_only_retries_once_with_identical_topic_and_dates(monkeypatch, page, retry):
     from ddgs.ddgs import DDGS
 
     seen = []
@@ -124,15 +130,15 @@ def test_confirmed_empty_page_only_retries_once_with_identical_topic_and_dates(m
         seen.append(q)
         yahoo, = self._get_engines("text", "yahoo")
         if len(seen) == 1:
-            if empty:
-                yahoo.extract_results("<div>We did not find results for: SNDK</div>")
+            if page:
+                yahoo.extract_results(page)
             raise RuntimeError("No results found.")
         return [dict(title="Cloud spending", href="https://example.org/news", body="Article")]
 
     monkeypatch.setattr(DDGS, "text", lookup)
     monkeypatch.setattr(DDGS, "news", lambda *a, **k: [])
     hits = search._ddgs_search(query, 4, general=True)
-    if empty:
+    if retry:
         assert seen == [query, "SNDK Azure OR AI capex from Dec 30 2026 through Feb 5 2027"]
         assert len(hits) == 1 and hits[0].query == query
     else:

@@ -99,13 +99,19 @@ def _enable_yahoo_mobile_results(client, empty_page: Event | None = None) -> Non
         engine.elements_xpath = updated
         if empty_page is not None:
             # DDGS maps a non-200 response and an empty page to the same exception.
-            # Only the latter reaches the parser with an explicit no-results notice.
+            # Require visible provider text on a parsed page. Ignore scripts and
+            # challenge pages, and never count a notice as a source.
             extract = engine.extract_results
 
             def capture(page):
                 results = extract(page)
-                if not results and "we did not find results for" in page.lower():
-                    empty_page.set()
+                if not results:
+                    root = engine.extract_tree(page)
+                    text = root.xpath("//body//text()[not(ancestor::script or ancestor::style or ancestor::template)]")
+                    notice = " ".join(" ".join(text).lower().split())
+                    if ("we did not find results for" in notice
+                            or "we had temporary problems searching for web pages" in notice):
+                        empty_page.set()
                 return results
 
             engine.extract_results = capture
