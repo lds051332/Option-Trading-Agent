@@ -19,8 +19,8 @@ export function realizedOptionPnl(
   fees = 0,
 ): number {
   const parts = [entryPremium, closePrice, fees].map(decimal);
-  const scale = Math.max(2, ...parts.map(p => p.scale));
-  const [entry, exit, cost] = parts.map(p => p.digits * 10n ** BigInt(scale - p.scale));
+  const scale = Math.max(2, ...parts.map((p) => p.scale));
+  const [entry, exit, cost] = parts.map((p) => p.digits * 10n ** BigInt(scale - p.scale));
   return roundedDollars((entry - exit) * BigInt(contracts) * 100n - cost, scale);
 }
 

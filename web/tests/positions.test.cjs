@@ -136,3 +136,23 @@ test("Wheel marks and closes round half cents once after multiplying and subtrac
   assert.equal(api.realizedOptionPnl(1,.99995,1,.01),-.01);
   assert.equal(api.realizedOptionPnl(1,2e-8,1,.005),99.99);
 });
+
+
+test("Wheel imports verify closed and rolled P/L without overwriting legacy history", () => {
+  for (const status of ["CLOSED","ROLLED"]) {
+    const closed = {...old,status,closedAt:"2026-01-01",closePrice:1.1,closeFees:2,realizedPnl:178};
+    for (const file of [repo.payload([closed]),{schemaVersion:1,positions:[closed]}]) {
+      assert.equal(api.parseImportPayload(file)[0].realizedPnl,178);
+      for (const patch of [{realizedPnl:179},{closePrice:-1},{closeFees:-1},{closePrice:"1.1"},
+                           {closedAt:"2024-01-01"},{status:"OPEN"}]) {
+        const bad = {...file,positions:[{...file.positions[0],...patch}]};
+        assert.throws(()=>api.parseImportPayload(bad), JSON.stringify(patch));
+      }
+    }
+  }
+  const history = {...old,status:"CLOSED",closedAt:"2026-01-01",realizedPnl:90};
+  assert.equal(api.parseImportPayload(repo.payload([history]))[0].realizedPnl,90);
+  const legacy = {...history,contracts:1,entryPremium:1,closePrice:.99995,closeFees:0,realizedPnl:0};
+  assert.equal(api.parseImportPayload(repo.payload([legacy]))[0].realizedPnl,.01);
+  assert.equal(writes,0);
+});
