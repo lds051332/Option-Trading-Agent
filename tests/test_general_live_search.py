@@ -6,7 +6,7 @@ from option_desk.events import search
 from option_desk.general import pipeline
 
 
-@pytest.mark.parametrize("success_at", [0, 1, 2, None])
+@pytest.mark.parametrize("success_at", [0, 1, 2, 3, None])
 def test_general_queries_keep_scope_and_fall_back(monkeypatch, tmp_path, success_at):
     monkeypatch.setenv("OPTION_DESK_SCOUT_CACHE", str(tmp_path / "g1.sqlite"))
     calls = []
@@ -28,7 +28,7 @@ def test_general_queries_keep_scope_and_fall_back(monkeypatch, tmp_path, success
             raise TimeoutError
 
         def text(self, query, *, max_results, backend="auto"):
-            return self.lookup(0 if backend == "brave,yahoo" else 2, query, max_results)
+            return self.lookup({"yahoo": 0, "brave": 2}.get(backend, 3), query, max_results)
 
         def news(self, query, *, max_results):
             return self.lookup(1, query, max_results)
@@ -40,11 +40,11 @@ def test_general_queries_keep_scope_and_fall_back(monkeypatch, tmp_path, success
             assert hits == []
         else:
             assert hits == [search.SearchHit("Report", "https://example.org/source", "detail", "same query")]
-    assert calls == ([0, 1, 2] * 2 if success_at is None else list(range(success_at + 1)))
+    assert calls == ([0, 1, 2, 3] * 2 if success_at is None else list(range(success_at + 1)))
     # A general search must never fill Wheel's cache, even with an identical query.
     search.search_web("same query", None, limit=4)
-    assert calls[-1] == 2
-    assert len(calls) == (7 if success_at is None else success_at + 2)
+    assert calls[-1] == 3
+    assert len(calls) == (9 if success_at is None else success_at + 2)
 
 
 def test_yahoo_general_search_reads_mobile_and_desktop_results_without_global_changes(monkeypatch):
@@ -70,7 +70,7 @@ def test_yahoo_general_search_reads_mobile_and_desktop_results_without_global_ch
         <div class="compText">Actual details</div></div>"""
     responses = iter([mobile, desktop, "<html><h3>no results</h3></html>"])
     def lookup(self, query, *, max_results, backend):
-        if backend != "brave,yahoo":
+        if backend != "yahoo":
             return []
         yahoo, = self._get_engines("text", "yahoo")
         return [dict(title=r.title, href=r.href, body=r.body)

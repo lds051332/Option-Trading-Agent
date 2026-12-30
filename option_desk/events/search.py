@@ -80,11 +80,15 @@ def _ddgs_search(query: str, limit: int, *, general: bool = False) -> list[Searc
     with DDGS() as ddgs:
         if general:
             _enable_yahoo_mobile_results(ddgs)
-        # The default text router tries encyclopedias before web sources. For
-        # time-sensitive queries try web and news first, keeping the other
-        # engines as a fallback. Every attempt uses the same topic and window.
-        routes = (("text", "brave,yahoo"), ("news", None),
-                  ("text", "duckduckgo,google,startpage,mojeek,wikipedia,grokipedia")) if general else (("text", None),)
+        # DDGS truncates merged results before we can reject missing links.
+        # Isolate the primary source so a slow or malformed batch cannot
+        # displace its hits. Keep the same topic and window on every route.
+        routes = (
+            ("text", "yahoo"),
+            ("news", None),
+            ("text", "brave"),
+            ("text", "duckduckgo,google,startpage,mojeek,wikipedia,grokipedia"),
+        ) if general else (("text", None),)
         for method, backend in routes:
             hits = []
             try:
