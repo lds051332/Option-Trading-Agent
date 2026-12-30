@@ -185,3 +185,52 @@ def test_brave_only_accepts_the_results_own_title_link(monkeypatch):
     hits = search._ddgs_search("event", 4, general=True)
     assert hits == [search.SearchHit("Earnings", "https://example.org/report", "", "event")]
     assert Brave.elements_xpath == original
+
+
+@pytest.mark.parametrize("first, second, elapsed, recover", [
+    ("temporary", "temporary", 8, True),
+    ("empty", "temporary", 9, False),
+    ("temporary", "empty", 8, False),
+    ("temporary", "challenge", 9, False),
+    ("temporary", "limit", 9, False),
+    ("temporary", "non200", 7, False),
+    ("temporary", "temporary", 2.9, False),
+    ("temporary", "temporary", 14, False),
+])
+def test_exact_recovery_only_after_two_explicit_transient_failures_and_backoff(
+    monkeypatch, first, second, elapsed, recover,
+):
+    from ddgs.ddgs import DDGS
+
+    failure = "We had temporary problems searching for web pages"
+    pages = {
+        "temporary": failure,
+        "empty": "We did not find results for NVDA",
+        "challenge": f"Verify you are human. {failure}",
+        "limit": f"Too many requests. {failure}",
+    }
+    query = "NVDA from 2026-12-30 through 2027-02-05"
+    timer = iter([100, 100 + elapsed])
+    monkeypatch.setattr(search, "monotonic", lambda: next(timer))
+    attempts = []
+
+    def lookup(self, q, *, max_results, backend):
+        if backend != "yahoo":
+            attempts.append(backend)
+            return []
+        attempts.append(q)
+        if len(attempts) <= 2:
+            page = (first, second)[len(attempts) - 1]
+            if page != "non200":
+                engine, = self._get_engines("text", "yahoo")
+                engine.extract_results(f"<div>{pages[page]}</div>")
+            raise RuntimeError("No results found.")
+        assert self._timeout == 3 and max_results == 4
+        return [dict(title="Report", href="https://example.org/news")]
+
+    monkeypatch.setattr(DDGS, "text", lookup)
+    monkeypatch.setattr(DDGS, "news", lambda *a, **k: [])
+    hits = search._ddgs_search(query, 4, general=True)
+    assert attempts[:3] == [query, "NVDA from Dec 30 2026 through Feb 5 2027", "brave"]
+    assert attempts[4:] == ([query] if recover else [])
+    assert [hit.query for hit in hits] == ([query] if recover else [])

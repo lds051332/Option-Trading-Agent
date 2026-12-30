@@ -3,8 +3,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import date
-from threading import Event
 from functools import partial
+from time import monotonic
 from urllib.parse import urlsplit
 
 from option_desk.events import cache
@@ -68,7 +68,13 @@ def _alternate_dates(query: str) -> str:
     return re.sub(r"\b[0-9]{4}-[0-9]{2}-[0-9]{2}\b", expand, query)
 
 
-def _enable_yahoo_mobile_results(client, empty_page: Event | None = None) -> None:
+@dataclass
+class _YahooNotice:
+    empty: bool = False
+    temporary: bool = False
+
+
+def _enable_yahoo_mobile_results(client, notice: _YahooNotice | None = None) -> None:
     """DDGS 9.x only matches desktop results. Extend this client's Yahoo parser."""
     # DDGS caches its engines per client. Do not patch classes shared with
     # Wheel or other workers. On a different DDGS API retain normal routing.
@@ -97,7 +103,7 @@ def _enable_yahoo_mobile_results(client, empty_page: Event | None = None) -> Non
         }
         engine.items_xpath = engine.items_xpath + " | " + mobile
         engine.elements_xpath = updated
-        if empty_page is not None:
+        if notice is not None:
             # DDGS maps a non-200 response and an empty page to the same exception.
             # Require visible provider text on a parsed page. Ignore scripts and
             # challenge pages, and never count a notice as a source.
@@ -108,10 +114,12 @@ def _enable_yahoo_mobile_results(client, empty_page: Event | None = None) -> Non
                 if not results:
                     root = engine.extract_tree(page)
                     text = root.xpath("//body//text()[not(ancestor::script or ancestor::style or ancestor::template)]")
-                    notice = " ".join(" ".join(text).lower().split())
-                    if ("we did not find results for" in notice
-                            or "we had temporary problems searching for web pages" in notice):
-                        empty_page.set()
+                    body = " ".join(" ".join(text).lower().split())
+                    if not any(phrase in body for phrase in (
+                        "verify you are human", "captcha", "too many requests", "unusual traffic",
+                    )):
+                        notice.empty = "we did not find results for" in body
+                        notice.temporary = "we had temporary problems searching for web pages" in body
                 return results
 
             engine.extract_results = capture
@@ -144,9 +152,10 @@ def _ddgs_search(query: str, limit: int, *, general: bool = False) -> list[Searc
     from ddgs import DDGS
 
     with DDGS() as ddgs:
-        empty_page = Event()
         if general:
-            _enable_yahoo_mobile_results(ddgs, empty_page)
+            started = monotonic()
+            primary, alternate = _YahooNotice(), _YahooNotice()
+            _enable_yahoo_mobile_results(ddgs, primary)
         # DDGS truncates merged results before we can reject missing links.
         # Isolate the primary source so a slow or malformed batch cannot
         # displace its hits. Keep the same topic and window on every route.
@@ -156,19 +165,24 @@ def _ddgs_search(query: str, limit: int, *, general: bool = False) -> list[Searc
             ("text", "yahoo", _alternate_dates(query)),
             ("text", "brave", query),
             ("text", "duckduckgo,google,startpage,mojeek,wikipedia,grokipedia", query),
+            ("text", "yahoo", query),
         ) if general else (("text", None, query),)
         for index, (method, backend, phrase) in enumerate(routes):
             retry = index > 0 and backend == "yahoo"
-            if retry and (not empty_page.is_set() or phrase == query):
+            recovery = retry and phrase == query
+            if recovery:
+                # Only two confirmed transient pages warrant an exact retry.
+                # Other providers supply the backoff. Never wait just to retry.
+                if not (primary.temporary and alternate.temporary and 3 <= monotonic() - started < 14):
+                    continue
+            elif retry and not (primary.empty or primary.temporary):
                 continue
             hits = []
             try:
                 kwargs = {"backend": backend} if backend else {}
                 if retry:
-                    # An explicit transient error can persist on the original
-                    # connection. Keep the single retry isolated and bounded.
-                    with DDGS() as fresh:
-                        _enable_yahoo_mobile_results(fresh)
+                    with DDGS(timeout=3 if recovery else 5) as fresh:
+                        _enable_yahoo_mobile_results(fresh, None if recovery else alternate)
                         items = fresh.text(phrase, max_results=limit, **kwargs)
                 else:
                     if backend == "brave":
