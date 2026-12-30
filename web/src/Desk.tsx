@@ -803,9 +803,14 @@ function Buckets({ snapshot, mode }: { snapshot: TickerSnapshot; mode: "put" | "
 
 function BucketRow({ bucket, call }: { bucket: BucketCandidate; call: boolean }) {
   const { t } = useI18n();
-  const spread = bucket.spread
-    ? t("desk.spread", { strike: bucket.spread.long.strike, n: bucket.spread.contracts })
-    : t("desk.noSpread");
+  const spread =
+    bucket.spread && bucket.spread.contracts > 0
+      ? t("desk.spread", {
+          strike: bucket.spread.long.strike,
+          n: bucket.spread.contracts,
+          loss: money(bucket.spread.max_loss_per_contract),
+        })
+      : t("desk.noSpread");
   const last = bucket.csp.quote_source === "last";
   const ivMark =
     bucket.csp.iv_source === "implied"

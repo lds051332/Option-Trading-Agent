@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 
 from rich.console import Console
@@ -14,7 +15,18 @@ from option_desk.i18n import (
     t,
     trend_label,
 )
-from option_desk.schemas import DeltaBucket, DeskRun, TickerSnapshot
+from option_desk.schemas import DeltaBucket, DeskRun, ExpirationPayoff, TickerSnapshot
+
+
+def format_amount(value: float) -> str:
+    return f"{value:,.2f}".removesuffix(".00")
+
+
+def wheel_breakeven(payoff: ExpirationPayoff) -> str:
+    # Older Wheel reports have a nominal anchor even with no reachable zero.
+    if not 0 <= payoff.breakeven <= payoff.short_strike or (payoff.max_profit or 0) < 0:
+        return "—"
+    return str(Decimal(str(payoff.breakeven)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
 def _pct(value: float | None) -> str:
@@ -92,12 +104,12 @@ def _spread_text(cand, lang: str) -> str:
     if normalize_lang(lang) == "zh":
         return (
             f"多头 {cand.spread.long.strike:g} "
-            f"（最大亏损 ${cand.spread.max_loss_per_contract:.0f}，"
+            f"（最大亏损 ${format_amount(cand.spread.max_loss_per_contract)}，"
             f"{cand.spread.contracts} 张）"
         )
     return (
         f"long {cand.spread.long.strike:g} "
-        f"(max loss ${cand.spread.max_loss_per_contract:.0f}, "
+        f"(max loss ${format_amount(cand.spread.max_loss_per_contract)}, "
         f"{cand.spread.contracts} ct)"
     )
 
@@ -116,8 +128,8 @@ def _bucket_rows(snapshot: TickerSnapshot, lang: str) -> list[str]:
                 f"{t(lang, 'strike')} {cand.csp.strike:g} "
                 f"Δ={cand.csp.delta:.3f} {t(lang, 'dte')}={cand.csp.dte} "
                 f"{t(lang, 'bid_ask')} {cand.csp.bid:.2f}/{cand.csp.ask:.2f} "
-                f"{t(lang, 'premium')} ${cand.premium_per_contract:.0f}/张{last_mark} "
-                f"CSP {cand.csp_contracts} 张 {t(lang, 'assign')} ${cand.assignment_cash:,.0f}；"
+                f"{t(lang, 'premium')} ${format_amount(cand.premium_per_contract)}/张{last_mark} "
+                f"CSP {cand.csp_contracts} 张 {t(lang, 'assign')} ${format_amount(cand.assignment_cash)}；"
                 f"价差 {_spread_text(cand, lang)}{_score_bit(cand, lang)}"
             )
             continue
@@ -126,8 +138,8 @@ def _bucket_rows(snapshot: TickerSnapshot, lang: str) -> list[str]:
             f"- **{bucket.value}** `{cand.csp.contract_id}` strike {cand.csp.strike:g} "
             f"Δ={cand.csp.delta:.3f} DTE={cand.csp.dte} "
             f"bid/ask {cand.csp.bid:.2f}/{cand.csp.ask:.2f} "
-            f"premium ${cand.premium_per_contract:.0f}/ct{last_mark} "
-            f"CSP {cand.csp_contracts} ct assign ${cand.assignment_cash:,.0f}; "
+            f"premium ${format_amount(cand.premium_per_contract)}/ct{last_mark} "
+            f"CSP {cand.csp_contracts} ct assign ${format_amount(cand.assignment_cash)}; "
             f"spread {_spread_text(cand, lang)}{_score_bit(cand, lang)}"
         )
     return rows
@@ -139,7 +151,7 @@ def render_markdown(run: DeskRun) -> str:
         f"# {t(lang, 'md_title')} {run.as_of.isoformat()}",
         "",
         f"- {t(lang, 'md_fetched')}: {run.fetched_at.isoformat()}",
-        f"- {t(lang, 'md_cash')}: ${run.cash:,.0f}",
+        f"- {t(lang, 'md_cash')}: ${format_amount(run.cash)}",
         f"- LLM: {run.llm_label}",
         f"- {t(lang, 'md_chain')}",
         "",
@@ -200,13 +212,13 @@ def render_markdown(run: DeskRun) -> str:
         if decision.payoff:
             po = decision.payoff
             loss = (
-                f"${po.max_loss:,.0f} ({t(lang, 'md_max_loss')} {'capped' if po.loss_limited else '@ $0'})"
+                f"${format_amount(po.max_loss)} ({t(lang, 'md_max_loss')} {'capped' if po.loss_limited else '@ $0'})"
                 if normalize_lang(lang) != "zh"
-                else f"${po.max_loss:,.0f}（{'有限' if po.loss_limited else '股价到 $0'}）"
+                else f"${format_amount(po.max_loss)}（{'有限' if po.loss_limited else '股价到 $0'}）"
             )
             lines.append(
-                f"  - {t(lang, 'md_payoff')}: {t(lang, 'md_max_profit')} ${po.max_profit:,.0f}; "
-                f"{t(lang, 'md_breakeven')} {po.breakeven:g}; {loss}"
+                f"  - {t(lang, 'md_payoff')}: {t(lang, 'md_max_profit')} ${format_amount(po.max_profit)}; "
+                f"{t(lang, 'md_breakeven')} {wheel_breakeven(po)}; {loss}"
             )
             lines.append(f"  - {t(lang, 'md_payoff_note')}")
     if run.desk.portfolio_note:
@@ -221,7 +233,7 @@ def print_run(run: DeskRun, console: Console | None = None) -> None:
     lang = run.language
     console.print(
         f"[bold]{t(lang, 'desk_title')}[/bold] {t(lang, 'as_of')} {run.as_of} | "
-        f"{t(lang, 'cash_label')} ${run.cash:,.0f} | LLM={run.llm_label}"
+        f"{t(lang, 'cash_label')} ${format_amount(run.cash)} | LLM={run.llm_label}"
     )
     console.print(f"[dim]{t(lang, 'data_note')}[/dim]")
     if run.market:
@@ -274,13 +286,13 @@ def print_run(run: DeskRun, console: Console | None = None) -> None:
                 str(cand.csp.dte),
                 f"{cand.csp.bid:.2f}/{cand.csp.ask:.2f}",
                 (
-                    f"${cand.premium_per_contract:.0f} last"
+                    f"${format_amount(cand.premium_per_contract)} last"
                     if cand.csp.quote_source.value == "last"
-                    else f"${cand.premium_per_contract:.0f}"
+                    else f"${format_amount(cand.premium_per_contract)}"
                 ),
                 str(cand.score.total) if cand.score else "—",
                 str(cand.csp_contracts),
-                f"{cand.assignment_cash:,.0f}",
+                f"{format_amount(cand.assignment_cash)}",
             )
         console.print(table)
         ctx = snap.iv_context

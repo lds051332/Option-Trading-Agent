@@ -144,3 +144,26 @@ def test_capabilities_mention_both_books_and_limit():
     zh = render_capabilities("zh", 3)
     assert "Cash-secured puts" in en and "Covered calls" in en and "Up to 3 tickers" in en
     assert "备兑 Call" in zh and "最多 3 个标的" in zh
+
+
+@pytest.mark.parametrize("lang", ["en", "zh"])
+def test_wheel_render_keeps_cents_and_hides_unreachable_breakeven(lang):
+    from option_desk.config import Settings
+    from option_desk.report import render_markdown
+    from option_desk.schemas import DeskMode
+    from tests.test_desk import _call_snap
+    from tests.wheel_baseline import _run as recorded_run
+
+    snap = _call_snap(cost_basis=200)
+    bucket = snap.buckets[DeltaBucket.STANDARD]
+    bucket.csp.mid = 1.0525
+    bucket.premium_per_contract = 105.25
+    settings = Settings(tickers="NVDA", desk_mode="call", shares=300, cost_basis=200, output_language=lang)
+    run = recorded_run([snap], 0, settings, mode=DeskMode.CALL)
+    request = DeskRequest(mode="call", tickers=["NVDA"], shares=300, cost_basis=200, language=lang)
+    assert run.desk.decisions[0].payoff.breakevens == []
+    for text in (render_run(run, request), render_markdown(run)):
+        assert "198.94" not in text
+        assert ("breakeven —" if lang == "en" else "盈亏平衡 —") in text
+        assert "5,684.25" in text and "59,684.25" in text
+        assert "$105.25" in text

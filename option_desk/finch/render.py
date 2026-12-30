@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from option_desk.finch.parse import DeskRequest
 from option_desk.finch.text import ft
 from option_desk.i18n import iv_regime_label, localize_hard_reason, market_label, normalize_lang, t
-from option_desk.report import history_summary, trend_summary
+from option_desk.report import format_amount as _money, history_summary, trend_summary, wheel_breakeven
 from option_desk.schemas import (
     BucketCandidate,
     ContractQuote,
@@ -27,10 +27,6 @@ def _kv(lang: str, label: str, value: str) -> str:
 
 def _pct(value: float | None) -> str:
     return "—" if value is None else f"{value:.0%}"
-
-
-def _money(value: float) -> str:
-    return f"{value:,.0f}"
 
 
 def render_capabilities(lang: str, max_tickers: int) -> str:
@@ -72,13 +68,13 @@ def _payoff(decision: TickerDecision, lang: str) -> str | None:
     if lang == "zh":
         body = (
             f"{t(lang, 'md_max_profit')} ${_money(payoff.max_profit)}；"
-            f"{t(lang, 'md_breakeven')} {payoff.breakeven:g}；"
+            f"{t(lang, 'md_breakeven')} {wheel_breakeven(payoff)}；"
             f"{t(lang, 'md_max_loss')} ${_money(payoff.max_loss)}（{loss_note}）"
         )
     else:
         body = (
             f"{t(lang, 'md_max_profit')} ${_money(payoff.max_profit)}; "
-            f"{t(lang, 'md_breakeven')} {payoff.breakeven:g}; "
+            f"{t(lang, 'md_breakeven')} {wheel_breakeven(payoff)}; "
             f"{t(lang, 'md_max_loss')} ${_money(payoff.max_loss)} ({loss_note})"
         )
     return _kv(lang, t(lang, "md_payoff"), body)
@@ -150,9 +146,9 @@ def _bucket_lines(bucket: DeltaBucket, cand: BucketCandidate | None, snap: Ticke
         f"Δ {quote.delta:.3f}",
         f"{t(lang, 'dte')} {quote.dte}",
         _quote_price(quote, lang),
-        f"{t(lang, 'premium')} ${cand.premium_per_contract:.0f}{ft(lang, 'per_ct')}",
+        f"{t(lang, 'premium')} ${_money(cand.premium_per_contract)}{ft(lang, 'per_ct')}",
     ]
-    spread = None if snap.mode is DeskMode.CALL else cand.spread
+    spread = cand.spread if snap.mode is DeskMode.PUT and cand.spread and cand.spread.contracts > 0 else None
     if snap.mode is DeskMode.CALL:
         parts.append(ft(lang, "qty_call", n=cand.csp_contracts))
     else:
@@ -163,7 +159,7 @@ def _bucket_lines(bucket: DeltaBucket, cand: BucketCandidate | None, snap: Ticke
                     lang,
                     "spread",
                     strike=f"{spread.long.strike:g}",
-                    loss=f"{spread.max_loss_per_contract:.0f}",
+                    loss=_money(spread.max_loss_per_contract),
                     n=spread.contracts,
                 )
             )
