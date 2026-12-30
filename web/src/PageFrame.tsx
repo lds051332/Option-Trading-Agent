@@ -3,6 +3,7 @@ import { ConsentBanner } from "./Ads";
 import { openConsentSettings, useAds } from "./adsense";
 import { useI18n } from "./locale";
 import { Link } from "./router";
+import { Modal, Navigation, Toolbar, Wordmark } from "./Workspace";
 import { media } from "./staticMedia";
 
 type Rail = "wechat" | "alipay" | "add";
@@ -52,36 +53,33 @@ export function PageFrame({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   const rails = useRails();
   const [rail, setRail] = useState<Rail | null>(null);
-  const frameClass = [
-    "page-frame",
-    HAS_PAY ? "has-pay" : "",
-    HAS_CONTACT ? "has-contact" : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
-
+  const [panel, setPanel] = useState<"pay" | "contact" | null>(null);
   return (
-    <div className={frameClass}>
-      {HAS_PAY ? (
-        <aside className="page-rail page-rail-pay" aria-label={t("frame.payLabel")}>
-          <PayTicket compact onOpen={setRail} rails={rails.pay} />
-        </aside>
-      ) : null}
+    <div className="page-frame">
+      <Navigation
+        onPay={HAS_PAY ? () => setPanel("pay") : undefined}
+        onContact={HAS_CONTACT && rails.contact ? () => setPanel("contact") : undefined}
+      />
       <div className="page-main">
-        {children}
+        <header className="workspace-bar">
+          <Wordmark />
+          <Toolbar />
+        </header>
+        <main>{children}</main>
         <SiteFooter />
       </div>
-      {HAS_CONTACT && rails.contact ? (
-        <aside className="page-rail page-rail-contact" aria-label={t("frame.contactLabel")}>
-          <ContactTicket compact onOpen={setRail} rail={rails.contact} />
-        </aside>
-      ) : null}
-      {HAS_PAY || HAS_CONTACT ? (
-        <div className="page-dock">
-          {HAS_PAY ? <PayTicket onOpen={setRail} rails={rails.pay} /> : null}
-          {HAS_CONTACT && rails.contact ? <ContactTicket onOpen={setRail} rail={rails.contact} /> : null}
-        </div>
-      ) : null}
+      {panel && (
+        <Modal
+          title={t(panel === "pay" ? "frame.tipTitle" : "frame.contactTitle")}
+          close={() => setPanel(null)}
+        >
+          {panel === "pay" ? (
+            <PayTicket onOpen={setRail} rails={rails.pay} />
+          ) : (
+            rails.contact && <ContactTicket onOpen={setRail} rail={rails.contact} />
+          )}
+        </Modal>
+      )}
       {rails.all.length > 0 ? (
         <QrDialog rails={rails.all} rail={rail} onRail={setRail} onClose={() => setRail(null)} />
       ) : null}
@@ -102,65 +100,49 @@ function SiteFooter() {
           {t("footer.cookies")}
         </button>
       ) : null}
-      <span>© {new Date().getFullYear()} {t("common.brand")}</span>
+      <span>
+        © {new Date().getFullYear()} {t("common.brand")}
+      </span>
     </footer>
   );
 }
 
-function PayTicket({
-  compact = false,
-  onOpen,
-  rails,
-}: {
-  compact?: boolean;
-  onOpen: OpenFn;
-  rails: QrItem[];
-}) {
+function PayTicket({ onOpen, rails }: { onOpen: OpenFn; rails: QrItem[] }) {
   const { t } = useI18n();
   return (
-    <section className={`ticket tip-slip qr-ticket${compact ? " qr-ticket-compact" : ""}`}>
-      <p className="qr-kicker">Desk float</p>
+    <section className="ticket qr-ticket">
       <h2>{t("frame.tipTitle")}</h2>
       <p className="qr-body">{t("frame.tipBody")}</p>
       {rails.length > 0 ? (
         <>
           <QrStack rails={rails} tabs={rails.length > 1} onOpen={onOpen} />
-          <p className="qr-foot">{compact ? t("frame.tipFootCompact") : t("frame.tipFoot")}</p>
+          <p className="qr-foot">{t("frame.tipFoot")}</p>
         </>
       ) : null}
-      {HAS_PAYPAL ? <PaypalTip compact={compact} /> : null}
+      {HAS_PAYPAL ? <PaypalTip /> : null}
     </section>
   );
 }
 
-function ContactTicket({
-  compact = false,
-  onOpen,
-  rail,
-}: {
-  compact?: boolean;
-  onOpen: OpenFn;
-  rail: QrItem;
-}) {
+function ContactTicket({ onOpen, rail }: { onOpen: OpenFn; rail: QrItem }) {
   const { t } = useI18n();
   return (
-    <section className={`ticket qr-ticket qr-ticket-contact${compact ? " qr-ticket-compact" : ""}`}>
-      <p className="qr-kicker">Contact</p>
+    <section className="ticket qr-ticket">
       <h2>{t("frame.contactTitle")}</h2>
       <p className="qr-body">{t("frame.contactBody")}</p>
       <ContactEmail />
       <QrStack rails={[rail]} tabs={false} onOpen={onOpen} />
-      <p className="qr-foot">{compact ? t("frame.contactFootCompact") : t("frame.contactFoot")}</p>
+      <p className="qr-foot">{t("frame.contactFoot")}</p>
     </section>
   );
 }
 
-function PaypalTip({ compact = false }: { compact?: boolean }) {
+function PaypalTip() {
   const { t } = useI18n();
   return (
     <div className="paypal-slip">
       <p className="paypal-kicker">{t("frame.paypal")}</p>
-      <p className="paypal-hint">{compact ? t("frame.paypalHintCompact") : t("frame.paypalHint")}</p>
+      <p className="paypal-hint">{t("frame.paypalHint")}</p>
       <div className="paypal-amounts" role="group" aria-label={t("frame.paypalAmounts")}>
         {PAYPAL_AMOUNTS.map((amount) => {
           const label = `$${amount}`;
@@ -251,15 +233,29 @@ async function writeClipboard(text: string): Promise<boolean> {
   }
 }
 
-function QrStack({
-  rails,
-  tabs,
-  onOpen,
-}: {
-  rails: QrItem[];
-  tabs: boolean;
-  onOpen: OpenFn;
-}) {
+function QrImage({ item, enlarged = false }: { item: QrItem; enlarged?: boolean }) {
+  const { lang } = useI18n();
+  const [failed, setFailed] = useState(false);
+  return failed ? (
+    <span className="qr-unavailable" role="status">
+      {lang === "zh"
+        ? "二维码加载失败，请检查网络后重试。"
+        : "QR code unavailable. Check your connection and retry."}
+    </span>
+  ) : (
+    <img
+      src={item.src}
+      alt={item.alt}
+      width={432}
+      height={450}
+      draggable={false}
+      onError={() => setFailed(true)}
+      className={enlarged ? "tip-dialog-qr" : undefined}
+    />
+  );
+}
+
+function QrStack({ rails, tabs, onOpen }: { rails: QrItem[]; tabs: boolean; onOpen: OpenFn }) {
   const { t } = useI18n();
   const [preview, setPreview] = useState<Rail>(rails[0]?.id ?? "wechat");
   if (rails.length === 0) return null;
@@ -290,7 +286,7 @@ function QrStack({
             onClick={() => onOpen(item.id)}
           >
             <span className="tip-rail-label">{item.label}</span>
-            <img src={item.src} alt={item.alt} width={432} height={450} draggable={false} />
+            <QrImage item={item} />
             <span className="tip-rail-open">{t("frame.openQr")}</span>
           </button>
         ))}
@@ -337,9 +333,12 @@ function QrDialog({
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="font-[family-name:var(--font-mono)] text-[11px] tracking-[0.26em] text-[var(--brass)] uppercase">
-              {pay ? "Desk float" : "Contact"}
+              {current.label}
             </p>
-            <h2 id={titleId} className="mt-1 font-[family-name:var(--font-display)] text-2xl text-[var(--chalk)]">
+            <h2
+              id={titleId}
+              className="mt-1 font-[family-name:var(--font-display)] text-2xl text-[var(--chalk)]"
+            >
               {pay ? t("frame.tipTitle") : t("frame.contactTitle")}
             </h2>
           </div>
@@ -367,14 +366,7 @@ function QrDialog({
             ))}
           </div>
         ) : null}
-        <img
-          src={current.src}
-          alt={current.alt}
-          width={432}
-          height={450}
-          draggable={false}
-          className="tip-dialog-qr"
-        />
+        {rail && <QrImage key={current.id} item={current} enlarged />}
         <p className="mt-3 text-center text-[12px] leading-relaxed text-[var(--mute)]">
           {t("frame.saveScan", { app: current.app })}
         </p>

@@ -1,9 +1,9 @@
+import { Icon, Modal } from "./Workspace";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { evaluatePositions, fetchRollCandidates } from "./api";
-import { BrandLockup } from "./Brand";
 import { PositionForm } from "./PositionForm";
 import { dateLocale, type MsgKey } from "./i18n";
-import { LangSwitch, useI18n } from "./locale";
+import { useI18n } from "./locale";
 import {
   addPosition,
   applyImport,
@@ -17,7 +17,8 @@ import {
   parseImportPayload,
   rollPosition,
   savePositionSettings,
-  StorageError,
+  POSITIONS_KEY,
+  POSITION_SETTINGS_KEY,
   updatePosition,
   type Position,
   type PositionDraft,
@@ -28,7 +29,7 @@ import {
 import { Link } from "./router";
 
 function money(value: number): string {
-  const abs = Math.abs(value).toLocaleString("en-US", { maximumFractionDigits: 0 });
+  const abs = Math.abs(value).toLocaleString("en-US", { maximumFractionDigits: 2 });
   if (value > 0) return `+$${abs}`;
   if (value < 0) return `-$${abs}`;
   return `$${abs}`;
@@ -51,7 +52,7 @@ function formatWhen(iso: string, locale: string): string {
 function formatExpiry(expiry: string, locale: string): string {
   const date = new Date(`${expiry}T00:00:00`);
   if (Number.isNaN(date.getTime())) return expiry;
-  return date.toLocaleDateString(locale, { month: "short", day: "numeric" });
+  return date.toLocaleDateString(locale, { year: "numeric", month: "short", day: "numeric" });
 }
 
 export function PositionsPage() {
@@ -67,9 +68,11 @@ export function PositionsPage() {
     }
   });
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [form, setForm] = useState<{ mode: "add" | "edit"; initial?: Position | PositionDraft; confirm?: boolean } | null>(
-    null,
-  );
+  const [form, setForm] = useState<{
+    mode: "add" | "edit";
+    initial?: Position | PositionDraft;
+    confirm?: boolean;
+  } | null>(null);
   const [evaluations, setEvaluations] = useState<Record<string, PositionEvaluation>>({});
   const [evalError, setEvalError] = useState<string | null>(null);
   const [evalLoading, setEvalLoading] = useState(false);
@@ -83,27 +86,50 @@ export function PositionsPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const evalRef = useRef(0);
 
-  const reload = useCallback(() => {
-    try {
-      setStorageError(false);
-      setPositions(loadPositions());
-    } catch (err) {
-      if (err instanceof StorageError) setStorageError(true);
-      else setStorageError(true);
-    }
+  const clearQuotes = useCallback(() => {
+    // Ignore in-flight prices for an earlier book or rule set.
+    evalRef.current += 1;
+    setEvaluations({});
+    setMarketOpen(null);
+    setFetchedAt(null);
+    setEvalError(null);
+    setEvalLoading(false);
   }, []);
+
+  const reload = useCallback(() => {
+    clearQuotes();
+    try {
+      setPositions(loadPositions());
+      setStorageError(false);
+    } catch {
+      setPositions([]);
+      setStorageError(true);
+    }
+  }, [clearQuotes]);
 
   useEffect(() => {
     reload();
-  }, [reload]);
-
-  useEffect(() => {
     const onStorage = (event: StorageEvent) => {
-      if (event.key === "option-desk:positions:v1") reload();
+      if (event.key === POSITIONS_KEY || event.key == null) {
+        setClosing(null);
+        setRolling(null);
+        setForm(null);
+        setNotice(null);
+        reload();
+      }
+      if (event.key === POSITION_SETTINGS_KEY || event.key == null) {
+        clearQuotes();
+        setSettingsOpen(false);
+        try {
+          setSettings(loadPositionSettings());
+        } catch {
+          setEvalError(t("positions.storageError"));
+        }
+      }
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [reload]);
+  }, [reload, clearQuotes, t]);
 
   const opens = useMemo(() => openPositions(positions), [positions]);
   const sortedOpens = useMemo(() => {
@@ -119,13 +145,9 @@ export function PositionsPage() {
   const history = useMemo(() => historyPositions(positions), [positions]);
 
   const refreshQuotes = useCallback(async () => {
-    if (opens.length === 0) {
-      setEvaluations({});
-      setFetchedAt(null);
-      setEvalError(null);
-      return;
-    }
-    const token = ++evalRef.current;
+    clearQuotes();
+    if (opens.length === 0) return;
+    const token = evalRef.current;
     setEvalLoading(true);
     setEvalError(null);
     try {
@@ -143,32 +165,16 @@ export function PositionsPage() {
     } finally {
       if (token === evalRef.current) setEvalLoading(false);
     }
-  }, [opens, settings, t]);
+  }, [opens, settings, t, clearQuotes]);
 
-  useEffect(() => {
-    if (opens.length > 0) return;
-    evalRef.current += 1;
-    setEvaluations({});
-    setFetchedAt(null);
-    setEvalError(null);
-    setEvalLoading(false);
-  }, [opens.length]);
-
+  const pricedCount = opens.filter((p) => evaluations[p.id]?.markPnl != null).length;
+  const assessed = opens.some((p) => evaluations[p.id]?.management.action != null);
   const closeCount = opens.filter((item) => evaluations[item.id]?.management.action === "CLOSE").length;
   const rollCount = opens.filter((item) => evaluations[item.id]?.management.action === "ROLL").length;
   const estimatedPnl = opens.reduce((sum, item) => {
     const pnl = evaluations[item.id]?.markPnl;
     return pnl == null ? sum : sum + pnl;
   }, 0);
-
-  function dropEvaluation(id: string) {
-    setEvaluations((prev) => {
-      if (!(id in prev)) return prev;
-      const next = { ...prev };
-      delete next[id];
-      return next;
-    });
-  }
 
   function saveDraft(draft: PositionDraft) {
     if (form?.mode === "edit" && form.initial && "id" in form.initial) {
@@ -177,7 +183,6 @@ export function PositionsPage() {
         ...draft,
         ticker: draft.ticker,
       });
-      dropEvaluation(id);
     } else {
       addPosition(draft);
     }
@@ -187,19 +192,20 @@ export function PositionsPage() {
   }
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-2xl flex-col px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]">
-      <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <BrandLockup title={t("positions.title")} />
-        <div className="flex shrink-0 items-center gap-2">
-          <LangSwitch />
-          <Link to="/" className="inline-flex min-h-11 items-center px-2 text-sm text-[var(--mute)]">
-            {t("common.back")}
-          </Link>
+    <div className="portfolio">
+      <div className="page-heading">
+        <div>
+          <h1>{t("positions.title")}</h1>
+          <p>
+            {lang === "zh"
+              ? "持仓保存在当前浏览器中，可导出备份。"
+              : "Positions are stored in this browser. Export a backup to keep a copy."}
+          </p>
         </div>
-      </header>
+      </div>
 
       {storageError ? (
-        <section className="ticket px-5 py-6 pl-8">
+        <section className="ticket empty-book px-5 py-6 pl-8">
           <h1 className="font-[family-name:var(--font-display)] text-2xl">{t("positions.storageError")}</h1>
           <p className="mt-3 text-sm text-[var(--mute)]">{t("positions.storageErrorHint")}</p>
           <button
@@ -211,11 +217,11 @@ export function PositionsPage() {
           </button>
         </section>
       ) : positions.length === 0 ? (
-        <section className="ticket px-5 py-6 pl-8">
-          <p className="font-[family-name:var(--font-mono)] text-[11px] tracking-[0.22em] text-[var(--brass)] uppercase">
-            {t("positions.title")}
-          </p>
-          <h1 className="mt-3 font-[family-name:var(--font-display)] text-2xl">{t("positions.empty")}</h1>
+        <section className="ticket empty-book px-5 py-6 pl-8">
+          <span className="book-icon">
+            <Icon name="case" size={34} />
+          </span>
+          <h2>{t("positions.empty")}</h2>
           <p className="mt-3 text-sm leading-relaxed text-[var(--mute)]">{t("positions.emptyHint")}</p>
           <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             <button
@@ -248,28 +254,37 @@ export function PositionsPage() {
         </section>
       ) : (
         <>
-          <section className="ticket mb-4 px-5 py-5 pl-8">
-            <p className="font-[family-name:var(--font-mono)] text-[11px] tracking-[0.22em] text-[var(--brass)] uppercase">
-              {t("positions.title")}
-            </p>
-            <p className="mt-3 font-[family-name:var(--font-display)] text-2xl">
-              {t("positions.openCount", { n: opens.length })}
-            </p>
-            <p className="mt-2 text-sm text-[var(--mute)]">
-              {t("positions.closeCandidates", { n: closeCount })} · {t("positions.rollCandidateCount", { n: rollCount })}
-            </p>
-            <p className="mt-3 font-[family-name:var(--font-mono)] text-sm">
-              {t("positions.estimatedOptionPnl")}{" "}
-              {opens.some((item) => evaluations[item.id]?.markPnl != null) ? (
-                <>
-                  <span className={estimatedPnl >= 0 ? "text-[var(--open)]" : "text-[var(--skip)]"}>{money(estimatedPnl)}</span>
-                  <span className="ml-2 text-xs text-[var(--mute)]">{t("positions.estimated")}</span>
-                </>
-              ) : (
-                <span className="text-[var(--mute)]">—</span>
-              )}
-            </p>
-            {marketOpen === false ? <p className="mt-2 text-xs text-[var(--skip)]">{t("positions.marketClosed")}</p> : null}
+          <section className="ticket mb-4 account-summary">
+            <dl className="portfolio-stats" aria-live="polite">
+              <div>
+                <dt>{lang === "zh" ? "未平仓" : "Open positions"}</dt>
+                <dd>{opens.length}</dd>
+              </div>
+              <div>
+                <dt>{t("positions.closeCandidate")}</dt>
+                <dd>{assessed ? closeCount : "—"}</dd>
+              </div>
+              <div>
+                <dt>{t("positions.rollCandidate")}</dt>
+                <dd>{assessed ? rollCount : "—"}</dd>
+              </div>
+              <div>
+                <dt>{t("positions.estimatedOptionPnl")}</dt>
+                <dd className={!pricedCount ? "" : estimatedPnl >= 0 ? "positive" : "negative"}>
+                  {pricedCount ? money(estimatedPnl) : "—"}
+                </dd>
+              </div>
+            </dl>
+            {fetchedAt && (
+              <p className="small-note">
+                {lang === "zh"
+                  ? `已估值 ${pricedCount} / ${opens.length} 笔，仅汇总有报价的期权。`
+                  : `Priced ${pricedCount} of ${opens.length}. Only quoted options are included.`}
+              </p>
+            )}
+            {marketOpen === false ? (
+              <p className="mt-2 text-xs text-[var(--skip)]">{t("positions.marketClosed")}</p>
+            ) : null}
             {fetchedAt ? (
               <p className="mt-1 font-[family-name:var(--font-mono)] text-[11px] text-[var(--mute)]">
                 {t("positions.fetchedAt", { when: formatWhen(fetchedAt, locale) })}
@@ -278,32 +293,48 @@ export function PositionsPage() {
               <p className="mt-2 text-sm text-[var(--chalk)]">{t("positions.refreshHint")}</p>
             )}
             {evalError ? <p className="mt-2 text-sm text-[var(--skip)]">{evalError}</p> : null}
-            <button
-              type="button"
-              className={`revalue-btn mt-4 ${opens.length > 0 && !fetchedAt && !evalLoading ? "revalue-btn-pending" : ""}`}
-              onClick={() => void refreshQuotes()}
-              disabled={opens.length === 0 || evalLoading}
-            >
-              {evalLoading ? (
-                <>
-                  <span className="pulse-dot" aria-hidden="true" />
-                  {t("positions.loadingQuotes")}
-                </>
-              ) : (
-                t("positions.refresh")
-              )}
-            </button>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button type="button" className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm" onClick={() => setForm({ mode: "add" })}>
+            <div className="portfolio-actions">
+              <button
+                type="button"
+                className={`revalue-btn ${opens.length > 0 && !fetchedAt && !evalLoading ? "revalue-btn-pending" : ""}`}
+                onClick={() => void refreshQuotes()}
+                disabled={opens.length === 0 || evalLoading}
+              >
+                {evalLoading ? (
+                  <>
+                    <span className="pulse-dot" aria-hidden="true" />
+                    {t("positions.loadingQuotes")}
+                  </>
+                ) : (
+                  t("positions.refresh")
+                )}
+              </button>
+              <button
+                type="button"
+                className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm"
+                onClick={() => setForm({ mode: "add" })}
+              >
                 + {t("positions.add")}
               </button>
-              <button type="button" className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm" onClick={() => setImportOpen(true)}>
+              <button
+                type="button"
+                className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm"
+                onClick={() => setImportOpen(true)}
+              >
                 {t("positions.import")}
               </button>
-              <button type="button" className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm" onClick={() => downloadPositionsJson(positions)}>
+              <button
+                type="button"
+                className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm"
+                onClick={() => downloadPositionsJson(positions)}
+              >
                 {t("positions.export")}
               </button>
-              <button type="button" className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm" onClick={() => setSettingsOpen((open) => !open)}>
+              <button
+                type="button"
+                className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm"
+                onClick={() => setSettingsOpen((open) => !open)}
+              >
                 {t("positions.settings")}
               </button>
             </div>
@@ -313,16 +344,14 @@ export function PositionsPage() {
                 onSave={(next) => {
                   const saved = savePositionSettings(next);
                   setSettings(saved);
-                  setEvaluations({});
-                  setFetchedAt(null);
-                  setMarketOpen(null);
+                  clearQuotes();
                   setNotice(t("positions.settingsSaved"));
                 }}
               />
             ) : null}
           </section>
 
-          <div className="flex flex-col gap-4">
+          <div className="open-grid">
             {sortedOpens.map((position) => (
               <PositionCard
                 key={position.id}
@@ -333,7 +362,6 @@ export function PositionsPage() {
                 onDelete={() => {
                   if (window.confirm(t("positions.confirmDelete"))) {
                     deletePosition(position.id);
-                    dropEvaluation(position.id);
                     reload();
                   }
                 }}
@@ -359,7 +387,16 @@ export function PositionsPage() {
       )}
 
       {notice ? <p className="mt-4 text-sm text-[var(--open)]">{notice}</p> : null}
-      {importMessage ? <p className="mt-2 text-sm text-[var(--open)]">{importMessage}</p> : null}
+      {importMessage ? (
+        <p
+          role="status"
+          className={
+            importMessage === t("positions.importInvalid") ? "mt-2 text-sm negative" : "mt-2 text-sm positive"
+          }
+        >
+          {importMessage}
+        </p>
+      ) : null}
 
       {form ? (
         <PositionForm
@@ -378,7 +415,6 @@ export function PositionsPage() {
           onCancel={() => setClosing(null)}
           onConfirm={(closePrice, fees) => {
             closePosition(closing.id, { closePrice, fees });
-            dropEvaluation(closing.id);
             setClosing(null);
             reload();
           }}
@@ -392,7 +428,6 @@ export function PositionsPage() {
           onCancel={() => setRolling(null)}
           onConfirm={(payload) => {
             rollPosition(rolling.id, payload);
-            dropEvaluation(rolling.id);
             setRolling(null);
             reload();
           }}
@@ -411,13 +446,11 @@ export function PositionsPage() {
               const existing = storageError ? [] : loadPositions();
               applyImport(existing, incoming, importMode);
               setStorageError(false);
-              setEvaluations({});
-              setFetchedAt(null);
-              setMarketOpen(null);
               setImportOpen(false);
               setImportMessage(t("positions.importOk", { n: incoming.length }));
               reload();
             } catch {
+              setImportOpen(false);
               setImportMessage(t("positions.importInvalid"));
             }
           }}
@@ -452,7 +485,7 @@ function PositionCard({
   onClose: () => void;
   onRoll: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const right = position.optionType === "CALL" ? "C" : "P";
   const valued = evaluation != null;
   const action = evaluation?.management.action ?? null;
@@ -481,22 +514,41 @@ function PositionCard({
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="font-[family-name:var(--font-mono)] text-sm text-[var(--mute)]">
-            {position.ticker} · {position.strategy === "COVERED_CALL" ? t("positions.coveredCall") : t("positions.csp")}
+            <b className="book-symbol">{position.ticker}</b> ·{" "}
+            {position.strategy === "COVERED_CALL" ? t("positions.coveredCall") : t("positions.csp")}
           </p>
           <p className="mt-1 font-[family-name:var(--font-mono)] text-lg">
             {position.strike}
             {right} · {formatExpiry(position.expiry, locale)}
           </p>
-          <p className="text-xs text-[var(--mute)]">{t("positions.contractsUnit", { n: position.contracts })}</p>
+          <p className="text-xs text-[var(--mute)]">
+            {t("positions.contractsUnit", { n: position.contracts })}
+          </p>
         </div>
         <span className={`stamp shrink-0 ${stamp}`}>{stampText}</span>
       </div>
 
+      {position.strategy === "COVERED_CALL" && (position.shares ?? 0) < position.contracts * 100 && (
+        <p className="negative mt-2" role="alert">
+          {lang === "zh"
+            ? "记录的股数不足以覆盖全部合约，请核对持仓。"
+            : "Recorded shares do not cover all contracts. Review this position."}
+        </p>
+      )}
       <dl className="position-metrics mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-3">
         <Metric label={t("positions.entryPremium")} value={premium(position.entryPremium)} />
-        <Metric label={t("positions.current")} value={evaluation?.contract ? premium(evaluation.contract.mid) : t("positions.none")} />
-        <Metric label={t("positions.dte")} value={evaluation?.contract ? String(evaluation.contract.dte) : "—"} />
-        <Metric label={t("positions.delta")} value={evaluation?.contract ? evaluation.contract.delta.toFixed(2) : "—"} />
+        <Metric
+          label={t("positions.current")}
+          value={evaluation?.contract ? premium(evaluation.contract.mid) : t("positions.none")}
+        />
+        <Metric
+          label={t("positions.dte")}
+          value={evaluation?.contract ? String(evaluation.contract.dte) : "—"}
+        />
+        <Metric
+          label={t("positions.delta")}
+          value={evaluation?.contract ? evaluation.contract.delta.toFixed(2) : "—"}
+        />
         <Metric
           label={t("positions.profitCapture")}
           value={evaluation?.profitCapture == null ? "—" : pct(evaluation.profitCapture)}
@@ -509,7 +561,9 @@ function PositionCard({
       </dl>
 
       {evaluation?.itm != null ? (
-        <p className="mt-3 text-xs text-[var(--mute)]">{evaluation.itm ? t("positions.itm") : t("positions.otm")}</p>
+        <p className="mt-3 text-xs text-[var(--mute)]">
+          {evaluation.itm ? t("positions.itm") : t("positions.otm")}
+        </p>
       ) : null}
       {!valued ? (
         <p className="mt-3 text-sm text-[var(--mute)]">{t("positions.notValuedHint")}</p>
@@ -523,16 +577,32 @@ function PositionCard({
       ) : null}
 
       <div className="mt-4 flex flex-wrap gap-2">
-        <button type="button" className="min-h-11 rounded-sm bg-[var(--brass)] px-3 text-sm font-semibold text-[var(--night)]" onClick={onClose}>
+        <button
+          type="button"
+          className="min-h-11 rounded-sm bg-[var(--brass)] px-3 text-sm font-semibold text-[var(--night)]"
+          onClick={onClose}
+        >
           {t("positions.closePosition")}
         </button>
-        <button type="button" className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm" onClick={onRoll}>
+        <button
+          type="button"
+          className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm"
+          onClick={onRoll}
+        >
           {t("positions.roll")}
         </button>
-        <button type="button" className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm" onClick={onEdit}>
+        <button
+          type="button"
+          className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm"
+          onClick={onEdit}
+        >
           {t("positions.edit")}
         </button>
-        <button type="button" className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm text-[var(--skip)]" onClick={onDelete}>
+        <button
+          type="button"
+          className="min-h-11 rounded-sm border border-[var(--hairline)] px-3 text-sm text-[var(--skip)]"
+          onClick={onDelete}
+        >
           {t("positions.delete")}
         </button>
       </div>
@@ -543,8 +613,12 @@ function PositionCard({
 function Metric({ label, value, tone }: { label: string; value: string; tone?: "up" | "down" }) {
   return (
     <div>
-      <dt className="font-[family-name:var(--font-mono)] text-[11px] tracking-wide text-[var(--mute)] uppercase">{label}</dt>
-      <dd className={`mt-1 font-[family-name:var(--font-mono)] ${tone === "up" ? "text-[var(--open)]" : tone === "down" ? "text-[var(--skip)]" : ""}`}>
+      <dt className="font-[family-name:var(--font-mono)] text-[11px] tracking-wide text-[var(--mute)] uppercase">
+        {label}
+      </dt>
+      <dd
+        className={`mt-1 font-[family-name:var(--font-mono)] ${tone === "up" ? "text-[var(--open)]" : tone === "down" ? "text-[var(--skip)]" : ""}`}
+      >
         {value}
       </dd>
     </div>
@@ -562,7 +636,9 @@ function HistoryCard({ position, locale }: { position: Position; locale: string 
         {position.status === "ROLLED" ? t("positions.statusRolled") : t("positions.statusClosed")}
       </p>
       {position.realizedPnl != null ? (
-        <p className={`mt-1 text-sm ${position.realizedPnl >= 0 ? "text-[var(--open)]" : "text-[var(--skip)]"}`}>
+        <p
+          className={`mt-1 text-sm ${position.realizedPnl >= 0 ? "text-[var(--open)]" : "text-[var(--skip)]"}`}
+        >
           {t("positions.realizedPnl")} {money(position.realizedPnl)}
         </p>
       ) : null}
@@ -583,7 +659,8 @@ function SettingsPanel({
   const [nearExpiryProfitTarget, setNearExpiryProfitTarget] = useState(
     String(Math.round(settings.nearExpiryProfitTarget * 100)),
   );
-  const field = "mt-2 min-h-11 w-full rounded-sm border border-[var(--hairline)] bg-[var(--night)] px-3 font-[family-name:var(--font-mono)]";
+  const field =
+    "mt-2 min-h-11 w-full rounded-sm border border-[var(--hairline)] bg-[var(--night)] px-3 font-[family-name:var(--font-mono)]";
   return (
     <form
       className="mt-4 border-t border-[var(--hairline)] pt-4"
@@ -599,18 +676,42 @@ function SettingsPanel({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <label className="text-xs tracking-wide text-[var(--mute)] uppercase">
           {t("positions.profitTarget")} %
-          <input className={field} type="number" min={1} max={99} value={profitTarget} onChange={(e) => setProfitTarget(e.target.value)} />
+          <input
+            className={field}
+            type="number"
+            min={1}
+            max={99}
+            value={profitTarget}
+            onChange={(e) => setProfitTarget(e.target.value)}
+          />
         </label>
         <label className="text-xs tracking-wide text-[var(--mute)] uppercase">
           {t("positions.nearExpiryDte")}
-          <input className={field} type="number" min={0} max={14} value={nearExpiryDte} onChange={(e) => setNearExpiryDte(e.target.value)} />
+          <input
+            className={field}
+            type="number"
+            min={0}
+            max={14}
+            value={nearExpiryDte}
+            onChange={(e) => setNearExpiryDte(e.target.value)}
+          />
         </label>
         <label className="text-xs tracking-wide text-[var(--mute)] uppercase">
           {t("positions.nearExpiryProfitTarget")} %
-          <input className={field} type="number" min={1} max={99} value={nearExpiryProfitTarget} onChange={(e) => setNearExpiryProfitTarget(e.target.value)} />
+          <input
+            className={field}
+            type="number"
+            min={1}
+            max={99}
+            value={nearExpiryProfitTarget}
+            onChange={(e) => setNearExpiryProfitTarget(e.target.value)}
+          />
         </label>
       </div>
-      <button type="submit" className="mt-3 min-h-11 rounded-sm bg-[var(--brass)] px-4 text-sm font-semibold text-[var(--night)]">
+      <button
+        type="submit"
+        className="mt-3 min-h-11 rounded-sm bg-[var(--brass)] px-4 text-sm font-semibold text-[var(--night)]"
+      >
         {t("common.save")}
       </button>
     </form>
@@ -629,18 +730,20 @@ function CloseDialog({
   onConfirm: (closePrice: number, fees: number) => void;
 }) {
   const { t } = useI18n();
-  const estimate = evaluation?.estimatedClosePrice ?? evaluation?.contract?.ask ?? evaluation?.contract?.mid ?? "";
+  const estimate =
+    evaluation?.estimatedClosePrice ?? evaluation?.contract?.ask ?? evaluation?.contract?.mid ?? "";
   const [closePrice, setClosePrice] = useState(estimate === "" ? "" : String(estimate));
   const [fees, setFees] = useState("0");
-  const field = "mt-2 min-h-11 w-full rounded-sm border border-[var(--hairline)] bg-[var(--night)] px-3 font-[family-name:var(--font-mono)]";
+  const field =
+    "mt-2 min-h-11 w-full rounded-sm border border-[var(--hairline)] bg-[var(--night)] px-3 font-[family-name:var(--font-mono)]";
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/55 p-3 sm:items-center">
+    <Modal variant="position-dialog" close={onCancel} title={t("positions.confirmClose")}>
       <form
         className="ticket w-full max-w-md px-5 py-5 pl-8"
         onSubmit={(event) => {
           event.preventDefault();
           const price = Number(closePrice);
-          if (!(price >= 0)) return;
+          if (!closePrice.trim() || !(price >= 0)) return;
           onConfirm(price, Number(fees) || 0);
         }}
       >
@@ -655,30 +758,54 @@ function CloseDialog({
           {t("positions.currentMark")} {evaluation?.contract ? premium(evaluation.contract.mid) : "—"}
         </p>
         <p className="text-sm text-[var(--mute)]">
-          {t("positions.estimatedClose")} {evaluation?.estimatedClosePrice != null ? premium(evaluation.estimatedClosePrice) : "—"}
+          {t("positions.estimatedClose")}{" "}
+          {evaluation?.estimatedClosePrice != null ? premium(evaluation.estimatedClosePrice) : "—"}
         </p>
         <p className="text-sm text-[var(--mute)]">
-          {t("positions.currentEstimatedPnl")} {evaluation?.estimatedClosePnl != null ? money(evaluation.estimatedClosePnl) : "—"}
+          {t("positions.currentEstimatedPnl")}{" "}
+          {evaluation?.estimatedClosePnl != null ? money(evaluation.estimatedClosePnl) : "—"}
           <span className="ml-1 text-xs">{t("positions.estimated")}</span>
         </p>
         <label className="mt-4 block text-xs tracking-wide text-[var(--mute)] uppercase">
           {t("positions.actualClosePrice")}
-          <input className={field} type="number" min={0} step={0.01} value={closePrice} onChange={(e) => setClosePrice(e.target.value)} />
+          <input
+            className={field}
+            type="number"
+            min={0}
+            step={0.01}
+            required
+            value={closePrice}
+            onChange={(e) => setClosePrice(e.target.value)}
+          />
         </label>
         <label className="mt-3 block text-xs tracking-wide text-[var(--mute)] uppercase">
           {t("positions.fees")}
-          <input className={field} type="number" min={0} step={0.01} value={fees} onChange={(e) => setFees(e.target.value)} />
+          <input
+            className={field}
+            type="number"
+            min={0}
+            step={0.01}
+            value={fees}
+            onChange={(e) => setFees(e.target.value)}
+          />
         </label>
         <div className="mt-5 flex gap-3">
-          <button type="button" className="min-h-11 flex-1 rounded-sm border border-[var(--hairline)]" onClick={onCancel}>
+          <button
+            type="button"
+            className="min-h-11 flex-1 rounded-sm border border-[var(--hairline)]"
+            onClick={onCancel}
+          >
             {t("common.cancel")}
           </button>
-          <button type="submit" className="min-h-11 flex-1 rounded-sm bg-[var(--brass)] font-semibold text-[var(--night)]">
+          <button
+            type="submit"
+            className="min-h-11 flex-1 rounded-sm bg-[var(--brass)] font-semibold text-[var(--night)]"
+          >
             {t("positions.confirmClose")}
           </button>
         </div>
       </form>
-    </div>
+    </Modal>
   );
 }
 
@@ -691,7 +818,13 @@ function RollDialog({
   position: Position;
   evaluation?: PositionEvaluation;
   onCancel: () => void;
-  onConfirm: (payload: { closePrice: number; newPremium: number; newExpiry: string; newStrike: number; fees?: number }) => void;
+  onConfirm: (payload: {
+    closePrice: number;
+    newPremium: number;
+    newExpiry: string;
+    newStrike: number;
+    fees?: number;
+  }) => void;
 }) {
   const { t, lang } = useI18n();
   const locale = dateLocale(lang);
@@ -705,7 +838,8 @@ function RollDialog({
   );
   const [newPremium, setNewPremium] = useState("");
   const [fees, setFees] = useState("0");
-  const field = "mt-2 min-h-11 w-full rounded-sm border border-[var(--hairline)] bg-[var(--night)] px-3 font-[family-name:var(--font-mono)]";
+  const field =
+    "mt-2 min-h-11 w-full rounded-sm border border-[var(--hairline)] bg-[var(--night)] px-3 font-[family-name:var(--font-mono)]";
 
   useEffect(() => {
     let cancelled = false;
@@ -730,12 +864,12 @@ function RollDialog({
   }, [position, evaluation?.estimatedClosePrice, t]);
 
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/55 p-3 sm:items-center">
+    <Modal variant="position-dialog" close={onCancel} title={t("positions.rollCandidates")}>
       <form
-        className="ticket max-h-[min(92dvh,44rem)] w-full max-w-lg overflow-y-auto px-5 py-5 pl-8"
+        className="ticket w-full max-w-lg px-5 py-5 pl-8"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!picked) return;
+          if (!picked || !closePrice.trim() || !newPremium.trim()) return;
           const close = Number(closePrice);
           const premiumIn = Number(newPremium);
           if (!(close >= 0) || !(premiumIn >= 0)) return;
@@ -759,7 +893,9 @@ function RollDialog({
         </p>
         {loading ? <p className="mt-3 text-sm text-[var(--mute)]">{t("positions.loadingQuotes")}</p> : null}
         {error ? <p className="mt-3 text-sm text-[var(--skip)]">{error}</p> : null}
-        {!loading && candidates.length === 0 ? <p className="mt-3 text-sm text-[var(--mute)]">{t("positions.noCandidates")}</p> : null}
+        {!loading && candidates.length === 0 ? (
+          <p className="mt-3 text-sm text-[var(--mute)]">{t("positions.noCandidates")}</p>
+        ) : null}
         <ul className="mt-3 space-y-2">
           {candidates.map((item) => {
             const selected = picked?.contract.contract_id === item.contract.contract_id;
@@ -776,14 +912,17 @@ function RollDialog({
                 >
                   <p className="font-[family-name:var(--font-mono)] text-sm">
                     {formatExpiry(item.contract.expiry, locale)} {item.contract.strike}
-                    {position.optionType === "CALL" ? "C" : "P"} · Δ {item.contract.delta.toFixed(2)} · {premium(item.contract.mid)}
+                    {position.optionType === "CALL" ? "C" : "P"} · Δ {item.contract.delta.toFixed(2)} ·{" "}
+                    {premium(item.contract.mid)}
                   </p>
                   {net != null ? (
                     <p className={`mt-1 text-xs ${net >= 0 ? "text-[var(--open)]" : "text-[var(--skip)]"}`}>
                       {net >= 0 ? t("positions.netCredit") : t("positions.netDebit")} {money(net)}
                     </p>
                   ) : null}
-                  {item.recommended ? <p className="mt-1 text-[11px] text-[var(--brass)]">{t("positions.recommended")}</p> : null}
+                  {item.recommended ? (
+                    <p className="mt-1 text-[11px] text-[var(--brass)]">{t("positions.recommended")}</p>
+                  ) : null}
                 </button>
               </li>
             );
@@ -791,26 +930,57 @@ function RollDialog({
         </ul>
         <label className="mt-4 block text-xs tracking-wide text-[var(--mute)] uppercase">
           {t("positions.actualClosePrice")}
-          <input className={field} type="number" min={0} step={0.01} value={closePrice} onChange={(e) => setClosePrice(e.target.value)} />
+          <input
+            className={field}
+            type="number"
+            min={0}
+            step={0.01}
+            required
+            value={closePrice}
+            onChange={(e) => setClosePrice(e.target.value)}
+          />
         </label>
         <label className="mt-3 block text-xs tracking-wide text-[var(--mute)] uppercase">
           {t("positions.actualNewPremium")}
-          <input className={field} type="number" min={0} step={0.01} value={newPremium} onChange={(e) => setNewPremium(e.target.value)} />
+          <input
+            className={field}
+            type="number"
+            min={0}
+            step={0.01}
+            required
+            value={newPremium}
+            onChange={(e) => setNewPremium(e.target.value)}
+          />
         </label>
         <label className="mt-3 block text-xs tracking-wide text-[var(--mute)] uppercase">
           {t("positions.fees")}
-          <input className={field} type="number" min={0} step={0.01} value={fees} onChange={(e) => setFees(e.target.value)} />
+          <input
+            className={field}
+            type="number"
+            min={0}
+            step={0.01}
+            value={fees}
+            onChange={(e) => setFees(e.target.value)}
+          />
         </label>
         <div className="mt-5 flex gap-3">
-          <button type="button" className="min-h-11 flex-1 rounded-sm border border-[var(--hairline)]" onClick={onCancel}>
+          <button
+            type="button"
+            className="min-h-11 flex-1 rounded-sm border border-[var(--hairline)]"
+            onClick={onCancel}
+          >
             {t("common.cancel")}
           </button>
-          <button type="submit" disabled={!picked} className="min-h-11 flex-1 rounded-sm bg-[var(--brass)] font-semibold text-[var(--night)] disabled:opacity-50">
+          <button
+            type="submit"
+            disabled={!picked}
+            className="min-h-11 flex-1 rounded-sm bg-[var(--brass)] font-semibold text-[var(--night)] disabled:opacity-50"
+          >
             {t("positions.confirmRoll")}
           </button>
         </div>
       </form>
-    </div>
+    </Modal>
   );
 }
 
@@ -827,7 +997,7 @@ function ImportDialog({
 }) {
   const { t } = useI18n();
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/55 p-3 sm:items-center">
+    <Modal variant="position-dialog" close={onCancel} title={t("positions.import")}>
       <div className="ticket w-full max-w-md px-5 py-5 pl-8">
         <p className="font-[family-name:var(--font-mono)] text-[11px] tracking-[0.22em] text-[var(--brass)] uppercase">
           {t("positions.import")}
@@ -854,17 +1024,21 @@ function ImportDialog({
           <input
             type="file"
             accept="application/json,.json"
-            className="hidden"
+            className="sr-only"
             onChange={(event) => {
               const file = event.target.files?.[0];
               if (file) onFile(file);
             }}
           />
         </label>
-        <button type="button" className="mt-3 min-h-11 w-full rounded-sm border border-[var(--hairline)]" onClick={onCancel}>
+        <button
+          type="button"
+          className="mt-3 min-h-11 w-full rounded-sm border border-[var(--hairline)]"
+          onClick={onCancel}
+        >
           {t("common.cancel")}
         </button>
       </div>
-    </div>
+    </Modal>
   );
 }

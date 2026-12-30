@@ -1,4 +1,4 @@
-import type { TimelineStep } from "./types";
+import type { DeskOutput, DeskRun, TimelineStep } from "./types";
 
 export type CachedRun = {
   v: 2;
@@ -14,6 +14,47 @@ export type CachedRun = {
   error: string | null;
   savedAt: string;
 };
+
+type Inputs = Pick<CachedRun, "ticker" | "mode" | "language" | "cash" | "shares" | "costBasis">;
+
+// Only render a final recommendation for this request, both live and from local storage.
+function matchesDecision(desk: DeskOutput | undefined, input: Inputs) {
+  if (!Array.isArray(desk?.decisions) || desk.decisions.length !== 1) return false;
+  const decision = desk.decisions[0];
+  if (decision?.ticker !== input.ticker) return false;
+  if (decision.action !== "OPEN") return decision.action === "SKIP" || decision.action === "CLOSE_EARLY";
+  const payoff = decision.payoff;
+  if (
+    !payoff ||
+    payoff.structure !== decision.structure ||
+    !Number.isInteger(payoff.contracts) ||
+    payoff.contracts < 1
+  )
+    return false;
+  if (input.mode === "call") {
+    return (
+      payoff.structure === "COVERED_CALL" &&
+      payoff.contracts * 100 <= input.shares &&
+      payoff.cost_basis === input.costBasis
+    );
+  }
+  return (
+    payoff.structure === "BULL_PUT_SPREAD" ||
+    (payoff.structure === "CSP" &&
+      Math.round(payoff.short_strike * 100 * payoff.contracts * 100) <= Math.round(input.cash * 100))
+  );
+}
+
+export function matchesRun(run: DeskRun | undefined, input: Inputs): run is DeskRun {
+  if (run?.mode !== input.mode || run.language !== input.language) return false;
+  if (
+    input.mode === "put"
+      ? run.cash !== input.cash
+      : run.shares !== input.shares || run.cost_basis !== input.costBasis
+  )
+    return false;
+  return matchesDecision(run.desk, input);
+}
 
 const VERSION = 2 as const;
 
@@ -67,7 +108,10 @@ export function loadCachedRun(mode: "put" | "call", language: string): CachedRun
   try {
     const raw = window.localStorage.getItem(storageKey(mode, language));
     if (!raw) return null;
-    return parse(raw);
+    const cached = parse(raw);
+    if (!cached || cached.mode !== mode || cached.language !== language || cached.error) return null;
+    const step = cached.steps.find((s) => s.id === "desk" && s.status === "done");
+    return matchesDecision(step?.desk, cached) ? cached : null;
   } catch {
     return null;
   }
@@ -80,7 +124,8 @@ export function saveCachedRun(run: Omit<CachedRun, "v" | "savedAt">): CachedRun 
     steps: run.steps.filter((step) => step.status !== "running"),
     savedAt: new Date().toISOString(),
   };
-  if (payload.steps.length === 0) return null;
+  const step = payload.steps.find((s) => s.id === "desk" && s.status === "done");
+  if (payload.error || !matchesDecision(step?.desk, payload)) return null;
   try {
     window.localStorage.setItem(storageKey(run.mode, run.language), JSON.stringify(payload));
     return payload;
@@ -98,4 +143,12 @@ export function formatCachedAt(iso: string, locale: string): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+export function clearCachedRun(mode: "put" | "call", language: string) {
+  try {
+    window.localStorage.removeItem(storageKey(mode, language));
+  } catch {
+    // Browser storage may be disabled.
+  }
 }

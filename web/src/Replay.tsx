@@ -1,11 +1,12 @@
+import { Icon } from "./Workspace";
+import { CaseLibrary } from "./Home";
 import { useEffect, useState } from "react";
 import { AdSlot } from "./Ads";
 import { fetchDemos, startReplay, type DemoSummary } from "./api";
-import { BrandLockup } from "./Brand";
 import { applyEvent, StepCard } from "./Desk";
 import { PayoffChart } from "./PayoffChart";
 import type { MsgKey } from "./i18n";
-import { LangSwitch, useI18n } from "./locale";
+import { useI18n } from "./locale";
 import { Link } from "./router";
 import type { DeskOutput, StreamEvent, TickerDecision, TimelineStep } from "./types";
 
@@ -51,62 +52,22 @@ function wait(ms: number, signal: AbortSignal): Promise<void> {
 
 export function ReplayIndex() {
   const { t } = useI18n();
-  const [scenarios, setScenarios] = useState<DemoSummary[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchDemos()
-      .then((items) => {
-        if (!cancelled) setScenarios(items);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : t("replay.loadFailed"));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [t]);
-
   return (
-    <div className="mx-auto flex min-h-dvh max-w-2xl flex-col px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]">
-      <header className="mb-8 flex flex-wrap items-center justify-between gap-3">
-        <BrandLockup title={t("replay.title")} />
-        <div className="flex shrink-0 items-center gap-2">
-          <LangSwitch />
-          <Link to="/" className="inline-flex min-h-11 items-center px-2 text-sm text-[var(--mute)]">
-            {t("common.back")}
-          </Link>
+    <div className="replay-index">
+      <div className="page-heading">
+        <div>
+          <h1>{t("replay.title")}</h1>
+          <p>{t("replay.lead")}</p>
         </div>
-      </header>
-      <p className="mb-6 max-w-md text-sm leading-relaxed text-[var(--mute)]">{t("replay.lead")}</p>
-      {error ? <p className="text-sm text-[var(--skip)]">{error}</p> : null}
-      {scenarios == null && !error ? (
-        <p className="font-[family-name:var(--font-mono)] text-sm text-[var(--mute)]">{t("replay.loading")}</p>
-      ) : null}
-      <div className="flex flex-col gap-4">
-        {(scenarios ?? []).map((item, index) => (
-          <Link key={item.id} to={`/replay/${item.id}`} className="ticket home-gate px-5 py-6 pl-8 text-left">
-            <p className="font-[family-name:var(--font-mono)] text-[11px] tracking-[0.26em] text-[var(--brass)] uppercase">
-              {String(index + 1).padStart(2, "0")} · {item.kicker}
-            </p>
-            <h2 className="mt-3 font-[family-name:var(--font-display)] text-[1.7rem] leading-none text-[var(--chalk)]">
-              {item.title}
-            </h2>
-            <p className="mt-3 max-w-sm text-sm leading-relaxed text-[var(--mute)]">{item.summary}</p>
-            <span className="mt-5 inline-flex min-h-11 items-center font-[family-name:var(--font-mono)] text-sm text-[var(--brass)]">
-              {t("replay.play")} →
-            </span>
-          </Link>
-        ))}
       </div>
-      <AdSlot className="mt-10" />
+      <CaseLibrary full />
+      <AdSlot className="mt-8" />
     </div>
   );
 }
 
 export function ReplayPlayer({ scenario }: { scenario: string }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [catalog, setCatalog] = useState<DemoSummary[]>([]);
   const [steps, setSteps] = useState<TimelineStep[]>([]);
   const [proposal, setProposal] = useState<DeskOutput | null>(null);
@@ -150,8 +111,15 @@ export function ReplayPlayer({ scenario }: { scenario: string }) {
       setStamped(null);
       setRewrite(null);
       let latest: TimelineStep[] = [];
+      let finished = false;
       try {
         for await (const item of startReplay(scenario, { signal: controller.signal })) {
+          if (controller.signal.aborted) return;
+          if (item.type === "run_finished") {
+            finished = true;
+            break;
+          }
+          if (item.type === "run_error") throw new Error(item.message);
           if (item.type === "run_started") {
             const title = item.data.title;
             const blurb = item.data.summary;
@@ -165,11 +133,11 @@ export function ReplayPlayer({ scenario }: { scenario: string }) {
           }
           latest = applyEvent(latest, item as StreamEvent);
           setSteps(latest);
-          if (item.type === "run_error") setError(item.message);
-          if (item.type !== "run_started" && item.type !== "run_finished" && item.type !== "run_error") {
+          if (item.type !== "run_started") {
             await wait(gap, controller.signal);
           }
         }
+        if (!finished && !controller.signal.aborted) setError(t("replay.loadFailed"));
       } catch (err) {
         if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) return;
         setError(err instanceof Error ? err.message : t("replay.loadFailed"));
@@ -186,16 +154,15 @@ export function ReplayPlayer({ scenario }: { scenario: string }) {
   const title = heading || current?.title || scenario;
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-2xl flex-col px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]">
-      <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <BrandLockup title={title} />
-        <div className="flex shrink-0 items-center gap-2">
-          <LangSwitch />
-          <Link to="/replay" className="inline-flex min-h-11 items-center px-2 text-sm text-[var(--mute)]">
-            {t("common.back")}
+    <div className="article-wrap replay-page">
+      <div className="page-heading">
+        <div>
+          <Link to="/replay" className="backlink">
+            ← {t("replay.title")}
           </Link>
+          <h1>{title}</h1>
         </div>
-      </header>
+      </div>
 
       <section className="ticket mb-5 px-4 py-4 pl-7">
         <p className="font-[family-name:var(--font-mono)] text-[11px] tracking-[0.22em] text-[var(--brass)] uppercase">
@@ -215,13 +182,24 @@ export function ReplayPlayer({ scenario }: { scenario: string }) {
       </section>
 
       <div className="flex flex-1 flex-col gap-4">
-        {steps.map((step) => (
-          <StepCard key={step.id} step={step} mode="put" />
-        ))}
-        {error ? <p className="text-sm text-[var(--skip)]">{error}</p> : null}
-        {proposal && stamped && rewrite ? (
+        {error ? (
+          <p role="alert" className="text-sm text-[var(--skip)]">
+            {error}
+          </p>
+        ) : null}
+        {!running && !error && proposal && stamped && rewrite ? (
           <RewriteCard proposal={proposal} stamped={stamped} rewrite={rewrite} />
         ) : null}
+        {steps.length > 0 && (
+          <details className="run-trail" open={running}>
+            <summary>
+              {lang === "zh" ? "查看回放过程" : "Replay steps"} <Icon name="right" size={16} />
+            </summary>
+            {steps.map((step) => (
+              <StepCard key={step.id} step={step} mode="put" />
+            ))}
+          </details>
+        )}
       </div>
 
       {catalog.length > 1 ? (

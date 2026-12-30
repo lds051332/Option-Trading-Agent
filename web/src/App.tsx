@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import { configureAds } from "./adsense";
 import { fetchMe } from "./api";
-import { BrandSeal } from "./Brand";
+import { BrandMark } from "./Workspace";
 import { Desk } from "./Desk";
-import { Home } from "./Home";
 import { InfoPage } from "./InfoPage";
 import { PositionsPage } from "./PositionsPage";
 import { ReplayIndex, ReplayPlayer } from "./Replay";
@@ -52,8 +51,9 @@ export function App() {
       "/about": t("app.titleAbout"),
       "/privacy": t("app.titlePrivacy"),
     } as const;
-    document.title =
-      path.startsWith("/replay") ? t("app.titleReplay") : (titles[path as keyof typeof titles] ?? titles["/"]);
+    document.title = path.startsWith("/replay")
+      ? t("app.titleReplay")
+      : (titles[path as keyof typeof titles] ?? titles["/"]);
   }, [path, t]);
 
   useEffect(() => {
@@ -72,8 +72,10 @@ export function App() {
   if (!ready) {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-4 px-6">
-        <BrandSeal variant="icon" size="md" alt={t("common.brand")} />
-        <p className="font-[family-name:var(--font-mono)] text-sm text-[var(--mute)]">{t("common.loading")}</p>
+        <BrandMark />
+        <p className="font-[family-name:var(--font-mono)] text-sm text-[var(--mute)]">
+          {t("common.loading")}
+        </p>
       </div>
     );
   }
@@ -81,8 +83,10 @@ export function App() {
   if (!defaults) {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
-        <BrandSeal variant="icon" size="md" alt={t("common.brand")} />
-        <p className="max-w-sm text-sm leading-relaxed text-[var(--skip)]">{error ?? t("common.loadFailed")}</p>
+        <BrandMark />
+        <p className="max-w-sm text-sm leading-relaxed text-[var(--skip)]">
+          {error ?? t("common.loadFailed")}
+        </p>
         <button
           type="button"
           onClick={() => {
@@ -110,7 +114,7 @@ export function App() {
     ) : path === "/about" || path === "/privacy" ? (
       <InfoPage key={path} page={path === "/about" ? "about" : "privacy"} />
     ) : (
-      <Home />
+      <Desk key={`/put-${lang}`} defaults={defaults} mode="put" />
     );
 
   return <PageFrame>{page}</PageFrame>;

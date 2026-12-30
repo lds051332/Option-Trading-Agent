@@ -213,6 +213,9 @@ export type DeskOutput = {
 };
 
 export type DeskRun = {
+  mode: "put" | "call";
+  shares?: number | null;
+  cost_basis?: number | null;
   as_of: string;
   fetched_at: string;
   cash: number;

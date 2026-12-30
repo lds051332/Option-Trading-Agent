@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
+import { Modal } from "./Workspace";
 import { TickerCombobox, normalizeSymbol } from "./TickerCombobox";
 import { useI18n } from "./locale";
 import type { Position, PositionDraft, PositionStrategy } from "./positions";
@@ -61,7 +62,7 @@ function Field({
 }
 
 export function PositionForm({ title, initial, confirmOpened = false, onCancel, onSave }: Props) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [strategy, setStrategy] = useState<PositionStrategy>(initial?.strategy ?? "CSP");
   const [ticker, setTicker] = useState(initial?.ticker ?? "");
   const [expiry, setExpiry] = useState(initial?.expiry ?? "");
@@ -85,19 +86,6 @@ export function PositionForm({ title, initial, confirmOpened = false, onCancel, 
     }
   }, [strategy]);
 
-  useEffect(() => {
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") onCancel();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = previous;
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [onCancel]);
-
   function submit(event: FormEvent) {
     event.preventDefault();
     const symbol = normalizeSymbol(ticker);
@@ -106,7 +94,16 @@ export function PositionForm({ title, initial, confirmOpened = false, onCancel, 
     const premiumNum = Number(entryPremium);
     const sharesNum = Number(shares);
     const basisNum = Number(costBasis);
-    if (!symbol || !expiry || strikeNum <= 0 || contractsNum < 1 || premiumNum < 0) {
+    if (
+      !symbol ||
+      !expiry ||
+      !openedAt ||
+      !entryPremium.trim() ||
+      strikeNum <= 0 ||
+      !Number.isInteger(contractsNum) ||
+      contractsNum < 1 ||
+      premiumNum < 0
+    ) {
       setError(t("positions.required"));
       return;
     }
@@ -114,31 +111,46 @@ export function PositionForm({ title, initial, confirmOpened = false, onCancel, 
       setError(t("positions.required"));
       return;
     }
+    if (strategy === "COVERED_CALL" && sharesNum < contractsNum * 100) {
+      setError(
+        lang === "zh"
+          ? `这笔备兑 Call 需要至少 ${contractsNum * 100} 股。请核对持股数和张数。`
+          : `These covered calls require at least ${contractsNum * 100} shares. Check the position size.`,
+      );
+      return;
+    }
     if (confirmOpened && !openedConfirm) {
       setError(t("positions.iOpened"));
       return;
     }
-    onSave({
-      ticker: symbol,
-      strategy,
-      optionType: strategy === "COVERED_CALL" ? "CALL" : "PUT",
-      expiry,
-      strike: strikeNum,
-      contracts: Math.round(contractsNum),
-      entryPremium: premiumNum,
-      assignmentOk,
-      openedAt: new Date(`${openedAt}T12:00:00`).toISOString(),
-      shares: strategy === "COVERED_CALL" ? sharesNum : undefined,
-      costBasis: strategy === "COVERED_CALL" ? basisNum : undefined,
-      note: note.trim() || undefined,
-    });
+    try {
+      onSave({
+        ticker: symbol,
+        strategy,
+        optionType: strategy === "COVERED_CALL" ? "CALL" : "PUT",
+        expiry,
+        strike: strikeNum,
+        contracts: contractsNum,
+        entryPremium: premiumNum,
+        assignmentOk,
+        openedAt: new Date(`${openedAt}T12:00:00`).toISOString(),
+        shares: strategy === "COVERED_CALL" ? sharesNum : undefined,
+        costBasis: strategy === "COVERED_CALL" ? basisNum : undefined,
+        note: note.trim() || undefined,
+      });
+    } catch {
+      setError(t("positions.storageError"));
+    }
   }
 
   return (
-    <div className="fill-overlay">
-      <form onSubmit={submit} className="ticket fill-sheet" role="dialog" aria-modal="true" aria-labelledby="fill-sheet-title">
+    <Modal title={title} close={onCancel} variant="fill-overlay">
+      <form onSubmit={submit} className="ticket fill-sheet">
         <header className="fill-sheet-head">
-          <p id="fill-sheet-title" className="font-[family-name:var(--font-mono)] text-[11px] tracking-[0.22em] text-[var(--brass)] uppercase">
+          <p
+            id="fill-sheet-title"
+            className="font-[family-name:var(--font-mono)] text-[11px] tracking-[0.22em] text-[var(--brass)] uppercase"
+          >
             {title}
           </p>
           {confirmOpened ? <p className="fill-sheet-hint">{t("positions.draftHint")}</p> : null}
@@ -169,10 +181,24 @@ export function PositionForm({ title, initial, confirmOpened = false, onCancel, 
           {strategy === "COVERED_CALL" ? (
             <>
               <Field label={t("positions.shares")}>
-                <input type="number" min={100} step={1} value={shares} onChange={(e) => setShares(e.target.value)} />
+                <input
+                  required
+                  type="number"
+                  min={100}
+                  step={1}
+                  value={shares}
+                  onChange={(e) => setShares(e.target.value)}
+                />
               </Field>
               <Field label={t("positions.costBasis")}>
-                <input type="number" min={0.01} step={0.01} value={costBasis} onChange={(e) => setCostBasis(e.target.value)} />
+                <input
+                  required
+                  type="number"
+                  min={0.01}
+                  step={0.01}
+                  value={costBasis}
+                  onChange={(e) => setCostBasis(e.target.value)}
+                />
               </Field>
             </>
           ) : null}
@@ -181,45 +207,81 @@ export function PositionForm({ title, initial, confirmOpened = false, onCancel, 
             <input type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} required />
           </Field>
           <Field label={t("positions.strike")}>
-            <input type="number" min={0.01} step={0.01} value={strike} onChange={(e) => setStrike(e.target.value)} />
+            <input
+              required
+              type="number"
+              min={0.01}
+              step={0.01}
+              value={strike}
+              onChange={(e) => setStrike(e.target.value)}
+            />
           </Field>
 
           <Field label={t("positions.contracts")}>
-            <input type="number" min={1} step={1} value={contracts} onChange={(e) => setContracts(e.target.value)} />
+            <input
+              required
+              type="number"
+              min={1}
+              step={1}
+              value={contracts}
+              onChange={(e) => setContracts(e.target.value)}
+            />
           </Field>
           <Field
             label={confirmOpened ? t("positions.actualEntryPremium") : t("positions.entryPremium")}
             tip={t("positions.entryPremiumTip")}
           >
-            <input type="number" min={0} step={0.01} value={entryPremium} onChange={(e) => setEntryPremium(e.target.value)} />
+            <input
+              required
+              type="number"
+              min={0}
+              step={0.01}
+              value={entryPremium}
+              onChange={(e) => setEntryPremium(e.target.value)}
+            />
           </Field>
 
           <div className="fill-field fill-field-span">
             <span>{t("positions.assignmentOk")}</span>
             <div className="fill-seg">
-              <button type="button" className={assignmentOk ? "is-on" : ""} onClick={() => setAssignmentOk(true)}>
+              <button
+                type="button"
+                className={assignmentOk ? "is-on" : ""}
+                onClick={() => setAssignmentOk(true)}
+              >
                 {t("positions.assignmentYes")}
               </button>
-              <button type="button" className={!assignmentOk ? "is-on" : ""} onClick={() => setAssignmentOk(false)}>
+              <button
+                type="button"
+                className={!assignmentOk ? "is-on" : ""}
+                onClick={() => setAssignmentOk(false)}
+              >
                 {t("positions.assignmentNo")}
               </button>
             </div>
           </div>
 
           <Field label={t("positions.openedAt")}>
-            <input type="date" value={openedAt} onChange={(e) => setOpenedAt(e.target.value)} />
+            <input required type="date" value={openedAt} onChange={(e) => setOpenedAt(e.target.value)} />
           </Field>
           <Field label={t("positions.note")}>
             <input value={note} onChange={(e) => setNote(e.target.value)} />
           </Field>
-
-          {error ? <p className="fill-sheet-error">{error}</p> : null}
         </div>
 
         <div className="fill-sheet-foot">
+          {error ? (
+            <p className="fill-sheet-error" role="alert">
+              {error}
+            </p>
+          ) : null}
           {confirmOpened ? (
             <label className="fill-confirm">
-              <input type="checkbox" checked={openedConfirm} onChange={(e) => setOpenedConfirm(e.target.checked)} />
+              <input
+                type="checkbox"
+                checked={openedConfirm}
+                onChange={(e) => setOpenedConfirm(e.target.checked)}
+              />
               {t("positions.iOpened")}
             </label>
           ) : null}
@@ -233,6 +295,6 @@ export function PositionForm({ title, initial, confirmOpened = false, onCancel, 
           </div>
         </div>
       </form>
-    </div>
+    </Modal>
   );
 }
