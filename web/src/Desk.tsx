@@ -11,7 +11,14 @@ import { PayoffChart } from "./PayoffChart";
 import { TickerCombobox, normalizeSymbol } from "./TickerCombobox";
 import { dateLocale, type MsgKey } from "./i18n";
 import { useI18n } from "./locale";
-import { clearCachedRun, matchesRun, formatCachedAt, loadCachedRun, saveCachedRun } from "./runCache";
+import {
+  clearCachedRun,
+  finalWheelSteps,
+  matchesRun,
+  formatCachedAt,
+  loadCachedRun,
+  saveCachedRun,
+} from "./runCache";
 import type {
   BucketCandidate,
   CalendarGate,
@@ -274,9 +281,7 @@ export function Desk({ defaults, mode }: Props) {
         if (item.type === "run_finished") {
           const run = item.data.run as DeskRun | undefined;
           if (matchesRun(run, { mode, language: lang, ticker: symbol, cash, shares, costBasis })) {
-            latest = latest.map((s) =>
-              s.id === "desk" ? { ...s, desk: run.desk, warnings: run.warnings } : s,
-            );
+            latest = finalWheelSteps(latest, run);
             finished = latest.some((s) => s.id === "desk" && s.status === "done");
           } else {
             throw new Error(

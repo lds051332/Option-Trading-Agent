@@ -1,3 +1,4 @@
+import { validWheelOpen, type WheelInputs } from "./wheelRisk";
 import { eligibleOpen } from "./generalRisk";
 import { selectedCandidate } from "./generalDisplay";
 import {
@@ -48,37 +49,20 @@ export type GeneralCachedRun = Omit<WheelCachedRun, "mode" | "ticker" | "delta" 
 };
 
 export type CachedRun = WheelCachedRun | GeneralCachedRun;
-type Inputs = Pick<WheelCachedRun, "ticker" | "mode" | "language" | "cash" | "shares" | "costBasis">;
-
-// Only render a final recommendation for this request, both live and from local storage.
-function matchesDecision(desk: DeskOutput | undefined, input: Inputs) {
+function matchesDecision(
+  desk: DeskOutput | undefined,
+  input: WheelInputs,
+  snapshots: TickerSnapshot[],
+  events: ScoutedEvent[],
+) {
   if (!Array.isArray(desk?.decisions) || desk.decisions.length !== 1) return false;
-  const decision = desk.decisions[0];
-  if (decision?.ticker !== input.ticker) return false;
-  if (decision.action !== "OPEN") return decision.action === "SKIP" || decision.action === "CLOSE_EARLY";
-  const payoff = decision.payoff;
-  if (
-    !payoff ||
-    payoff.structure !== decision.structure ||
-    !Number.isInteger(payoff.contracts) ||
-    payoff.contracts < 1
-  )
-    return false;
-  if (input.mode === "call") {
-    return (
-      payoff.structure === "COVERED_CALL" &&
-      payoff.contracts * 100 <= input.shares &&
-      payoff.cost_basis === input.costBasis
-    );
-  }
-  return (
-    payoff.structure === "BULL_PUT_SPREAD" ||
-    (payoff.structure === "CSP" &&
-      Math.round(payoff.short_strike * 100 * payoff.contracts * 100) <= Math.round(input.cash * 100))
-  );
+  const d = desk.decisions[0];
+  if (d?.ticker !== input.ticker) return false;
+  if (d.action !== "OPEN") return d.action === "SKIP" && !d.payoff && !d.term_curves;
+  return snapshots?.length === 1 && validWheelOpen(d, input, snapshots[0], events);
 }
 
-export function matchesRun(run: DeskRun | undefined, input: Inputs): run is DeskRun {
+export function matchesRun(run: DeskRun | undefined, input: WheelInputs): run is DeskRun {
   if (run?.mode !== input.mode || run.language !== input.language) return false;
   if (
     input.mode === "put"
@@ -86,7 +70,61 @@ export function matchesRun(run: DeskRun | undefined, input: Inputs): run is Desk
       : run.shares !== input.shares || run.cost_basis !== input.costBasis
   )
     return false;
-  return matchesDecision(run.desk, input);
+  return (
+    Array.isArray(run.snapshots) &&
+    run.snapshots.every((s) => s?.as_of === run.as_of && s?.ticker === input.ticker) &&
+    matchesDecision(run.desk, input, run.snapshots, run.events)
+  );
+}
+
+// Progress messages may be partial. Publish the authoritative snapshot and events with the verdict.
+export function finalWheelSteps(steps: TimelineStep[], run: DeskRun): TimelineStep[] {
+  const snap = run.snapshots[0];
+  const result: TimelineStep[] = [];
+  for (const step of steps) {
+    switch (step.type) {
+      case "screen":
+        if (snap && step.id === "screen:" + snap.ticker)
+          result.push({ ...step, status: "done", snapshot: snap });
+        break;
+      case "calendar":
+        if (snap && step.id === "calendar:" + snap.ticker)
+          result.push({ ...step, status: "done", calendar: snap.calendar });
+        break;
+      case "scout":
+        result.push({ ...step, status: "done", events: run.events });
+        break;
+      case "desk":
+        result.push({ ...step, desk: run.desk, warnings: run.warnings });
+        break;
+      case "regime":
+        result.push({ ...step, market: run.market ?? undefined });
+        break;
+      default:
+        result.push(step);
+    }
+  }
+  const at = result.findIndex((s) => s.id === "desk");
+  if (at < 0) return [];
+  if (run.events?.length && !result.some((s) => s.type === "scout"))
+    result.splice(at, 0, { id: "scout", type: "scout", status: "done", message: "", events: run.events });
+  if (snap && !result.some((s) => s.type === "screen"))
+    result.splice(at, 0, {
+      id: "screen:" + snap.ticker,
+      type: "screen",
+      ticker: snap.ticker,
+      status: "done",
+      message: "",
+      snapshot: snap,
+    });
+  return result;
+}
+
+function validWheelCache(input: WheelCachedRun) {
+  const desks = input.steps.filter((s) => s.id === "desk" && s.status === "done");
+  const snaps = input.steps.flatMap((s) => (s.snapshot ? [s.snapshot] : []));
+  const events = input.steps.flatMap((s) => s.events ?? []);
+  return desks.length === 1 && matchesDecision(desks[0].desk, input, snaps, events);
 }
 
 const VERSION = 2 as const;
@@ -143,8 +181,7 @@ export function loadCachedRun(mode: "put" | "call", language: string): WheelCach
     if (!raw) return null;
     const cached = parseWheel(raw);
     if (!cached || cached.mode !== mode || cached.language !== language || cached.error) return null;
-    const step = cached.steps.find((s) => s.id === "desk" && s.status === "done");
-    return matchesDecision(step?.desk, cached) ? cached : null;
+    return validWheelCache(cached) ? cached : null;
   } catch {
     return null;
   }
@@ -157,8 +194,7 @@ export function saveCachedRun(run: Omit<WheelCachedRun, "v" | "savedAt">): Wheel
     steps: run.steps.filter((step) => step.status !== "running"),
     savedAt: new Date().toISOString(),
   };
-  const step = payload.steps.find((s) => s.id === "desk" && s.status === "done");
-  if (payload.error || !matchesDecision(step?.desk, payload)) return null;
+  if (payload.error || !validWheelCache(payload)) return null;
   try {
     window.localStorage.setItem(storageKey(run.mode, run.language), JSON.stringify(payload));
     return payload;

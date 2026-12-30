@@ -288,18 +288,70 @@ test('Stock protection cache checks every payoff point, including the cost and s
 
 // Wheel UI final-result validation shares the compiled cache module.
 const inputs = { ticker: "NVDA", language: "zh", mode: "put", cash: 17000, shares: 100, costBasis: 167 };
-function result(mode = "put", contracts = 1) {
-  const structure = mode === "put" ? "CSP" : "COVERED_CALL";
-  const payoff = { structure, contracts, short_strike: 170, cost_basis: 167 };
+function result(mode = "put", contracts = 1, spread = false) {
+  const call = mode === "call", expiry = "2026-12-08";
+  const structure = call ? "COVERED_CALL" : spread ? "BULL_PUT_SPREAD" : "CSP";
+  const short = { ticker: "NVDA", contract_id: "short", strike: 170, right: call ? "C" : "P",
+    expiry, dte: 7, mid: 1.5, bid: 1.4, ask: 1.6 };
+  const long = { ...short, contract_id: "long", strike: 160, mid: .5, bid: .4, ask: .6 };
+  const bucket = { bucket: "standard", csp: short, csp_contracts: contracts, premium_per_contract: 150,
+    assignment_cash: 17000 * contracts,
+    spread: spread ? { short, long, contracts, max_loss_per_contract: 900, width: 10 } : null };
+  const snapshot = { ...completed("NVDA", mode)[0].snapshot, spot: 165,
+    shares: call ? 100 : null, cost_basis: call ? 167 : null, buckets: { standard: bucket } };
+  const breakeven = call ? 165.5 : spread ? 169 : 168.5;
+  const payoff = { structure, kind: structure, contracts, short_strike: 170, cost_basis: snapshot.cost_basis,
+    long_strike: spread ? 160 : null, assignment_cash: spread ? null : bucket.assignment_cash,
+    credit_per_share: spread ? 1 : 1.5, spot: 165, expiry, dte: 7, breakeven, breakevens: [breakeven],
+    max_profit: (call ? 450 : spread ? 100 : 150) * contracts, loss_limited: spread,
+    max_loss: (call ? 16550 : spread ? 900 : 16850) * contracts,
+    pnl_at_spot: (call ? -50 : spread ? -400 : -350) * contracts, x_min: 150, x_max: 190,
+    points: [150, 160, breakeven, 167, 170, 190].sort((a,b) => a-b).map(spot => ({
+      spot, pnl: (Math.min(spot,170) - breakeven + (spread ? Math.max(160-spot, 0) : 0)) * 100 * contracts
+    })) };
   return {
-    mode,
-    cash: 17000,
-    shares: 100,
-    cost_basis: 167,
-    language: "zh",
-    desk: { decisions: [{ ticker: "NVDA", action: "OPEN", structure, payoff }] },
+    mode, cash: 17000, shares: 100, cost_basis: 167, language: "zh", as_of: snapshot.as_of,
+    events: [], snapshots: [snapshot],
+    desk: { decisions: [{ ticker: "NVDA", action: "OPEN", structure, payoff, assignment_ok: true,
+      delta_bucket: "standard", contract_id: "short", candidate_id: `NVDA-${structure}-standard-20261208` }] },
   };
 }
+function wheelEntry(run) {
+  return { ...inputs, cash: run.cash, delta: 0.2, userPrompt: null, error: null, steps: [
+    { id: "screen:NVDA", type: "screen", status: "done", message: "ok", snapshot: run.snapshots[0] },
+    { id: "scout", type: "scout", status: "done", message: "ok", events: run.events },
+    { id: "desk", type: "desk", status: "done", message: "ok", desk: run.desk },
+  ] };
+}
+test("Wheel rejects mismatched quotes, events and payoff fields both live and on restore", () => {
+  for (const mutate of [
+    r => r.desk.decisions[0].contract_id = "other",
+    r => r.snapshots[0].buckets.standard.csp.mid += .05,
+    r => r.snapshots[0].calendar.hard_skip = true,
+    r => r.events.push({action: "skip", tickers: []}),
+    r => r.events.push({action: "spread_only", tickers: ["NVDA"]}),
+    r => r.desk.decisions[0].payoff.max_loss -= .01,
+    r => r.desk.decisions[0].payoff.breakevens = [],
+    r => r.desk.decisions[0].payoff.points[2].pnl = -300,
+  ]) {
+    const run = result();
+    mutate(run);
+    assert.equal(cache.matchesRun(run, inputs), false, String(mutate));
+    const entry = wheelEntry(run);
+    assert.equal(cache.saveCachedRun(entry), null, String(mutate));
+    seed("option-desk:last-run:v2:put:zh", {...entry, savedAt, v:2});
+    assert.equal(cache.loadCachedRun("put", "zh"), null, String(mutate));
+  }
+});
+test("Wheel spread uses net premium and both strikes and reserves the full loss", () => {
+  const run = result("put", 2, true);
+  run.events = [{action:"spread_only",tickers:[]}];
+  const accepts = cash => cache.matchesRun({ ...run, cash }, { ...inputs, cash });
+  assert.ok(accepts(1800));
+  assert.equal(accepts(1799.99), false);
+  run.snapshots[0].buckets.standard.spread.long.expiry = "2027-01-01";
+  assert.equal(accepts(1800), false);
+});
 test("a final run is bound to the selected ticker, mode, language and cash", () => {
   assert.ok(cache.matchesRun(result(), inputs));
   assert.equal(cache.matchesRun(undefined, inputs), false);
@@ -325,7 +377,7 @@ test("a skip needs no payoff chart", () => {
 });
 test("reset removes only the matching mode and language, incomplete runs are ignored", () => {
     const step = { type: "desk", id: "desk", status: "done", message: "ok", desk: result().desk };
-    const entry = { ...inputs, delta: 0.2, userPrompt: null, error: null, steps: [step] };
+    const entry = wheelEntry(result());
     assert.equal(cache.saveCachedRun({ ...entry, steps: [{ ...step, status: "running" }] }), null);
     assert.equal(cache.saveCachedRun({ ...entry, error: "interrupted" }), null);
     assert.ok(cache.saveCachedRun(entry));
@@ -338,4 +390,17 @@ test("reset removes only the matching mode and language, incomplete runs are ign
     const raw = JSON.parse(storage.get(key));
     storage.set(key, JSON.stringify({ ...raw, ticker: "QQQ" }));
     assert.equal(cache.loadCachedRun("put", "en"), null);
+});
+
+
+test("the terminal Wheel snapshot replaces stale timeline data before being cached", () => {
+  const run = result();
+  const entry = wheelEntry(result("put", 2));
+  entry.steps[1].events.push({action:"skip",tickers:[]});
+  entry.steps = cache.finalWheelSteps(entry.steps, run);
+  assert.deepEqual(entry.steps[0].snapshot, run.snapshots[0]);
+  assert.deepEqual(entry.steps[1].events, []);
+  assert.ok(cache.saveCachedRun(entry));
+  const replay = cache.loadCachedRun("put","zh");
+  assert.deepEqual(replay.steps[2].desk, run.desk);
 });
