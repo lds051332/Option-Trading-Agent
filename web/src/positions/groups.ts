@@ -1,5 +1,6 @@
 import type { GeneralKind } from "../types";
 import type { BookItem, Fill, Position, GroupDraft, GroupPosition, PositionsExport } from "./types";
+import { roundedDollars } from "./calculations";
 import { parsePosition } from "./validate";
 
 // Ordered just as the desk quotes them, one of each leg per group.
@@ -69,7 +70,7 @@ export function realizedGroupPnl(g: GroupDraft, fills: number[], fees: number) {
   check(fills.length === g.legs.length && fills.every(price) && price(fees));
   const exit = g.legs.reduce((v,l,i) => v + (l.side === "long" ? 1n : -1n) * units(fills[i]), 0n);
   const amount = (entry(g.legs) + exit) * BigInt(g.contracts * 100) - units(fees);
-  return Number((amount + (amount < 0n ? -500000n : 500000n)) / 1000000n) / 100;
+  return roundedDollars(amount, 8);
 }
 
 export function validateGroup(g: GroupDraft) {

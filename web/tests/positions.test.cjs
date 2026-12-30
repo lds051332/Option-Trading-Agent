@@ -124,3 +124,15 @@ test("Wheel imports require real dates and full open cover, old local data stays
   api.updatePosition(cc.id,cc);
   assert.equal(api.loadPositions()[1].shares,200);
 });
+
+
+test("Wheel marks and closes round half cents once after multiplying and subtracting fees", () => {
+  for (const calc of [api.markOptionPnl,api.realizedOptionPnl]) {
+    assert.equal(calc(1,1.00015,1),-.02);
+    assert.equal(calc(1,.99995,1),.01);
+    assert.equal(calc(.99995,1,3),-.02);
+    assert.equal(calc(1,1.00004999,1),0);
+  }
+  assert.equal(api.realizedOptionPnl(1,.99995,1,.01),-.01);
+  assert.equal(api.realizedOptionPnl(1,2e-8,1,.005),99.99);
+});

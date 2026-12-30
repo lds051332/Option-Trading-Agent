@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 
 def capture_ratio(entry_premium: float, mark: float) -> float | None:
@@ -17,8 +17,9 @@ def calculate_profit_capture(entry_premium: float, mark: float) -> float | None:
 
 
 def calculate_mark_pnl(entry_premium: float, mark: float, contracts: int) -> float:
-    return round((entry_premium - mark) * contracts * 100, 2)
+    amount = (Decimal(str(entry_premium)) - Decimal(str(mark))) * contracts * 100
+    return float(amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
 def calculate_estimated_close_pnl(entry_premium: float, close_price: float, contracts: int) -> float:
-    return round((entry_premium - close_price) * contracts * 100, 2)
+    return calculate_mark_pnl(entry_premium, close_price, contracts)
