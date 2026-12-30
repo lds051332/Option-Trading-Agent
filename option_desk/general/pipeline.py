@@ -19,7 +19,7 @@ from option_desk.general.validation import GeneralInputError, validate_view
 from option_desk.general.screen import screen_general
 from option_desk.i18n import market_label, t
 from option_desk.rewrite import decision_changes
-from option_desk.schemas import DeskAction, DeskMode, DeskRun, TickerDecision, TickerSnapshot
+from option_desk.schemas import DeskAction, DeskMode, DeskOutput, DeskRun, TickerDecision, TickerSnapshot
 from option_desk.stream import StreamEvent, stream_event
 
 _SEARCH_WORKERS = 3
@@ -150,6 +150,7 @@ def iter_general_desk(tickers: list[str], as_of: date | None, settings: Settings
         expiries = eligible_expiries(snap, view, len(tickers))
         if expiries:
             windows[snap.ticker] = expiries
+    news_block = None
     names = list(windows)
     if names:
         yield stream_event("scout_search_started", message=t(lang, "pipe_scout_search"))
@@ -163,12 +164,15 @@ def iter_general_desk(tickers: list[str], as_of: date | None, settings: Settings
         hits, covered, total = yield from _scout_hits(queries, scout_settings.tavily_api_key, lang)
         yield stream_event("scout_llm_started", message=t(lang, "pipe_scout_llm"))
         events, scout_warnings, call = classify_scout_hits(windows, as_of, scout_settings, llm, hits)
-        if call and call.method == "failed":
-            scout_warnings = [t(lang, "pipe_general_scout_failed")]
-        elif hits and llm is None:
-            scout_warnings = [t(lang, "pipe_general_no_classifier")]
-        if 0 < covered < total:
-            scout_warnings = [*scout_warnings, t(lang, "pipe_general_partial_search", n=covered, total=total)]
+        if call and call.method == "heuristic":
+            news_block = t(lang, "pipe_general_no_classifier")
+        elif hits and (not call or call.method not in {"json_mode", "json_schema", "function_calling", "cached"}):
+            news_block = t(lang, "pipe_general_scout_failed")
+            scout_warnings = [news_block]  # Keep provider diagnostics private.
+        if covered != total or not total:
+            news_block = t(lang, "pipe_general_partial_search", n=covered, total=total)
+        if news_block and news_block not in scout_warnings:
+            scout_warnings = [*scout_warnings, news_block]
         warnings.extend(scout_warnings)
         yield stream_event(
             "scout_done", message=t(lang, "pipe_scout_done", n=len(events)) if events else t(lang, "pipe_scout_done_empty"),
@@ -177,16 +181,26 @@ def iter_general_desk(tickers: list[str], as_of: date | None, settings: Settings
         )
 
     yield stream_event("desk_started", message=t(lang, "pipe_general_desk_started" if names else "pipe_general_empty"))
-    traced = trace_general_desk(snapshots, events, view, settings, llm if names else None, market,
-                                n_tickers=len(tickers))
-    desk = traced.output
+    if news_block:
+        # The same news batch covers every eligible ticker. Neither a model
+        # proposal nor the rule fallback can authorize an open without it.
+        proposal, desk_call = DeskOutput(decisions=[]), None
+        desk = DeskOutput(decisions=[
+            TickerDecision(ticker=s.ticker, action=DeskAction.SKIP,
+                           why=news_block if s.ticker in windows else t(lang, "pipe_general_empty"))
+            for s in snapshots
+        ], portfolio_note=news_block)
+    else:
+        traced = trace_general_desk(snapshots, events, view, settings, llm if names else None, market,
+                                    n_tickers=len(tickers))
+        desk, proposal, desk_call = traced.output, traced.proposal, traced.call
     decisions = {d.ticker: d for d in desk.decisions}
     decisions.update(missing_data)
     desk = desk.model_copy(update={"decisions": [decisions[t] for t in tickers]})
     yield stream_event(
         "desk_done", message=t(lang, "pipe_desk_done"), desk=desk.model_dump(mode="json"),
-        proposal=traced.proposal.model_dump(mode="json"), call=_public_call(traced.call, lang),
-        changes=decision_changes(traced.proposal, desk, fields=("action", "candidate_id")),
+        proposal=proposal.model_dump(mode="json"), call=_public_call(desk_call, lang),
+        changes=decision_changes(proposal, desk, fields=("action", "candidate_id")),
     )
     run = DeskRun(
         as_of=as_of, fetched_at=started,

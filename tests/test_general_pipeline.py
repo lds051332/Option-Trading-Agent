@@ -53,7 +53,7 @@ def offline(monkeypatch):
     monkeypatch.setattr(pipeline, "search_web", lambda query, *_a, **_kw: [
         search.SearchHit(query=query, title="Example", url="https://example.test", snippet="Catalyst"),
     ])
-    monkeypatch.setattr(pipeline, "classify_scout_hits", lambda *_: ([], [], None))
+    monkeypatch.setattr(pipeline, "classify_scout_hits", lambda *_: ([], [], ModelCall(method="cached")))
     return snap
 
 
@@ -64,7 +64,7 @@ def test_directional_timeline_and_result(offline, monkeypatch, lang):
     screen_args = []
     monkeypatch.setattr(pipeline, "screen_general", lambda *args: screen_args.append(args) or offline)
     classify_args = []
-    monkeypatch.setattr(pipeline, "classify_scout_hits", lambda *args: classify_args.append(args) or ([news], [], None))
+    monkeypatch.setattr(pipeline, "classify_scout_hits", lambda *args: classify_args.append(args) or ([news], [], ModelCall(method="cached")))
     timeline = list(iter_desk(["AMD"], AS_OF, source))
     by_type = {e.type: e for e in timeline}
     queries = [e.data["query"] for e in timeline if e.type == "scout_hits"]
@@ -353,3 +353,36 @@ def test_partial_search_disclosed_to_sse_and_saved_run(offline, monkeypatch, lan
     assert "4/5" in note
     assert note in stream[-1].data["run"]["warnings"]
     assert len([e for e in stream if e.type == "scout_hits"]) == 5
+
+    run = DeskRun.model_validate(stream[-1].data["run"])
+    decision, = run.desk.decisions
+    assert decision.action == "SKIP" and "4/5" in decision.why
+    assert not decision.candidate_id and not decision.payoff
+    from option_desk.finch.general_render import render_general_run
+    assert "4/5" in render_general_run(run) and "OPEN" not in render_general_run(run)
+
+
+@pytest.mark.parametrize("failure", ["empty", "failed", "no_model", "no_trace", "one_missing"])
+def test_incomplete_scout_never_proposes_open_or_spends_a_desk_call(offline, monkeypatch, failure):
+    from option_desk.finch.general_render import render_general_run
+
+    monkeypatch.setattr(pipeline, "make_llm", lambda *_: None if failure == "no_model" else object())
+    if failure == "empty":
+        monkeypatch.setattr(pipeline, "search_web", lambda *_a, **_k: [])
+    if failure == "one_missing":
+        orig = pipeline.search_web
+        first = next(pipeline._general_queries(["AMD"], AS_OF, EXPIRY))
+        monkeypatch.setattr(pipeline, "search_web", lambda q,*a,**k: [] if q == first else orig(q,*a,**k))
+    method = {"no_model":"heuristic", "failed":"failed"}.get(failure, "json_mode")
+    call = None if failure == "no_trace" else ModelCall(method=method)
+    monkeypatch.setattr(pipeline, "classify_scout_hits", lambda *_: ([], [], call))
+    monkeypatch.setattr(pipeline, "trace_general_desk", lambda *_a, **_k: pytest.fail("unsafe desk call"))
+    stream = list(iter_desk(["AMD"], AS_OF, _settings()))
+    run = DeskRun.model_validate(stream[-1].data["run"])
+    decision, = run.desk.decisions
+    step = next(e.data for e in stream if e.type == "desk_done")
+    assert step["desk"] == stream[-1].data["run"]["desk"]
+    assert not step["proposal"]["decisions"] and not step["call"]
+    assert run.warnings and not run.desk.used_llm
+    assert decision.action == "SKIP" and decision.why and decision.candidate_id is None
+    assert not decision.payoff and "OPEN" not in render_general_run(run)
