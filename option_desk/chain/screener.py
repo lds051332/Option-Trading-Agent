@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import time
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 from typing import Callable, TypeVar
 
 import pandas as pd
@@ -11,6 +12,7 @@ from option_desk.chain.greeks import abs_put_delta, call_delta, implied_vol, yea
 from option_desk.chain.market import fetch_completed_closes
 from option_desk.chain.quality import build_iv_context, build_trend_context, score_contract
 from option_desk.config import Settings
+from option_desk.strategy.wheel import spread_loss
 from option_desk.i18n import t
 from option_desk.schemas import (
     BucketCandidate,
@@ -414,7 +416,7 @@ def find_long_put(
 def _csp_contracts(cash: float, strike: float) -> int:
     if strike <= 0:
         return 0
-    return max(int(cash // (strike * 100)), 0)
+    return max(int(Decimal(str(cash)) // (Decimal(str(strike)) * 100)), 0)
 
 
 def _cc_contracts(shares: float) -> int:
@@ -423,19 +425,16 @@ def _cc_contracts(shares: float) -> int:
     return max(int(shares // 100), 0)
 
 
-def _spread_contracts(settings: Settings, short: ContractQuote, long: ContractQuote) -> SpreadQuote:
+def _spread_contracts(settings: Settings, short: ContractQuote, long: ContractQuote, cash: float) -> SpreadQuote:
     width = max(short.strike - long.strike, 0)
-    credit = max(short.mid - long.mid, 0)
-    max_loss = max(width - credit, 0) * 100
-    if max_loss <= 0:
-        contracts = 0
-    else:
-        contracts = max(int(settings.max_spread_loss // max_loss), 0)
+    max_loss = spread_loss(short, long)
+    budget = Decimal(str(min(settings.max_spread_loss, cash)))
+    contracts = max(int(budget // max_loss), 0) if max_loss else 0
     return SpreadQuote(
         short=short,
         long=long,
         width=width,
-        max_loss_per_contract=round(max_loss, 2),
+        max_loss_per_contract=float(round(max_loss, 2)) if max_loss else 0.0,
         contracts=contracts,
     )
 
@@ -457,7 +456,7 @@ def build_buckets(
             continue
         used_ids.add(short.contract_id)
         long = find_long_put(quotes, short, settings.spread_width)
-        spread = _spread_contracts(settings, short, long) if long else None
+        spread = _spread_contracts(settings, short, long, cash) if long else None
         contracts = 1 if settings.csp_one_contract else _csp_contracts(cash, short.strike)
         buckets[bucket] = BucketCandidate(
             bucket=bucket,

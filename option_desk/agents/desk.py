@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
+from decimal import Decimal
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
@@ -51,7 +52,7 @@ Hard rules:
 - assignment_ok must be true only if the chosen strike is still a price you would buy the stock.
 - SKIP is allowed only for: calendar.hard_skip; an event labeled skip; spread_only with no valid spread; no candidate or not enough cash; or a stock-specific fundamental reason you would not own the shares even at the conservative strike, which you must name. Start why with the rule that forced the SKIP.
 - Reduce signals never justify SKIP, alone or stacked: trend DOWN, market CAUTION/RISK_OFF, iv_regime LOW/HIGH/RICH, inside_EM, hist_breach_elevated=yes, soft macro, events labeled reduce. A recent sell-off or high IV does not by itself make a strike unownable. Handle them by choosing conservative; a BULL_PUT_SPREAD on it is allowed when you want the gap capped.
-- Respect cash: sum of CSP assignment_cash across OPEN CSP names cannot exceed cash. Prefer SKIP on the second name rather than over-assign.
+- Respect cash: CSP assignment cash and total spread maximum losses together cannot exceed cash. Prefer SKIP on the second name rather than over-assign.
 - Compare premium_per_contract between buckets when recommending conservative; mention the tradeoff.
 - iv_regime is this ticker's option IV versus its own 20-day realized vol, NOT a historical IV percentile. LOW = options cheap vs recent stock vol; RICH = expensive. Prefer conservative or SKIP when LOW; do not treat HIGH/RICH as a reason to ignore calendar or events.
 - expected_move is 1-sigma: spot * IV * sqrt(DTE/365). If inside_expected_move is true, the short strike still sits inside that band — say so. Prefer conservative when standard is inside EM and conservative is outside.
@@ -551,7 +552,7 @@ def heuristic_desk(
     if str(mode).lower() == "call":
         return heuristic_call_desk(snapshots, events, lang, market=market)
     decisions: list[TickerDecision] = []
-    remaining = cash
+    remaining = Decimal(str(cash))
     for snap in snapshots:
         relevant = [e for e in events if not e.tickers or snap.ticker in e.tickers]
         skip_event = next((e for e in relevant if e.action == EventAction.SKIP), None)
@@ -618,21 +619,18 @@ def heuristic_desk(
                     )
                 )
                 continue
-        if structure == Structure.CSP:
-            if bucket.csp_contracts <= 0 or bucket.assignment_cash > remaining:
-                decisions.append(
-                    TickerDecision(
-                        ticker=snap.ticker,
-                        action=DeskAction.SKIP,
-                        why=_L(
-                            lang,
-                            "Cash needed if this CSP is assigned exceeds the remaining cash.",
-                            "这笔 CSP 被指派所需的现金超过了剩余本金。",
-                        ),
-                    )
-                )
-                continue
-            remaining -= bucket.assignment_cash
+        strategy = wheel_candidate(snap, bucket.bucket, structure)
+        if not strategy or strategy.contracts <= 0 or Decimal(str(strategy.capital_required)) > remaining:
+            reason = (
+                _L(lang, "Cash needed if this CSP is assigned exceeds the remaining cash.",
+                   "这笔 CSP 被指派所需的现金超过了剩余本金。")
+                if structure == Structure.CSP else
+                _L(lang, "Spread loss exceeds the remaining cash or the legs are invalid.",
+                   "价差最大亏损超过剩余本金或合约无效。")
+            )
+            decisions.append(TickerDecision(ticker=snap.ticker, action=DeskAction.SKIP, why=reason))
+            continue
+        remaining -= Decimal(str(strategy.capital_required))
         why = _L(lang, "Default: standard CSP.", "默认开标准档 CSP。")
         if want_cons:
             why = _L(
@@ -693,7 +691,7 @@ def enforce_desk_rules(
     if str(mode).lower() == "call":
         return enforce_call_rules(output, snapshots, lang, events=events)
     by_ticker = {s.ticker: s for s in snapshots}
-    remaining = cash
+    remaining = Decimal(str(cash))
     cleaned: list[TickerDecision] = []
     seen: set[str] = set()
     for decision in output.decisions:
@@ -765,6 +763,11 @@ def enforce_desk_rules(
         if structure == Structure.COVERED_CALL:
             structure = Structure.CSP
         strategy = wheel_candidate(snap, bucket_key, structure)
+        if strategy is None and structure == Structure.CSP:
+            why = _L(lang, "Open rejected: inconsistent put quote or assignment cash.",
+                     "已拒绝开仓：Put 报价或指派资金不一致。")
+            cleaned.append(TickerDecision(ticker=decision.ticker, action=DeskAction.SKIP, why=why))
+            continue
         if strategy is None:
             cleaned.append(
                 TickerDecision(
@@ -778,21 +781,18 @@ def enforce_desk_rules(
                 )
             )
             continue
-        if structure == Structure.CSP:
-            if strategy.contracts <= 0 or strategy.capital_required > remaining:
-                cleaned.append(
-                    TickerDecision(
-                        ticker=decision.ticker,
-                        action=DeskAction.SKIP,
-                        why=_L(
-                            lang,
-                            "Open rejected: assignment would need more cash than remains.",
-                            "已拒绝开仓：被指派所需现金会超过剩余本金。",
-                        ),
-                    )
-                )
-                continue
-            remaining -= strategy.capital_required
+        required = Decimal(str(strategy.capital_required))
+        if strategy.contracts <= 0 or required <= 0 or required > remaining:
+            why = (
+                _L(lang, "Open rejected: assignment would need more cash than remains.",
+                   "已拒绝开仓：被指派所需现金会超过剩余本金。")
+                if structure == Structure.CSP else
+                _L(lang, "Open rejected: spread maximum loss exceeds remaining cash.",
+                   "已拒绝开仓：价差最大亏损超过剩余本金。")
+            )
+            cleaned.append(TickerDecision(ticker=decision.ticker, action=DeskAction.SKIP, why=why))
+            continue
+        remaining -= required
         cleaned.append(
             decision.model_copy(
                 update={
@@ -910,6 +910,11 @@ def enforce_call_rules(
             )
             continue
         strategy = wheel_candidate(snap, bucket_key, Structure.COVERED_CALL)
+        if strategy and strategy.contracts > 0 and not (snap.shares or 0) >= strategy.shares_required:
+            why = _L(lang, "Open rejected: shares do not cover all proposed calls.",
+                     "已拒绝开仓：实际持股不足以覆盖全部备兑 Call。")
+            cleaned.append(TickerDecision(ticker=decision.ticker, action=DeskAction.SKIP, why=why))
+            continue
         if strategy is None or strategy.contracts <= 0:
             cleaned.append(
                 TickerDecision(

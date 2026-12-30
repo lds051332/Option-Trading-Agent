@@ -113,3 +113,51 @@ def test_put_desk_relabels_covered_call_as_csp():
     assert decision.candidate_id == "NVDA-CSP-standard-20260911"
     poor = enforce_desk_rules(_open(Structure.COVERED_CALL, "NVDA-2026-09-11-P-160"), [_snap("NVDA")], cash=1000)
     assert poor.decisions[0].action == DeskAction.SKIP
+
+
+def test_spread_and_csp_share_one_cash_limit():
+    spread = _spread_snap()
+    csp = _snap("AMD")
+    proposal = _open(Structure.BULL_PUT_SPREAD, "NVDA-2026-09-11-P-160")
+    second = _open(Structure.CSP, "AMD-2026-09-11-P-160").decisions[0]
+    second.ticker = "AMD"
+    proposal.decisions.append(second)
+    opened, skipped = DeskAction.OPEN, DeskAction.SKIP
+
+    def actions(cash):
+        return [d.action for d in enforce_desk_rules(proposal, [spread, csp], cash).decisions]
+
+    assert actions(1839.99) == [skipped, skipped]
+    assert actions(49839.99) == [opened, skipped]
+    assert actions(49840) == [opened, opened]
+    proposal.decisions.reverse()
+    assert actions(49839.99) == [opened, skipped]
+
+
+def test_wheel_rechecks_exposure_and_spread_legs():
+    snap = _spread_snap()
+    bucket = snap.buckets[DeltaBucket.STANDARD]
+    put = _open(Structure.CSP, bucket.csp.contract_id)
+    bucket.assignment_cash = 1
+    assert enforce_desk_rules(put, [snap], 1000).decisions[0].action == DeskAction.SKIP
+    call = _call_snap()
+    call.shares = 299
+    covered = _open(Structure.COVERED_CALL, "NVDA-2026-09-11-C-180")
+    assert enforce_desk_rules(covered, [call], 0, mode="call").decisions[0].action == DeskAction.SKIP
+    for field, value in (("ticker", "AMD"), ("strike", 165), ("mid", 1.05), ("right", OptionRight.CALL)):
+        altered = _spread_snap()
+        setattr(altered.buckets[DeltaBucket.STANDARD].spread.long, field, value)
+        assert wheel_candidate(altered, DeltaBucket.STANDARD, Structure.BULL_PUT_SPREAD) is None
+
+
+def test_spread_sizing_caps_loss_by_cash_and_rejects_noncredit():
+    from option_desk.chain.screener import build_buckets
+    from option_desk.config import Settings
+
+    pair = _spread_snap().buckets[DeltaBucket.STANDARD].spread
+    settings = Settings(max_spread_loss=5000)
+    quotes = [pair.short, pair.long]
+    assert build_buckets(quotes, 1000, settings)[DeltaBucket.STANDARD].spread.contracts == 1
+    assert build_buckets(quotes, 919.99, settings)[DeltaBucket.STANDARD].spread.contracts == 0
+    pair.long.mid = pair.short.mid
+    assert build_buckets(quotes, 5000, settings)[DeltaBucket.STANDARD].spread.contracts == 0
