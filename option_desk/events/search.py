@@ -206,11 +206,11 @@ def _ddgs_search(query: str, limit: int, *, general: bool = False) -> list[Searc
             ("text", "yahoo", _alternate_dates(primary_query)),
             ("text", "brave", query),
             ("text", "duckduckgo,google,startpage,mojeek,wikipedia,grokipedia", query),
-            ("text", "yahoo", query),
+            ("text", "yahoo", primary_query),
         ) if general else (("text", None, query),)
         for index, (method, backend, phrase) in enumerate(routes):
             retry = index > 0 and backend == "yahoo"
-            recovery = retry and phrase == query
+            recovery = retry and phrase == primary_query
             if recovery:
                 # Only two confirmed transient pages warrant an exact retry.
                 # Other providers supply the backoff. Never wait just to retry.
@@ -221,14 +221,17 @@ def _ddgs_search(query: str, limit: int, *, general: bool = False) -> list[Searc
             hits = []
             try:
                 kwargs = {"backend": backend} if backend else {}
+                # DDGS ranks then slices the first page. Retain that page for
+                # qualification, without paginating or growing the model input.
+                batch = max(limit, 10) if topic and backend == "yahoo" else limit
                 if retry:
                     with DDGS(timeout=3 if recovery else 5) as fresh:
                         _enable_yahoo_mobile_results(fresh, None if recovery else alternate)
-                        items = fresh.text(phrase, max_results=limit, **kwargs)
+                        items = fresh.text(phrase, max_results=batch, **kwargs)
                 else:
                     if backend == "brave":
                         _enable_brave_title_links(ddgs)
-                    items = getattr(ddgs, method)(phrase, max_results=limit, **kwargs)
+                    items = getattr(ddgs, method)(phrase, max_results=batch, **kwargs)
                 for item in items:
                     if not isinstance(item, dict):
                         continue
@@ -243,6 +246,8 @@ def _ddgs_search(query: str, limit: int, *, general: bool = False) -> list[Searc
                         continue
                     hits.append(SearchHit(title=item.get("title") or "", url=url,
                                           snippet=snippet[:500], query=query))
+                    if general and len(hits) >= limit:
+                        break
             except Exception:
                 continue
             if hits:

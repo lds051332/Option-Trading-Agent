@@ -398,3 +398,33 @@ def test_no_company_match_on_any_route_stays_empty_and_uncached(monkeypatch, tmp
     for _ in range(2):
         assert search.search_general_web(q, None, 4) == []
     assert calls.count(q) >= 2 and len(calls) == 10
+
+
+def test_filter_full_first_page_before_limiting_topic_and_retry_same_scoped_query(monkeypatch):
+    from datetime import date
+    from ddgs.ddgs import DDGS
+    from ddgs.http_client import HttpClient
+    from types import SimpleNamespace
+
+    q = list(pipeline._general_queries(["PLTR"], date(2026, 12, 30), date(2027, 2, 5)))[2]
+    seen = []
+    timer = iter([1, 8])
+    monkeypatch.setattr(search, "monotonic", lambda: next(timer))
+
+    def request(self, method, url, **kwargs):
+        seen.append(kwargs["params"]["p"])
+        body = "<div>We had temporary problems searching for web pages</div>"
+        if len(seen) == 3:
+            titles = ["DOJ sues unrelated company"] * 4 + [f"PLTR lawsuit {i}" for i in range(6)]
+            body = "".join(f'<div class="relsrch"><div class="Title"><a href="https://example.org/{i}">'
+                           f'<h3>{title}</h3></a></div></div>' for i, title in enumerate(titles))
+        return SimpleNamespace(status_code=200, text=body)
+
+    original = DDGS.text
+    monkeypatch.setattr(HttpClient, "request", request)
+    monkeypatch.setattr(DDGS, "news", lambda *a, **k: [])
+    monkeypatch.setattr(DDGS, "text", lambda self, *a, **k: original(self, *a, **k)
+                        if k["backend"] == "yahoo" else [])
+    hits = search._ddgs_search(q, 4, general=True)
+    assert len(seen) == 3 and seen[0] == seen[2] and seen[0].count("PLTR") == 4
+    assert len(hits) == 4 and all(h.query == q and "PLTR" in h.title for h in hits)
