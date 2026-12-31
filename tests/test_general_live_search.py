@@ -428,3 +428,35 @@ def test_filter_full_first_page_before_limiting_topic_and_retry_same_scoped_quer
     hits = search._ddgs_search(q, 4, general=True)
     assert len(seen) == 3 and seen[0] == seen[2] and seen[0].count("PLTR") == 4
     assert len(hits) == 4 and all(h.query == q and "PLTR" in h.title for h in hits)
+
+
+@pytest.mark.parametrize("page, expected", [
+    ('<div id="web"><ol class="reg searchCenterMiddle"><li><div class="Video uds">Videos</div></li></ol></div>', True),
+    ('<div id="web"><ol class="reg searchCenterMiddle"><li>Verify you are human</li></ol></div>', False),
+    ('<div id="web"><div class="sidebar">Search</div></div>', False),
+    ('<div class="relsrch"><div class="Title"><a href="https://www.bing.com/aclick?ad=1">'
+     '<h3>AI servers</h3></a></div></div>', True),
+])
+def test_yahoo_confirmed_shell_without_organic_sources(monkeypatch, page, expected):
+    from datetime import date
+    from types import SimpleNamespace
+    from ddgs.ddgs import DDGS
+    from ddgs.http_client import HttpClient
+
+    q = list(pipeline._general_queries(["AAPL"], date(2026, 12, 30), date(2027, 2, 5)))[1]
+    seen = []
+
+    def request(self, method, url, **kwargs):
+        seen.append(kwargs["params"]["p"])
+        alternate = ('<div class="relsrch"><div class="Title"><a href="https://example.org/news">'
+                     '<h3>Cloud spending</h3></a></div></div>')
+        return SimpleNamespace(status_code=200, text=page if len(seen) == 1 else alternate)
+
+    original = DDGS.text
+    monkeypatch.setattr(HttpClient, "request", request)
+    monkeypatch.setattr(DDGS, "news", lambda *a, **k: [])
+    monkeypatch.setattr(DDGS, "text", lambda self, *a, **k: original(self, *a, **k)
+                        if k["backend"] == "yahoo" else [])
+    hits = search._ddgs_search(q, 4, general=True)
+    assert seen == ([q, search._alternate_dates(q)] if expected else [q])
+    assert [hit.url for hit in hits] == (["https://example.org/news"] if expected else [])

@@ -149,14 +149,20 @@ def _enable_yahoo_mobile_results(client, notice: _YahooNotice | None = None) -> 
 
             def capture(page):
                 results = extract(page)
-                if not results:
+                if not results or not any(_valid_source(r.title, r.href) for r in results):
                     root = engine.extract_tree(page)
                     text = root.xpath("//body//text()[not(ancestor::script or ancestor::style or ancestor::template)]")
                     body = " ".join(" ".join(text).lower().split())
                     if not any(phrase in body for phrase in (
                         "verify you are human", "captcha", "too many requests", "unusual traffic",
                     )):
-                        notice.empty = "we did not find results for" in body
+                        # The normal results column may contain only video
+                        # widgets or ads. Neither qualifies as news coverage.
+                        column = root.xpath(
+                            "//div[@id='web']/ol[contains(concat(' ',normalize-space(@class),' '),"
+                            "' searchCenterMiddle ')]/li"
+                        )
+                        notice.empty = bool(column or results) or "we did not find results for" in body
                         notice.temporary = "we had temporary problems searching for web pages" in body
                 return results
 
@@ -239,6 +245,8 @@ def _ddgs_search(query: str, limit: int, *, general: bool = False) -> list[Searc
                     snippet = item.get("body") or item.get("snippet") or ""
                     if general and (not _valid_source(item.get("title"), url)
                                     or not isinstance(snippet, str) or any(h.url == url for h in hits)):
+                        if index == 0 and topic and item.get("title") and url:
+                            unrelated = True
                         continue
                     if topic and not topic.matches(item["title"], snippet[:500]):
                         if index == 0:
