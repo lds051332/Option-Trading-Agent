@@ -192,13 +192,30 @@ def _enable_brave_title_links(client) -> None:
         return
 
 
+def _general_routes(query: str, phrase: str, primary: _YahooNotice):
+    """Observe the primary page before ordering the remaining providers."""
+    yield "text", "yahoo", phrase
+    other_dates = _alternate_dates(phrase)
+    retry = other_dates != phrase and (primary.empty or primary.temporary or primary.unavailable)
+    # A healthy page with no usable cards is not an outage. Try the
+    # equivalent date spelling first. On service errors keep the backoff.
+    early = primary.empty and not (primary.temporary or primary.unavailable)
+    if retry and early:
+        yield "text", "yahoo", other_dates
+    yield "news", None, query
+    if retry and not early:
+        yield "text", "yahoo", other_dates
+    yield "text", "brave", query
+    yield "text", "duckduckgo,google,startpage,mojeek,wikipedia,grokipedia", query
+    yield "text", "yahoo", phrase
+
+
 def _ddgs_search(query: str, limit: int, *, general: bool = False) -> list[SearchHit]:
     from ddgs import DDGS
 
     with DDGS() as ddgs:
         topic = general_topic(query) if general else None
         primary_query = topic.phrase if topic else query
-        unrelated = False
         if general:
             started = monotonic()
             primary, alternate = _YahooNotice(), _YahooNotice()
@@ -206,14 +223,7 @@ def _ddgs_search(query: str, limit: int, *, general: bool = False) -> list[Searc
         # DDGS truncates merged results before we can reject missing links.
         # Isolate the primary source so a slow or malformed batch cannot
         # displace its hits. Keep the same topic and window on every route.
-        routes = (
-            ("text", "yahoo", primary_query),
-            ("news", None, query),
-            ("text", "yahoo", _alternate_dates(primary_query)),
-            ("text", "brave", query),
-            ("text", "duckduckgo,google,startpage,mojeek,wikipedia,grokipedia", query),
-            ("text", "yahoo", primary_query),
-        ) if general else (("text", None, query),)
+        routes = _general_routes(query, primary_query, primary) if general else (("text", None, query),)
         for index, (method, backend, phrase) in enumerate(routes):
             retry = index > 0 and backend == "yahoo"
             recovery = retry and phrase == primary_query
@@ -222,8 +232,6 @@ def _ddgs_search(query: str, limit: int, *, general: bool = False) -> list[Searc
                 # Other providers supply the backoff. Never wait just to retry.
                 if not (primary.temporary and alternate.temporary and 3 <= monotonic() - started < 14):
                     continue
-            elif retry and not (primary.empty or primary.temporary or primary.unavailable or unrelated):
-                continue
             hits = []
             try:
                 kwargs = {"backend": backend} if backend else {}
@@ -245,12 +253,12 @@ def _ddgs_search(query: str, limit: int, *, general: bool = False) -> list[Searc
                     snippet = item.get("body") or item.get("snippet") or ""
                     if general and (not _valid_source(item.get("title"), url)
                                     or not isinstance(snippet, str) or any(h.url == url for h in hits)):
-                        if index == 0 and topic and item.get("title") and url:
-                            unrelated = True
+                        if topic and index == 0 and item.get("title") and url:
+                            primary.empty = True
                         continue
                     if topic and not topic.matches(item["title"], snippet[:500]):
                         if index == 0:
-                            unrelated = True
+                            primary.empty = True
                         continue
                     hits.append(SearchHit(title=item.get("title") or "", url=url,
                                           snippet=snippet[:500], query=query))

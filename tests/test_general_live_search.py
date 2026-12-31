@@ -460,3 +460,25 @@ def test_yahoo_confirmed_shell_without_organic_sources(monkeypatch, page, expect
     hits = search._ddgs_search(q, 4, general=True)
     assert seen == ([q, search._alternate_dates(q)] if expected else [q])
     assert [hit.url for hit in hits] == (["https://example.org/news"] if expected else [])
+
+
+@pytest.mark.parametrize("message, expected", [
+    ("We did not find results for SNDK", ["yahoo", "yahoo", "news"]),
+    ("We had temporary problems searching for web pages", ["yahoo", "news", "yahoo"]),
+])
+def test_try_alternate_first_only_on_confirmed_empty_results(monkeypatch, message, expected):
+    from ddgs.ddgs import DDGS
+
+    seen = []
+
+    def text(self, query, **kwargs):
+        seen.append(kwargs["backend"])
+        if len(seen) == 1:
+            yahoo, = self._get_engines("text", "yahoo")
+            yahoo.extract_results(f"<div>{message}</div>")
+        return []
+
+    monkeypatch.setattr(DDGS, "text", text)
+    monkeypatch.setattr(DDGS, "news", lambda *_a, **_k: seen.append("news") or [])
+    assert not search._ddgs_search("SNDK from 2026-12-30 through 2027-02-05", 4, general=True)
+    assert seen[:3] == expected and seen[3] == "brave" and len(seen) == 5
