@@ -192,7 +192,7 @@ def _enable_brave_title_links(client) -> None:
         return
 
 
-def _general_routes(query: str, phrase: str, primary: _YahooNotice):
+def _general_routes(query: str, phrase: str, primary: _YahooNotice, alternate: _YahooNotice, started: float):
     """Observe the primary page before ordering the remaining providers."""
     yield "text", "yahoo", phrase
     other_dates = _alternate_dates(phrase)
@@ -206,8 +206,16 @@ def _general_routes(query: str, phrase: str, primary: _YahooNotice):
     if retry and not early:
         yield "text", "yahoo", other_dates
     yield "text", "brave", query
+    # The final provider group can take several seconds. If news and Brave
+    # already supplied the backoff, allow the one recovery before that group.
+    # A failed recovery must still fall through to every remaining provider.
+    twice = primary.temporary and alternate.temporary
+    elapsed = monotonic() - started if twice else None
+    if elapsed is not None and 3 <= elapsed < 14:
+        yield "text", "yahoo", phrase
     yield "text", "duckduckgo,google,startpage,mojeek,wikipedia,grokipedia", query
-    yield "text", "yahoo", phrase
+    if elapsed is not None and elapsed < 3 and 3 <= monotonic() - started < 14:
+        yield "text", "yahoo", phrase
 
 
 def _ddgs_search(query: str, limit: int, *, general: bool = False) -> list[SearchHit]:
@@ -223,15 +231,11 @@ def _ddgs_search(query: str, limit: int, *, general: bool = False) -> list[Searc
         # DDGS truncates merged results before we can reject missing links.
         # Isolate the primary source so a slow or malformed batch cannot
         # displace its hits. Keep the same topic and window on every route.
-        routes = _general_routes(query, primary_query, primary) if general else (("text", None, query),)
+        routes = (_general_routes(query, primary_query, primary, alternate, started)
+                  if general else (("text", None, query),))
         for index, (method, backend, phrase) in enumerate(routes):
             retry = index > 0 and backend == "yahoo"
             recovery = retry and phrase == primary_query
-            if recovery:
-                # Only two confirmed transient pages warrant an exact retry.
-                # Other providers supply the backoff. Never wait just to retry.
-                if not (primary.temporary and alternate.temporary and 3 <= monotonic() - started < 14):
-                    continue
             hits = []
             try:
                 kwargs = {"backend": backend} if backend else {}

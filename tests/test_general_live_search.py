@@ -211,7 +211,7 @@ def test_exact_recovery_only_after_two_explicit_transient_failures_and_backoff(
     }
     query = "NVDA from 2026-12-30 through 2027-02-05"
     timer = iter([100, 100 + elapsed])
-    monkeypatch.setattr(search, "monotonic", lambda: next(timer))
+    monkeypatch.setattr(search, "monotonic", lambda: next(timer, 100 + elapsed))
     attempts = []
 
     def lookup(self, q, *, max_results, backend):
@@ -232,7 +232,11 @@ def test_exact_recovery_only_after_two_explicit_transient_failures_and_backoff(
     monkeypatch.setattr(DDGS, "news", lambda *a, **k: [])
     hits = search._ddgs_search(query, 4, general=True)
     assert attempts[:3] == [query, "NVDA from Dec 30 2026 through Feb 5 2027", "brave"]
-    assert attempts[4:] == ([query] if recover else [])
+    assert len(attempts) == 4
+    if recover:
+        assert attempts[3] == query
+    else:
+        assert "duckduckgo" in attempts[3]
     assert [hit.query for hit in hits] == ([query] if recover else [])
 
 
@@ -482,3 +486,38 @@ def test_try_alternate_first_only_on_confirmed_empty_results(monkeypatch, messag
     monkeypatch.setattr(DDGS, "news", lambda *_a, **_k: seen.append("news") or [])
     assert not search._ddgs_search("SNDK from 2026-12-30 through 2027-02-05", 4, general=True)
     assert seen[:3] == expected and seen[3] == "brave" and len(seen) == 5
+
+
+def test_recover_before_slow_final_group_and_retain_fallback_on_failure(monkeypatch):
+    from ddgs.ddgs import DDGS
+
+    query = "NVDA earnings OR unexpected news from 2026-12-30 through 2027-02-05"
+    seen = []
+    timer = iter([0, 5])
+    monkeypatch.setattr(search, "monotonic", lambda: next(timer, 6))
+
+    def text(self, q, *, backend, max_results):
+        seen.append(backend)
+        if backend == "yahoo":
+            engine, = self._get_engines("text", "yahoo")
+            engine.extract_results("<div>We had temporary problems searching for web pages</div>")
+        if "," in backend:
+            return [dict(title="Nvidia earnings", href="https://example.org/news")]
+        return []
+
+    monkeypatch.setattr(DDGS, "text", text)
+    monkeypatch.setattr(DDGS, "news", lambda *a, **k: seen.append("news") or [])
+    assert search._ddgs_search(query, 4, general=True)
+    assert seen[:5] == ["yahoo", "news", "yahoo", "brave", "yahoo"]
+    assert len(seen) == 6 and "," in seen[-1]
+
+
+@pytest.mark.parametrize("elapsed, count", [(2.99, 2), (3, 3), (13.999, 3), (14, 2)])
+def test_fast_backups_never_bypass_backoff_or_enable_second_recovery(monkeypatch, elapsed, count):
+    clock = iter([0.9, elapsed])
+    monkeypatch.setattr(search, "monotonic", lambda: next(clock))
+    notice = search._YahooNotice(temporary=True)
+    q = "SNDK from 2026-12-30 through 2027-02-05"
+    routes = list(search._general_routes(q, q, notice, notice, 0))
+    assert sum(backend == "yahoo" for _, backend, _ in routes) == count
+    assert sum(bool(backend and "google" in backend) for _, backend, _ in routes) == 1
