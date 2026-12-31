@@ -283,3 +283,34 @@ def test_general_search_discards_bad_items_and_deduplicates(monkeypatch):
         dict(title="Duplicate", href=url), dict(title="Related", href="https://example.org/2"),
     ])
     assert [h.title for h in search._ddgs_search("Q", 4, general=True)] == ["Report", "Related"]
+
+
+@pytest.mark.parametrize("status", [500, 502, 503, 504, 403, 429, 202, 404])
+def test_yahoo_does_not_treat_transient_upstream_errors_as_throttling_or_empty(monkeypatch, status):
+    from types import SimpleNamespace
+    from ddgs.ddgs import DDGS
+    from ddgs.http_client import HttpClient
+
+    queries = []
+    query = "SNDK antitrust OR DOJ from 2026-12-30 through 2027-02-05"
+
+    def request(self, method, url, **kwargs):
+        assert url.startswith("https://search.yahoo.com/")
+        queries.append(kwargs["params"]["p"])
+        if len(queries) == 1:
+            return SimpleNamespace(status_code=status, text="")
+        page = '<div class="relsrch"><div class="Title"><a href="https://example.org/doc"><h3>SNDK lawsuit</h3></a></div></div>'
+        return SimpleNamespace(status_code=200, text=page)
+
+    original = DDGS.text
+    monkeypatch.setattr(HttpClient, "request", request)
+    monkeypatch.setattr(DDGS, "news", lambda *a, **k: [])
+    monkeypatch.setattr(DDGS, "text", lambda self, *a, **k: original(self, *a, **k)
+                        if k["backend"] == "yahoo" else [])
+    hits = search._ddgs_search(query, 4, general=True)
+    assert queries[0] == query
+    if status >= 500:
+        assert queries == [query, search._alternate_dates(query)]
+        assert [h.query for h in hits] == [query]
+    else:
+        assert len(queries) == 1 and not hits

@@ -96,6 +96,7 @@ def _alternate_dates(query: str) -> str:
 class _YahooNotice:
     empty: bool = False
     temporary: bool = False
+    unavailable: bool = False
 
 
 def _enable_yahoo_mobile_results(client, notice: _YahooNotice | None = None) -> None:
@@ -128,7 +129,17 @@ def _enable_yahoo_mobile_results(client, notice: _YahooNotice | None = None) -> 
         engine.items_xpath = engine.items_xpath + " | " + mobile
         engine.elements_xpath = updated
         if notice is not None:
-            # DDGS maps a non-200 response and an empty page to the same exception.
+            # DDGS discards HTTP status on its way to "no results". Record
+            # transient server errors on this client only. Never retry a
+            # challenge, denial or throttle, or enable the later exact retry.
+            request = engine.http_client.request
+
+            def observe(*args, **kwargs):
+                response = request(*args, **kwargs)
+                notice.unavailable = response.status_code in {500, 502, 503, 504}
+                return response
+
+            engine.http_client.request = observe
             # Require visible provider text on a parsed page. Ignore scripts and
             # challenge pages, and never count a notice as a source.
             extract = engine.extract_results
@@ -199,7 +210,7 @@ def _ddgs_search(query: str, limit: int, *, general: bool = False) -> list[Searc
                 # Other providers supply the backoff. Never wait just to retry.
                 if not (primary.temporary and alternate.temporary and 3 <= monotonic() - started < 14):
                     continue
-            elif retry and not (primary.empty or primary.temporary):
+            elif retry and not (primary.empty or primary.temporary or primary.unavailable):
                 continue
             hits = []
             try:
