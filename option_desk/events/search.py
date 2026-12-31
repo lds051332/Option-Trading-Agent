@@ -49,9 +49,33 @@ def _valid_source(title, url) -> bool:
         return False
     try:
         link = urlsplit(url)
-        return link.scheme in ("http", "https") and bool(link.hostname) and not any(c.isspace() for c in url)
+        host = (link.hostname or "").rstrip(".")
+        if (link.scheme not in ("http", "https") or not host or ".." in host or host.startswith(".")
+                or link.username is not None or link.port == 0 or "\\" in url
+                or any(c.isspace() or not c.isprintable() for c in url)):
+            return False
+        # Yahoo sometimes wraps paid Bing clicks inside a second redirect.
+        # Validate the resolved destination, not just the outer result card.
+        if (host == "bing.com" or host.endswith(".bing.com")) and link.path.lower() == "/aclick":
+            return False
+        return host not in {"r.search.yahoo.com", "rd.search.yahoo.com", "www.googleadservices.com"}
     except ValueError:
         return False
+
+
+def _cached_hits(key: str, query: str, limit: int) -> list[SearchHit] | None:
+    """A damaged or misrouted entry must never qualify a news topic."""
+    try:
+        rows = cache.get(key)
+        if not isinstance(rows, list) or not 0 < len(rows) <= limit:
+            return None
+        hits = [SearchHit(**row) for row in rows]
+        if all(hit.query == query and isinstance(hit.snippet, str)
+               and _valid_source(hit.title, hit.url) for hit in hits):
+            return hits
+    except (ValueError, TypeError):
+        pass
+    return None
 
 
 def _alternate_dates(query: str) -> str:
@@ -192,11 +216,12 @@ def _ddgs_search(query: str, limit: int, *, general: bool = False) -> list[Searc
                     if not isinstance(item, dict):
                         continue
                     url = item.get("href") or item.get("url") or ""
-                    if general and not _valid_source(item.get("title"), url):
+                    snippet = item.get("body") or item.get("snippet") or ""
+                    if general and (not _valid_source(item.get("title"), url)
+                                    or not isinstance(snippet, str) or any(h.url == url for h in hits)):
                         continue
                     hits.append(SearchHit(title=item.get("title") or "", url=url,
-                                          snippet=(item.get("body") or item.get("snippet") or "")[:500],
-                                          query=query))
+                                          snippet=snippet[:500], query=query))
             except Exception:
                 continue
             if hits:
@@ -223,9 +248,13 @@ def _search_live(query: str, tavily_api_key: str | None, limit: int, *, general:
 def search_web(query: str, tavily_api_key: str | None, limit: int = 5, *, general: bool = False) -> list[SearchHit]:
     """Same query on the same market day returns the cached hits. Empty results are not cached."""
     key = cache.cache_key("general-search-v3" if general else "search", query, limit, cache.market_day())
-    cached = cache.get(key)
-    if cached is not None:
-        return [SearchHit(**item) for item in cached]
+    if general:
+        if cached := _cached_hits(key, query, limit):
+            return cached
+    else:
+        cached = cache.get(key)
+        if cached is not None:
+            return [SearchHit(**item) for item in cached]
     hits = (_search_live(query, tavily_api_key, limit, general=True) if general
             else _search_live(query, tavily_api_key, limit))
     if hits:

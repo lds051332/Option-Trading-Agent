@@ -234,3 +234,52 @@ def test_exact_recovery_only_after_two_explicit_transient_failures_and_backoff(
     assert attempts[:3] == [query, "NVDA from Dec 30 2026 through Feb 5 2027", "brave"]
     assert attempts[4:] == ([query] if recover else [])
     assert [hit.query for hit in hits] == ([query] if recover else [])
+
+
+@pytest.mark.parametrize("url", [
+    "https://www.bing.com/aclick?x=1", "https://BING.com/aClick", "https://r.search.yahoo.com/RU=foo",
+    "https://site.org:wrong/report", "http://site.org:99999/", "https://user@host.org",
+    "https://example.org\\spoof", "https://exam\x00ple.org", "https://.", "https://a..com/a",
+])
+def test_reject_unusable_or_misleading_source_urls(url):
+    assert not search._valid_source("News", url)
+
+
+@pytest.mark.parametrize("bad", ["broken", [], [None], {"title": "bad"}, [
+    {"query": "wrong", "url": "https://example.org", "title": "Report", "snippet": ""}
+], [
+    {"query": "Q", "url": "javascript:void(0)", "title": "Report", "snippet": ""}
+], [
+    {"query": "Q", "url": "https://example.org", "title": "Report", "snippet": []}
+]])
+def test_corrupt_general_cache_is_a_miss_and_repaired(monkeypatch, tmp_path, bad):
+    db = tmp_path / "cache.sqlite"
+    monkeypatch.setenv("OPTION_DESK_SCOUT_CACHE", str(db))
+    good = search.SearchHit("Report", "https://example.org/1", "Text", "Q")
+    lookups = []
+
+    def lookup(*args, **kwargs):
+        lookups.append(args)
+        return [good]
+
+    monkeypatch.setattr(search, "_search_live", lookup)
+    assert search.search_general_web("Q", None) == [good]
+    conn = search.cache._connect(db)
+    key, = conn.execute("SELECT key FROM scout_cache").fetchone()
+    if bad == "broken":
+        conn.execute("UPDATE scout_cache SET value = ?", ("{",))
+    else:
+        search.cache.put(key, bad)
+    for _ in range(2):
+        assert search.search_general_web("Q", None) == [good]
+    assert len(lookups) == 2
+
+
+def test_general_search_discards_bad_items_and_deduplicates(monkeypatch):
+    from ddgs.ddgs import DDGS
+    url = "https://example.org/report"
+    monkeypatch.setattr(DDGS, "text", lambda *_a, **_k: [
+        dict(title="Report", href=url), dict(title="Bad", href="https://other.org", body=123),
+        dict(title="Duplicate", href=url), dict(title="Related", href="https://example.org/2"),
+    ])
+    assert [h.title for h in search._ddgs_search("Q", 4, general=True)] == ["Report", "Related"]
