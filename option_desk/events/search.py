@@ -8,6 +8,7 @@ from time import monotonic
 from urllib.parse import urlsplit
 
 from option_desk.events import cache
+from option_desk.events.general_topics import general_topic
 
 
 @dataclass
@@ -70,8 +71,10 @@ def _cached_hits(key: str, query: str, limit: int) -> list[SearchHit] | None:
         if not isinstance(rows, list) or not 0 < len(rows) <= limit:
             return None
         hits = [SearchHit(**row) for row in rows]
+        topic = general_topic(query)
         if all(hit.query == query and isinstance(hit.snippet, str)
-               and _valid_source(hit.title, hit.url) for hit in hits):
+               and _valid_source(hit.title, hit.url)
+               and (not topic or topic.matches(hit.title, hit.snippet)) for hit in hits):
             return hits
     except (ValueError, TypeError):
         pass
@@ -187,6 +190,9 @@ def _ddgs_search(query: str, limit: int, *, general: bool = False) -> list[Searc
     from ddgs import DDGS
 
     with DDGS() as ddgs:
+        topic = general_topic(query) if general else None
+        primary_query = topic.phrase if topic else query
+        unrelated = False
         if general:
             started = monotonic()
             primary, alternate = _YahooNotice(), _YahooNotice()
@@ -195,9 +201,9 @@ def _ddgs_search(query: str, limit: int, *, general: bool = False) -> list[Searc
         # Isolate the primary source so a slow or malformed batch cannot
         # displace its hits. Keep the same topic and window on every route.
         routes = (
-            ("text", "yahoo", query),
+            ("text", "yahoo", primary_query),
             ("news", None, query),
-            ("text", "yahoo", _alternate_dates(query)),
+            ("text", "yahoo", _alternate_dates(primary_query)),
             ("text", "brave", query),
             ("text", "duckduckgo,google,startpage,mojeek,wikipedia,grokipedia", query),
             ("text", "yahoo", query),
@@ -210,7 +216,7 @@ def _ddgs_search(query: str, limit: int, *, general: bool = False) -> list[Searc
                 # Other providers supply the backoff. Never wait just to retry.
                 if not (primary.temporary and alternate.temporary and 3 <= monotonic() - started < 14):
                     continue
-            elif retry and not (primary.empty or primary.temporary or primary.unavailable):
+            elif retry and not (primary.empty or primary.temporary or primary.unavailable or unrelated):
                 continue
             hits = []
             try:
@@ -231,6 +237,10 @@ def _ddgs_search(query: str, limit: int, *, general: bool = False) -> list[Searc
                     if general and (not _valid_source(item.get("title"), url)
                                     or not isinstance(snippet, str) or any(h.url == url for h in hits)):
                         continue
+                    if topic and not topic.matches(item["title"], snippet[:500]):
+                        if index == 0:
+                            unrelated = True
+                        continue
                     hits.append(SearchHit(title=item.get("title") or "", url=url,
                                           snippet=snippet[:500], query=query))
             except Exception:
@@ -246,7 +256,9 @@ def _search_live(query: str, tavily_api_key: str | None, limit: int, *, general:
             hits = _tavily_search(query, tavily_api_key, limit)
             if not general:
                 return hits
-            if usable := [hit for hit in hits if _valid_source(hit.title, hit.url)]:
+            topic = general_topic(query)
+            if usable := [hit for hit in hits if _valid_source(hit.title, hit.url)
+                          and (not topic or topic.matches(hit.title, hit.snippet))]:
                 return usable
         except Exception:
             pass
@@ -258,7 +270,7 @@ def _search_live(query: str, tavily_api_key: str | None, limit: int, *, general:
 
 def search_web(query: str, tavily_api_key: str | None, limit: int = 5, *, general: bool = False) -> list[SearchHit]:
     """Same query on the same market day returns the cached hits. Empty results are not cached."""
-    key = cache.cache_key("general-search-v3" if general else "search", query, limit, cache.market_day())
+    key = cache.cache_key("general-search-v4" if general else "search", query, limit, cache.market_day())
     if general:
         if cached := _cached_hits(key, query, limit):
             return cached

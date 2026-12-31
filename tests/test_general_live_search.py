@@ -314,3 +314,87 @@ def test_yahoo_does_not_treat_transient_upstream_errors_as_throttling_or_empty(m
         assert [h.query for h in hits] == [query]
     else:
         assert len(queries) == 1 and not hits
+
+
+@pytest.mark.parametrize("topic, bad, good", [
+    (0, "Cheap stock tips", "BIS announces China chip export restrictions"),
+    (1, "GPU server hosting deals", "Hyperscaler AI capital spending slows"),
+    (2, "DOJ asks court to block delivery merger", "SanDisk faces new antitrust suit"),
+    (2, "Sandisk stock price today", "SNDK lowers guidance for the quarter"),
+    (3, "Inflation-proof home loans", "January CPI and FOMC calendar"),
+    (4, "AMD quarterly earnings", "SNDK earnings calendar"),
+])
+def test_real_general_topics_require_matching_sources_and_cache(monkeypatch, tmp_path, topic, bad, good):
+    from datetime import date
+    from ddgs.ddgs import DDGS
+
+    query = list(pipeline._general_queries(["SNDK"], date(2026, 12, 30), date(2027, 2, 5)))[topic]
+    monkeypatch.setenv("OPTION_DESK_SCOUT_CACHE", str(tmp_path / "news.db"))
+    key = search.cache.cache_key("general-search-v3", query, 4, search.cache.market_day())
+    search.cache.put(key, [search.SearchHit(bad, "https://example.org/bad", "", query).as_dict()])
+    lookups = []
+
+    def lookup(self, q, **kwargs):
+        lookups.append(q)
+        return [dict(title=bad, href="https://example.org/bad"),
+                dict(title=good, href="https://example.org/verified")]
+
+    monkeypatch.setattr(DDGS, "text", lookup)
+    for _ in range(2):
+        assert search.search_general_web(query, None, 4) == [
+            search.SearchHit(good, "https://example.org/verified", "", query)]
+    assert len(lookups) == 1 and "2026-12-30 through 2027-02-05" in lookups[0]
+
+
+def test_unrelated_issuer_links_do_not_fill_a_topic_or_block_fallback(monkeypatch):
+    from datetime import date
+    from ddgs.ddgs import DDGS
+
+    q = list(pipeline._general_queries(["PLTR"], date(2026, 12, 30), date(2027, 2, 5)))[2]
+    seen = []
+
+    def lookup(self, query, **kwargs):
+        seen.append(query)
+        if len(seen) == 1:
+            return [dict(title="DOJ lawsuit against DoorDash", href="https://example.org/bad")]
+        return [dict(title="Palantir lawsuit", href="https://example.org/legal")]
+
+    monkeypatch.setattr(DDGS, "text", lookup)
+    monkeypatch.setattr(DDGS, "news", lambda *a, **k: [])
+    assert search._ddgs_search(q, 4, general=True) == [
+        search.SearchHit("Palantir lawsuit", "https://example.org/legal", "", q)]
+    assert len(seen) == 2 and all(name in seen[0] for name in ("PLTR", "DOJ", "lawsuit", "guidance cut"))
+    assert "Dec 30 2026 through Feb 5 2027" in seen[1]
+
+
+def test_production_query_templates_all_have_topic_checks_and_preserve_portfolio():
+    from datetime import date
+    from option_desk.events.general_topics import general_topic
+
+    topics = [general_topic(q) for q in pipeline._general_queries(
+        ["ABCD", "BRK.B"], date(2026, 12, 30), date(2027, 2, 5))]
+    assert [t.kind for t in topics] == ["export", "cloud", "legal", "macro", "earnings"]
+    assert topics[2].matches("BRK.B under antitrust investigation", "")
+    assert topics[4].matches("Quarterly results", "NASDAQ:ABCD")
+    assert not topics[4].matches("Quarterly earnings for ABCDE", "")
+    assert not topics[2].matches("BRKXB lawsuit", "")
+    assert all("ABCD OR BRK.B" in t.phrase for t in topics if t.kind != "macro")
+
+
+def test_no_company_match_on_any_route_stays_empty_and_uncached(monkeypatch, tmp_path):
+    from datetime import date
+    from ddgs.ddgs import DDGS
+
+    monkeypatch.setenv("OPTION_DESK_SCOUT_CACHE", str(tmp_path / "news.db"))
+    q = list(pipeline._general_queries(["AMD"], date(2026, 12, 30), date(2027, 2, 5)))[4]
+    calls = []
+
+    def other(self, *args, **kwargs):
+        calls.append(args[0])
+        return [dict(title="NVDA earnings", href="https://example.org/foreign")]
+
+    monkeypatch.setattr(DDGS, "text", other)
+    monkeypatch.setattr(DDGS, "news", other)
+    for _ in range(2):
+        assert search.search_general_web(q, None, 4) == []
+    assert calls.count(q) >= 2 and len(calls) == 10
